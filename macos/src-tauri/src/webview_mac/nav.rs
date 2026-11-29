@@ -593,6 +593,7 @@ pub(super) fn install_cosmetics(ctx: &Ctx, wv: &WKWebView, url: &str) {
         }
     }
     let has_scriptlets = !res.injected_script.trim().is_empty();
+    let has_text = crate::shields::has_text_js(&crate::shields::has_text_rules(res.hide_selectors.iter()));
     let css = hide_css(res.hide_selectors.into_iter());
     let script = format!(
         r#"(function(){{
@@ -603,6 +604,9 @@ pub(super) fn install_cosmetics(ctx: &Ctx, wv: &WKWebView, url: &str) {
     const add = () => {{ const s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); }};
     if (document.documentElement) add(); else document.addEventListener('readystatechange', add, {{ once: true }});
   }}
+  try {{
+{has_text}
+  }} catch (e) {{}}
   try {{
 {scriptlets}
   }} catch (e) {{}}

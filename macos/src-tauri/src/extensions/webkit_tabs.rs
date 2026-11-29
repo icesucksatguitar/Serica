@@ -257,10 +257,12 @@ define_class!(
         }
 
         #[unsafe(method(webExtensionController:presentPopupForAction:forExtensionContext:completionHandler:))]
-        fn present_popup(&self, _c: &WKWebExtensionController, _action: &WKWebExtensionAction, ctx: &WKWebExtensionContext, handler: &block2::DynBlock<dyn Fn(*mut NSError)>) {
-            // Serica has no toolbar button per extension: the popup opens in a
-            // tab, as from the Extensions panel.
-            open_page(ctx, "popup");
+        fn present_popup(&self, _c: &WKWebExtensionController, action: &WKWebExtensionAction, ctx: &WKWebExtensionContext, handler: &block2::DynBlock<dyn Fn(*mut NSError)>) {
+            // In WebKit's popover under the toolbar's Extensions button, over
+            // the page it acts on; in a tab if it can't be shown.
+            if !show_popover(action) {
+                open_page(ctx, "popup");
+            }
             handler.call((std::ptr::null_mut(),));
         }
     }
@@ -273,6 +275,43 @@ thread_local! {
     static TABS: RefCell<HashMap<String, Retained<SericaExtTab>>> = RefCell::new(HashMap::new());
     static DELEGATE: RefCell<Option<Retained<SericaExtDelegate>>> = const { RefCell::new(None) };
     static ACTIVE: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The popup on screen, and where the next one points from.
+    static POPOVER: RefCell<Option<Retained<objc2_app_kit::NSPopover>>> = const { RefCell::new(None) };
+    static ANCHOR: RefCell<Option<[f64; 4]>> = const { RefCell::new(None) };
+}
+
+/// Runs `ctx`'s action for the tab `tab_id` (main thread). A popup comes back
+/// through `present_popup`, pointing from `anchor`.
+pub fn perform_action(ctx: &WKWebExtensionContext, tab_id: &str, anchor: Option<[f64; 4]>) {
+    close_popup();
+    ANCHOR.with(|a| *a.borrow_mut() = anchor);
+    let tab = tab_object(tab_id);
+    unsafe { ctx.performActionForTab(Some(&tab)) };
+}
+
+/// Closes the extension popup, if one is open (main thread).
+pub fn close_popup() {
+    if let Some(p) = POPOVER.with(|p| p.borrow_mut().take()) {
+        p.close();
+    }
+}
+
+/// Shows the action's popover under the anchor (the toolbar button), or at
+/// the window's top right. It closes on a click outside it, as in Safari.
+fn show_popover(action: &WKWebExtensionAction) -> bool {
+    use objc2_app_kit::NSPopoverBehavior;
+    use objc2_foundation::{NSPoint, NSRect, NSRectEdge, NSSize};
+    let Some(popover) = (unsafe { action.popupPopover() }) else { return false };
+    let Some(view) = ns_window().and_then(|w| w.contentView()) else { return false };
+    let b = view.bounds();
+    let [x, y, w, h] = ANCHOR.with(|a| a.borrow_mut().take()).unwrap_or([b.size.width - 48.0, 3.0, 30.0, 30.0]);
+    let flipped = view.isFlipped();
+    let top = if flipped { y } else { b.size.height - y - h };
+    popover.setBehavior(NSPopoverBehavior::Transient);
+    let edge = if flipped { NSRectEdge::MaxY } else { NSRectEdge::MinY };
+    popover.showRelativeToRect_ofView_preferredEdge(NSRect::new(NSPoint::new(x, top), NSSize::new(w.max(1.0), h.max(1.0))), &view, edge);
+    POPOVER.with(|p| *p.borrow_mut() = Some(popover));
+    true
 }
 
 /// Hands the controller Serica's window and tabs. Main thread, once.

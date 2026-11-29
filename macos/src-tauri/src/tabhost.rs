@@ -77,6 +77,8 @@ const SUSPEND_AFTER: std::time::Duration = std::time::Duration::from_secs(20 * 6
 const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(30);
 const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 const LOW_MEMORY_LOAD: u32 = 75;
+/// With Memory saver off, hidden tabs are only suspended above this load.
+const CRITICAL_MEMORY_LOAD: u32 = 90;
 
 /// Finds the page's media elements: in the document, in open shadow roots
 /// (players built as web components) and in same-origin frames. Players in
@@ -684,7 +686,13 @@ impl TabHost {
                     .filter(|v| !v.shown && !v.detached && v.hidden_at.is_some_and(|t| t.elapsed() >= after))
                     .map(|v| v.webview.clone())
             };
-            let low = crate::app::memory_load_percent().is_some_and(|l| l >= LOW_MEMORY_LOAD);
+            let load = crate::app::memory_load_percent();
+            // Memory saver off: tabs stay fully live (switching back is
+            // instant) unless memory is about to run out.
+            if !app.settings().zen_sleep_enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
+                return;
+            }
+            let low = load.is_some_and(|l| l >= LOW_MEMORY_LOAD);
             let (trim_after, suspend_after) = if low { (TRIM_AFTER_LOW, SUSPEND_AFTER_LOW) } else { (TRIM_AFTER, SUSPEND_AFTER) };
             let slack = std::time::Duration::from_millis(500);
             tokio::time::sleep(trim_after + slack).await;

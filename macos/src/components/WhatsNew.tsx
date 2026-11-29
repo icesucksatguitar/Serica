@@ -5,6 +5,24 @@ import { useElementHole } from '../hooks/useViewportOverlay';
 
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
+  '0.5.6': [
+    {
+      title: 'Extensions on top of sites',
+      text: 'The puzzle button in the top bar opens an extension in a popover over the page you are on, as in Safari, so a speed controller can reach the video in front of you (macOS 15.4 or later). Click outside it to close it.',
+    },
+    {
+      title: 'Cleaner YouTube',
+      text: 'Ad cards in the YouTube feed and its Premium and survey popups are hidden again. Element hiding also works better on other sites.',
+    },
+    {
+      title: 'Smoother motion',
+      text: 'Panels like Settings and the new tab bar play their whole opening animation over a site, and the top bar slides away cleanly when a site opens instead of bouncing.',
+    },
+    {
+      title: 'Snappier tabs',
+      text: 'With Memory saver off, background tabs now stay fully awake, so switching back to them is instant. Setup greets new users properly again and asks for your name.',
+    },
+  ],
   '0.5.3': [
     {
       title: 'Split view',

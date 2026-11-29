@@ -255,6 +255,26 @@ pub fn diagnostics() -> serde_json::Value {
     })
 }
 
+/// Runs an extension's toolbar action for the tab `tab_id`, as clicking its
+/// button in Safari does: a popup shows in a popover over the window (see
+/// `webkit_tabs::present_popup`) and acts on that tab, e.g. a speed
+/// controller finds the tab's video. `anchor`: the button's rectangle
+/// (x, y, width, height in points from the window's top left). False without
+/// WebKit's extension runtime (before macOS 15.4) or when the extension isn't
+/// loaded: the caller then opens the popup page in a tab.
+pub fn perform_action(app: &Shared, id: &str, tab_id: &str, anchor: Option<[f64; 4]>) -> bool {
+    let (id, tab_id) = (id.to_string(), tab_id.to_string());
+    on_main(&app.handle, Duration::from_secs(3), move || {
+        if controller().is_none() {
+            return false;
+        }
+        let Some(ctx) = CONTEXTS.with(|c| c.borrow().get(&id).cloned()) else { return false };
+        super::webkit_tabs::perform_action(&ctx, &tab_id, anchor);
+        true
+    })
+    .unwrap_or(false)
+}
+
 /// The URL of an extension's popup or options page (`webkit-extension://`),
 /// to open in a tab.
 pub async fn page_url(app: &Shared, rec: &ExtensionRecord, page: &str) -> Option<String> {

@@ -1,0 +1,144 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Puzzle, Settings2 } from 'lucide-react';
+import { useElementHole } from '../hooks/useViewportOverlay';
+
+interface Ext {
+  id: string;
+  name: string;
+  enabled: boolean;
+  icon?: string | null;
+  popup?: string | null;
+}
+
+const WIDTH = 240;
+
+/**
+ * Extensions in the top bar, like Chrome's puzzle button: lists the
+ * extensions that have a popup, and opens one over the site in the active tab
+ * (so it acts on that site, e.g. a speed controller on its video).
+ */
+export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void }> = ({ dark, onManage }) => {
+  const [exts, setExts] = useState<Ext[]>([]);
+  const [open, setOpen] = useState(false);
+  const [popupId, setPopupId] = useState<string | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const ready = useElementHole('ext-menu', open ? el : null);
+
+  useEffect(() => {
+    let alive = true;
+    const set = (list: any[]) => alive && Array.isArray(list) && setExts(list as Ext[]);
+    void window.serica?.listExtensions?.().then(set).catch(() => undefined);
+    const off = window.serica?.onExtensionsUpdated?.(set);
+    const offPopup = window.serica?.onExtensionPopup?.((e: { id: string; open: boolean }) => {
+      if (!alive) return;
+      setPopupId((cur) => (e.open ? e.id : cur === e.id ? null : cur));
+    });
+    return () => {
+      alive = false;
+      off?.();
+      offPopup?.();
+    };
+  }, []);
+
+  const close = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (el?.contains(t) || btnRef.current?.contains(t)) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, el, close]);
+
+  useLayoutEffect(() => {
+    if (!open || !btnRef.current) {
+      setPos(null);
+      return;
+    }
+    const r = btnRef.current.getBoundingClientRect();
+    setPos({ left: Math.max(4, Math.min(r.right - WIDTH, window.innerWidth - WIDTH - 4)), top: r.bottom + 6 });
+  }, [open]);
+
+  const withPopup = exts.filter((x) => x.enabled && x.popup);
+  if (exts.length === 0) return null;
+
+  const openPopup = async (x: Ext) => {
+    setOpen(false);
+    const r = btnRef.current?.getBoundingClientRect();
+    const anchor: [number, number, number, number] | undefined = r ? [r.left, r.top, r.width, r.height] : undefined;
+    const shown = await window.serica?.openExtensionPopup?.(x.id, dark, anchor).catch(() => false);
+    // No site in this tab (the new tab, a Serica page): open it in a tab instead.
+    if (!shown) void window.serica?.openExtensionPage?.(x.id, 'popup');
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className={`minimal-icon-btn ext-top-btn${open || popupId ? ' active' : ''}`}
+        onClick={() => setOpen((o) => !o)}
+        title="Extensions"
+        aria-label="Extensions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <Puzzle size={14} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          ref={setEl}
+          className="nsb-menu app-context-menu ext-menu"
+          role="menu"
+          aria-label="Extensions"
+          style={{ position: 'fixed', left: pos?.left ?? 0, top: pos?.top ?? 0, width: WIDTH, visibility: ready && pos ? 'visible' : 'hidden' }}
+        >
+          {withPopup.length === 0 && <div className="ext-menu-empty">None of your extensions has a popup.</div>}
+          {withPopup.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="menuitem"
+              className={`nsb-menu-item ext-menu-item${popupId === x.id ? ' on' : ''}`}
+              onClick={() => void openPopup(x)}
+            >
+              {x.icon ? <img src={x.icon} alt="" width={16} height={16} /> : <Puzzle size={13} aria-hidden="true" />}
+              <span>{x.name}</span>
+            </button>
+          ))}
+          <div className="app-context-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="nsb-menu-item"
+            onClick={() => {
+              setOpen(false);
+              onManage();
+            }}
+          >
+            <Settings2 size={13} aria-hidden="true" />
+            <span>Manage extensions</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default ExtensionsButton;

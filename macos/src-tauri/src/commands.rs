@@ -1310,6 +1310,34 @@ pub async fn open_extension_page(id: String, page: String, app: State<'_, Shared
     Ok(true)
 }
 
+/// Opens an extension's popup over the site in the active tab, acting on it
+/// (macOS 15.4+, WebKit's extension runtime). `anchor`: the toolbar button
+/// (x, y, width, height in UI CSS px). False when there is no site in the tab
+/// or no runtime: the UI then opens the popup page in a tab.
+#[tauri::command]
+pub async fn open_extension_popup(id: String, dark: bool, anchor: Option<Vec<f64>>, app: State<'_, Shared>) -> R<bool> {
+    let _ = dark;
+    if app.extensions.get(&id).filter(|r| r.enabled && r.popup.is_some()).is_none() {
+        return Ok(false);
+    }
+    let tab = {
+        let s = app.store.lock();
+        s.active_tab_id.clone().filter(|t| s.tab(t).is_some_and(|t| t.url.starts_with("http://") || t.url.starts_with("https://")))
+    };
+    let Some(tab) = tab else { return Ok(false) };
+    let z = app.settings().text_scale;
+    let anchor = anchor.filter(|a| a.len() == 4 && a.iter().all(|v| v.is_finite())).map(|a| [a[0] * z, a[1] * z, a[2] * z, a[3] * z]);
+    let app = app.inner().clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || crate::extensions::webkit::perform_action(&app, &id, &tab, anchor)).await.unwrap_or(false))
+}
+
+/// Closes an open extension popup (tab switch).
+#[tauri::command]
+pub async fn close_extension_popup(app: State<'_, Shared>) -> R<()> {
+    crate::mac_util::post_main(&app.handle, crate::extensions::webkit_tabs::close_popup);
+    Ok(())
+}
+
 /// Install requested by the "Add to Serica" button on a Chrome Web Store page.
 pub fn spawn_store_install(app: &Shared, tab_id: &str, ext_id: &str) {
     let (app, tab_id, ext_id) = (app.clone(), tab_id.to_string(), ext_id.to_string());

@@ -623,14 +623,79 @@ fn estimated_kb(request_type: &str) -> i64 {
     }
 }
 
-/// Builds a CSS block hiding `selectors` (chunked so one invalid selector only
-/// disables its own chunk).
+/// One rule per selector: in a selector list, one selector the engine can't
+/// parse (uBO's procedural `:has-text()`, `:upward()`, ...) drops the whole
+/// rule, which silently turned off whole batches of hiding rules.
+/// Procedural selectors are left out (see `has_text_rules`).
 pub fn hide_css(selectors: impl IntoIterator<Item = String>) -> String {
-    let list: Vec<String> = selectors.into_iter().filter(|s| !s.contains('{') && !s.contains('}')).collect();
-    list.chunks(64)
-        .map(|c| format!("{}{{display:none !important;}}", c.join(",")))
+    selectors
+        .into_iter()
+        .filter(|s| !s.contains('{') && !s.contains('}') && !is_procedural(s))
+        .map(|s| format!("{s}{{display:none !important}}"))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+const PROCEDURAL: &[&str] = &[
+    ":has-text(", ":upward(", ":xpath(", ":matches-css", ":matches-attr(", ":matches-path(", ":matches-prop(", ":min-text-length(",
+    ":others(", ":remove(", ":remove-attr(", ":remove-class(", ":style(", ":watch-attr(", ":-abp-", ":contains(", ":nth-ancestor(",
+];
+
+fn is_procedural(s: &str) -> bool {
+    PROCEDURAL.iter().any(|p| s.contains(p))
+}
+
+/// The procedural rules Serica runs itself: `<css selector>:has-text(<text>)`
+/// with nothing after it (uBO's most common one, e.g. YouTube's Premium and
+/// survey popups). (css selector, text or /regex/flags).
+pub fn has_text_rules<'a>(selectors: impl IntoIterator<Item = &'a String>) -> Vec<(String, String)> {
+    selectors
+        .into_iter()
+        .filter_map(|s| {
+            let i = s.find(":has-text(")?;
+            let (css, rest) = (&s[..i], &s[i + ":has-text(".len()..]);
+            let arg = rest.strip_suffix(')')?;
+            if css.is_empty() || is_procedural(css) || is_procedural(arg) || arg.is_empty() {
+                return None;
+            }
+            Some((css.to_string(), arg.to_string()))
+        })
+        .collect()
+}
+
+/// JS that hides elements matching `has_text_rules`, now and as the page changes.
+pub fn has_text_js(rules: &[(String, String)]) -> String {
+    if rules.is_empty() {
+        return String::new();
+    }
+    let json = serde_json::to_string(rules).unwrap_or_else(|_| "[]".into());
+    format!(
+        r#"(() => {{
+  const rules = [];
+  for (const [css, arg] of {json}) {{
+    try {{ document.querySelector(css); }} catch (e) {{ continue; }}
+    let test;
+    const m = /^\/(.*)\/([a-z]*)$/.exec(arg);
+    if (m) {{ try {{ const re = new RegExp(m[1], m[2]); test = (t) => re.test(t); }} catch (e) {{ continue; }} }}
+    else test = (t) => t.includes(arg);
+    rules.push([css, test]);
+  }}
+  if (!rules.length) return;
+  let queued = false;
+  const run = () => {{
+    queued = false;
+    for (const [css, test] of rules) {{
+      for (const el of document.querySelectorAll(css)) {{
+        if (el.__sericaHidden) continue;
+        if (test(el.textContent || '')) {{ el.__sericaHidden = 1; el.style.setProperty('display', 'none', 'important'); }}
+      }}
+    }}
+  }};
+  const queue = () => {{ if (!queued) {{ queued = true; setTimeout(run, 50); }} }};
+  const start = () => {{ run(); new MutationObserver(queue).observe(document.documentElement, {{ childList: true, subtree: true, characterData: true }}); }};
+  if (document.documentElement) start(); else document.addEventListener('readystatechange', start, {{ once: true }});
+}})();"#
+    )
 }
 
 #[cfg(test)]
@@ -695,6 +760,15 @@ mod tests {
         assert!(!webkit_filter_ok("(?=x)"));
         assert!(!webkit_filter_ok("caf\u{e9}"));
         assert!(webkit_filter_ok("[|]"));
+    }
+
+    #[test]
+    fn hide_css_keeps_bad_selectors_apart() {
+        let css = hide_css(["a.ad".to_string(), "div:has-text(Ad)".to_string(), "b".to_string()]);
+        assert_eq!(css, "a.ad{display:none !important}
+b{display:none !important}");
+        let rules = has_text_rules(&["div.x:has-text(/Free trial|Premium/)".to_string(), "p:upward(2)".to_string(), "a:has-text(x):upward(1)".to_string()]);
+        assert_eq!(rules, vec![("div.x".to_string(), "/Free trial|Premium/".to_string())]);
     }
 
     #[test]
