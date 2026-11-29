@@ -5,7 +5,7 @@ import { useElementHole } from '../hooks/useViewportOverlay';
 
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
-  '0.5.4': [
+  '0.5.6': [
     {
       title: 'Extensions on top of sites',
       text: 'The puzzle button in the top bar opens an extension over the page you are on, like in Chrome, so a speed controller can reach the video in front of you. Click outside it or press Esc to close it.',

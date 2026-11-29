@@ -80,7 +80,9 @@ export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void }>
 
   const openPopup = async (x: Ext) => {
     setOpen(false);
-    const shown = await window.serica?.openExtensionPopup?.(x.id, dark).catch(() => false);
+    const r = btnRef.current?.getBoundingClientRect();
+    const anchor: [number, number, number, number] | undefined = r ? [r.left, r.top, r.width, r.height] : undefined;
+    const shown = await window.serica?.openExtensionPopup?.(x.id, dark, anchor).catch(() => false);
     // No site in this tab (the new tab, a Serica page): open it in a tab instead.
     if (!shown) void window.serica?.openExtensionPage?.(x.id, 'popup');
   };

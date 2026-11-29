@@ -290,6 +290,8 @@ pub fn run() {
             commands::set_extension_enabled,
             commands::remove_extension,
             commands::open_extension_page,
+            commands::open_extension_popup,
+            commands::close_extension_popup,
             commands::get_update_status,
             commands::check_for_update,
             commands::install_update,

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { useViewportOverlay } from './useViewportOverlay';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { useViewportCovered, useViewportOverlay } from './useViewportOverlay';
 
 /**
  * Mount state for something that animates in and out.
@@ -48,6 +48,22 @@ export const Presence: React.FC<{
 }> = ({ open, exitMs = 160, coversPage = false, children }) => {
   const { mounted, state } = usePresence(open, exitMs);
   useViewportOverlay(coversPage && mounted);
+  // Over a live page the panel would animate under it (pages paint above the
+  // UI) until the page is swapped for its snapshot, 100-300 ms later, and
+  // then show up halfway through. It mounts at once (its render overlaps the
+  // capture) but holds its closed pose until the page is covered.
+  const covered = useViewportCovered();
+  const [gate, setGate] = useState(true);
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (covered) {
+      setGate(true);
+      return;
+    }
+    setGate(false);
+    const t = window.setTimeout(() => setGate(true), 450);
+    return () => window.clearTimeout(t);
+  }, [open, covered]);
   if (!mounted) return null;
-  return React.createElement('div', { className: 'presence', 'data-state': state }, children);
+  return React.createElement('div', { className: 'presence', 'data-state': state, 'data-cover': gate ? undefined : 'wait' }, children);
 };

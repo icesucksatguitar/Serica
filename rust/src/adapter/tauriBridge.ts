@@ -236,7 +236,8 @@ export const tauriBridge = {
   onDownloadsChanged: (cb: (list: any[]) => void) => on('serica:downloads-changed', cb),
   onOpenDownloads: (cb: () => void) => on('serica:open-downloads', () => cb()),
   onExtensionsUpdated: (cb: (list: any[]) => void) => on('serica:extensions-updated', cb),
-  openExtensionPopup: (id: string, dark: boolean) => invoke<boolean>('open_extension_popup', { id, dark }),
+  openExtensionPopup: (id: string, dark: boolean, anchor?: [number, number, number, number]) =>
+    invoke<boolean>('open_extension_popup', { id, dark, anchor: anchor ?? null }),
   closeExtensionPopup: () => invoke<void>('close_extension_popup'),
   onExtensionPopup: (cb: (e: { id: string; open: boolean }) => void) => on('serica:ext-popup', cb),
   onExtensionInstalled: (cb: (ext: any) => void) => on('serica:extension-installed', cb),

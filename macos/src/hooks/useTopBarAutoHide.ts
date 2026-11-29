@@ -89,8 +89,12 @@ export function useTopBarAutoHide(enabled: boolean, pinned: boolean): TopBarAuto
 
   useEffect(() => () => cancelHide(), [cancelHide]);
 
-  const want = enabled && (revealed || pinned);
   const holeShown = useRef(false);
+  // An overlay (a menu from the bar, a panel over the page) keeps a shown bar
+  // out, but never brings a hidden or hiding one back: a panel fading out as
+  // a site opens (the new tab's command bar) pulled the bar down again just
+  // as it slid away, so it bounced.
+  const want = enabled && (revealed || (pinned && holeShown.current));
   const seq = useRef(0);
   useLayoutEffect(() => {
     const mine = ++seq.current;

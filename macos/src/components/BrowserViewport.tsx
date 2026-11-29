@@ -440,7 +440,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
               // A busy page (still loading) can take a second to capture. Do not
               // wait for it: use the tab's last capture, then swap in the fresh one.
               const fresh = window.serica.captureViewport().catch(() => null);
-              const quick = await Promise.race([fresh, sleep(140).then(() => SLOW)]);
+              const quick = await Promise.race([fresh, sleep(70).then(() => SLOW)]);
               if (quick === SLOW) {
                 const tabId = activeTabRef.current?.id;
                 const cached = tabId ? await window.serica.getTabPreview?.(tabId).catch(() => null) : null;

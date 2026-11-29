@@ -21,6 +21,7 @@ import type { SidebarState, UserProfile } from './types';
 import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
 import { FocusButton } from './components/FocusButton';
+import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
 import { prewarmPageUnderlay, useLingering, useViewportOverlay, useViewportOverlayCount } from './hooks/useViewportOverlay';
 import { Presence } from './hooks/usePresence';
@@ -314,6 +315,10 @@ export function App() {
   }, [state.splits, state.tabs, activeTab]);
   const activeTabIdRef = useRef<string | undefined>(activeTab?.id);
   activeTabIdRef.current = activeTab?.id;
+  // An extension popup belongs to the tab it was opened over, as in Chrome.
+  useEffect(() => {
+    void window.serica?.closeExtensionPopup?.().catch(() => undefined);
+  }, [activeTab?.id]);
   const handlePageColor = useCallback((tabId: string, report: PageColorReport) => {
     if (tabId !== activeTabIdRef.current) return;
     setPageColor({ tabId, ...report });
@@ -495,13 +500,15 @@ export function App() {
     [isWelcomeOpen],
   );
 
-  const upgrading = useMemo(() => {
-    try {
-      return settings.onboardingCompleted === true || !!settings.userProfile || localStorage.getItem('serica_onboarding_completed') !== null || localStorage.getItem('neutrino_onboarding_completed') !== null;
-    } catch {
-      return settings.onboardingCompleted === true;
-    }
-  }, [settings.onboardingCompleted, settings.userProfile]);
+  // Someone who used Serica before this launch: their settings file says they
+  // finished a setup. Worked out once, when setup opens, so finishing it
+  // doesn't retitle the page on its way out. (Browser storage alone is not
+  // proof: it can outlive an uninstall.)
+  const upgradingRef = useRef<boolean | null>(null);
+  if (isWelcomeOpen && upgradingRef.current === null) {
+    upgradingRef.current = settings.onboardingCompleted === true || (settings.setupVersion ?? 0) > 0 || !!settings.userProfile;
+  }
+  const upgrading = upgradingRef.current ?? false;
 
   const finishSetup = useCallback(() => {
     setIsWelcomeOpen(false);
@@ -1415,6 +1422,8 @@ return (
 
         <FocusButton onOpen={() => openSettings('focus')} />
 
+        <ExtensionsButton dark={isDarkMode} onManage={() => setIsExtensionsOpen(true)} />
+
         {(() => {
           const activeHost = (() => {
             try {
@@ -1766,6 +1775,7 @@ return (
           activeSpaceId={state.activeSpaceId}
           osDark={osPrefersDark}
           onApplyThemes={applySetupThemes}
+          onSetName={handleUserNameChange}
           onFinish={finishSetup}
         />
       </Suspense>
