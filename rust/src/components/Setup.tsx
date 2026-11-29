@@ -8,8 +8,8 @@ import { DEFAULT_HOME_BACKGROUND, homeBackgroundCss, type BrowserSettings, type 
 import type { SpaceThemeMode } from '../shared/spaceTheme';
 import { computeThemePalette } from '../shared/spaceTheme';
 
-type Step = 'welcome' | 'bring' | 'hold' | 'look' | 'links';
-const STEPS: Step[] = ['welcome', 'bring', 'hold', 'look', 'links'];
+type Step = 'welcome' | 'name' | 'bring' | 'hold' | 'look' | 'links';
+const ALL_STEPS: Step[] = ['welcome', 'name', 'bring', 'hold', 'look', 'links'];
 
 export interface SetupProps {
   settings: BrowserSettings;
@@ -22,6 +22,8 @@ export interface SetupProps {
   osDark: boolean;
   /** Replaces the saved space themes with `themes` and shows `shown` at once. */
   onApplyThemes: (themes: Record<string, unknown>, shown: SpaceTheme) => void;
+  /** Saves the name the new tab greets with. */
+  onSetName: (name: string) => void;
   onFinish: () => void;
 }
 
@@ -31,11 +33,16 @@ export interface SetupProps {
  * It never removes or resets anything: tabs, sign-ins, cookies, passwords
  * and settings all stay; only what is picked here changes.
  */
-export const Setup: React.FC<SetupProps> = ({ settings, onUpdateSettings, upgrading, spaceThemes, activeSpaceId, osDark, onApplyThemes, onFinish }) => {
+export const Setup: React.FC<SetupProps> = ({ settings, onUpdateSettings, upgrading, spaceThemes, activeSpaceId, osDark, onApplyThemes, onSetName, onFinish }) => {
+  // The name page only for someone Serica can't greet yet (checked once).
+  const savedName = (settings.userProfile as { name?: unknown } | undefined)?.name;
+  const [STEPS] = useState<Step[]>(() => ALL_STEPS.filter((s) => s !== 'name' || !(typeof savedName === 'string' && savedName.trim())));
+  const [name, setName] = useState('');
   const [i, setI] = useState(0);
   const [dir, setDir] = useState(1);
   const step = STEPS[i];
   const go = (d: number) => {
+    if (step === 'name' && name.trim()) onSetName(name);
     setDir(d);
     setI((x) => Math.max(0, Math.min(STEPS.length - 1, x + d)));
   };
@@ -103,7 +110,13 @@ export const Setup: React.FC<SetupProps> = ({ settings, onUpdateSettings, upgrad
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select')) return;
+      if (t.closest('input, textarea, select')) {
+        if (e.key === 'Enter' && step === 'name') {
+          e.preventDefault();
+          go(1);
+        }
+        return;
+      }
       if (e.key === 'ArrowRight' || (e.key === 'Enter' && !t.closest('button'))) {
         e.preventDefault();
         if (i < STEPS.length - 1) go(1);
@@ -146,6 +159,27 @@ export const Setup: React.FC<SetupProps> = ({ settings, onUpdateSettings, upgrad
                 <ShieldCheck size={13} aria-hidden="true" /> Nothing you have changes unless you change it here.
               </p>
             )}
+          </div>
+        );
+      case 'name':
+        return (
+          <div className="setup-page centered">
+            <h2 className="setup-heading">What should Serica call you?</h2>
+            <p className="setup-sub">The new tab greets you by name. It stays on this PC, and you can change it in Settings.</p>
+            <label className="setup-name">
+              <span className="sr-only">Your name</span>
+              <input
+                type="text"
+                className="setup-name-input"
+                value={name}
+                autoFocus
+                maxLength={40}
+                spellCheck={false}
+                autoComplete="given-name"
+                placeholder="Your name"
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
           </div>
         );
       case 'bring':
@@ -326,7 +360,7 @@ export const Setup: React.FC<SetupProps> = ({ settings, onUpdateSettings, upgrad
           )}
           {i < STEPS.length - 1 ? (
             <button type="button" className="btn btn-primary setup-next" onClick={() => go(1)}>
-              {step === 'welcome' ? 'Get started' : step === 'bring' ? 'Continue' : 'Continue'}
+              {step === 'welcome' ? 'Get started' : step === 'name' && !name.trim() ? 'Skip' : 'Continue'}
             </button>
           ) : (
             <button type="button" className="btn btn-primary setup-next" onClick={onFinish}>

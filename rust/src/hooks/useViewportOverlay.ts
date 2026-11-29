@@ -463,7 +463,7 @@ export function removeViewportHole(id: string): Promise<void> {
  * removes them all once before it cuts its own.
  */
 const UI_HOLE_IDS = [
-  'sidebar', 'topbar', 'dock', 'dock-menu', 'app-context-menu', 'page-context-menu', 'permission-prompt',
+  'sidebar', 'topbar', 'dock', 'dock-menu', 'ext-menu', 'app-context-menu', 'page-context-menu', 'permission-prompt',
   'sidebar-folder-menu', 'sidebar-menu', 'sidebar-space-menu', 'tab-preview', 'top-tab-menu',
   'ui-patch-notice', 'update-notice', 'whats-new', 'guide-widgets', 'guide-sidebar',
 ];

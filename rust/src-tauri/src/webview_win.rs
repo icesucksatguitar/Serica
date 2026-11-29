@@ -562,6 +562,12 @@ unsafe fn install(
                     }
                     return Ok(());
                 }
+                if v["t"] == "ext-popup" {
+                    // Only the tab on screen shows popups; its state drives the toolbar button.
+                    let id = v["id"].as_str().unwrap_or_default();
+                    crate::app::ui_emit(&app.handle, "serica:ext-popup", serde_json::json!({ "id": id, "open": v["open"].as_bool().unwrap_or(false) }));
+                    return Ok(());
+                }
                 if v["t"] == "ext-install" || v["t"] == "ext-query" {
                     let mut src = PWSTR::null();
                     args.Source(&mut src)?;
@@ -762,6 +768,7 @@ unsafe fn install_cosmetics(
         ctx.borrow_mut().scriptlet_hosts.clear();
     }
     let has_scriptlets = !res.injected_script.trim().is_empty();
+    let has_text = crate::shields::has_text_js(&crate::shields::has_text_rules(res.hide_selectors.iter()));
     let css = hide_css(res.hide_selectors.into_iter());
     let script = format!(
         r#"(function(){{
@@ -772,6 +779,9 @@ unsafe fn install_cosmetics(
     const add = () => {{ const s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); }};
     if (document.documentElement) add(); else document.addEventListener('readystatechange', add, {{ once: true }});
   }}
+  try {{
+{has_text}
+  }} catch (e) {{}}
   try {{
 {scriptlets}
   }} catch (e) {{}}
