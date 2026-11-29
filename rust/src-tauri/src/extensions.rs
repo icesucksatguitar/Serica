@@ -257,6 +257,13 @@ impl Extensions {
             read_json(&dir.join("extensions.json")).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
         let ext = Self { dir, registry: Mutex::new(registry), synced: Mutex::new(HashSet::new()), installing: Mutex::new(HashSet::new()) };
         ext.cleanup_orphans();
+        // Before any page loads the extensions (the engine reads the
+        // manifests from disk when it starts).
+        for rec in ext.list() {
+            if let Some(popup) = &rec.popup {
+                allow_popup_in_pages(&ext.path_of(&rec.id), popup);
+            }
+        }
         ext
     }
 
@@ -463,8 +470,182 @@ fn unpack(dir: &Path, id: &str, crx: &[u8]) -> Result<ExtensionRecord, String> {
     let target = dir.join(id);
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&staging, &target).map_err(|e| format!("could not install extension files: {e}"))?;
-    Ok(record_from_manifest(&target, id, &manifest))
+    let rec = record_from_manifest(&target, id, &manifest);
+    if let Some(popup) = &rec.popup {
+        allow_popup_in_pages(&target, popup);
+    }
+    Ok(rec)
 }
+
+/// Lets pages frame the extension's popup page. Serica shows a popup inside
+/// the page it acts on (`popup_open_js`): WebView2 treats every page view as
+/// its own window, so a popup in a view of its own would be its own "active
+/// tab", and `chrome.tabs` lookups (a speed controller finding the video)
+/// would miss the site. Framed in the site, the popup belongs to the site's
+/// tab, as in Chrome. The manifest's `key` keeps the extension's id.
+pub fn allow_popup_in_pages(dir: &Path, popup: &str) {
+    let path = dir.join("manifest.json");
+    let Some(mut m) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok()) else { return };
+    if add_popup_resource(&mut m, popup) {
+        if let Ok(bytes) = serde_json::to_vec_pretty(&m) {
+            if let Err(e) = write_atomic(&path, &bytes) {
+                tracing::warn!("could not update extension manifest {path:?}: {e}");
+            }
+        }
+    }
+}
+
+/// Adds the popup page (and what it loads from its folder) to the manifest's
+/// web accessible resources; false when it is already there.
+fn add_popup_resource(m: &mut serde_json::Value, popup: &str) -> bool {
+    let page = format!("/{}", popup.trim_start_matches('/'));
+    let folder = match page.rfind('/') {
+        Some(0) | None => "/*".to_string(),
+        Some(i) => format!("{}/*", &page[..i]),
+    };
+    let mv3 = m["manifest_version"].as_i64().unwrap_or(2) >= 3;
+    if mv3 {
+        let entry = serde_json::json!({ "resources": [page, folder], "matches": ["<all_urls>"], "use_dynamic_url": false });
+        let list = &mut m["web_accessible_resources"];
+        if !list.is_array() {
+            *list = serde_json::json!([]);
+        }
+        let a = list.as_array_mut().unwrap();
+        if a.iter().any(|e| e == &entry) {
+            return false;
+        }
+        a.push(entry);
+    } else {
+        let list = &mut m["web_accessible_resources"];
+        if !list.is_array() {
+            *list = serde_json::json!([]);
+        }
+        let a = list.as_array_mut().unwrap();
+        let mut changed = false;
+        for r in [page, folder] {
+            if !a.iter().any(|e| e.as_str() == Some(&r)) {
+                a.push(serde_json::Value::String(r));
+                changed = true;
+            }
+        }
+        if !changed {
+            return false;
+        }
+    }
+    true
+}
+
+/// Runs in every frame of a tab; acts only in an extension popup that Serica
+/// framed into the page (`popup_open_js`): tells the page the size the popup
+/// wants (Chrome sizes popups to their content) and asks to close on Esc or
+/// `window.close()`.
+pub const POPUP_FRAME_SCRIPT: &str = r#"(() => {
+  if (window.top === window || location.protocol !== 'chrome-extension:' || window.name !== 'serica-ext-popup' || window.__sericaPopupFrame) return;
+  Object.defineProperty(window, '__sericaPopupFrame', { value: 1 });
+  const post = (m) => { try { window.parent.postMessage(Object.assign({ __sericaExtPopup: 1 }, m), '*'); } catch (e) {} };
+  window.close = () => post({ t: 'close' });
+  let last = '';
+  const measure = () => {
+    const d = document.documentElement, b = document.body;
+    if (!b) return;
+    if (!d.hasAttribute('data-serica-popup')) {
+      d.setAttribute('data-serica-popup', '');
+      const st = document.createElement('style');
+      st.textContent = 'html[data-serica-popup]{width:max-content;min-width:25px;max-width:800px}';
+      (document.head || d).appendChild(st);
+    }
+    const w = Math.ceil(Math.max(d.getBoundingClientRect().width, b.getBoundingClientRect().width, b.scrollWidth));
+    const h = Math.ceil(Math.max(d.scrollHeight, b.scrollHeight, b.getBoundingClientRect().height));
+    const key = w + 'x' + h;
+    if (key === last || !w || !h) return;
+    last = key;
+    post({ t: 'size', w, h });
+  };
+  let queued = false;
+  const queue = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; measure(); }); };
+  const start = () => {
+    measure();
+    try { const ro = new ResizeObserver(queue); ro.observe(document.documentElement); if (document.body) ro.observe(document.body); } catch (e) {}
+    try { new MutationObserver(queue).observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true }); } catch (e) {}
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+  window.addEventListener('load', queue);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) post({ t: 'close' }); });
+  window.addEventListener('focus', () => post({ t: 'focus' }));
+})();"#;
+
+/// JS (run in the page) that shows `url`, an extension popup, in the page's
+/// top right corner: closes on a click outside it, Esc, or `window.close()`.
+/// `dark`: the browser's look, for the frame's edge before the popup paints.
+pub fn popup_open_js(ext_id: &str, url: &str, dark: bool) -> String {
+    let id = serde_json::to_string(ext_id).unwrap_or_default();
+    let url = serde_json::to_string(url).unwrap_or_default();
+    format!(
+        r#"(() => {{
+  const prev = window.__sericaExtPopupHost;
+  if (prev) {{ const same = prev.id === {id}; prev.close(); if (same) return 'toggled'; }}
+  const report = (open) => {{ try {{ window.chrome.webview.postMessage(JSON.stringify({{ __serica: 1, t: 'ext-popup', id: {id}, open }})); }} catch (e) {{}} }};
+  const host = document.createElement('serica-ext-popup');
+  host.style.cssText = 'all:initial;position:fixed;top:8px;right:8px;z-index:2147483647;display:block;';
+  const root = host.attachShadow({{ mode: 'closed' }});
+  const style = document.createElement('style');
+  style.textContent = ':host{{all:initial}}' +
+    '.f{{display:block;border:0;width:320px;height:80px;max-width:min(800px,calc(100vw - 16px));max-height:min(600px,calc(100vh - 16px));' +
+    'border-radius:10px;background:#fff;color-scheme:normal;' +
+    'box-shadow:0 0 0 1px {edge},0 12px 40px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.16);' +
+    'opacity:0;transform:translateY(-4px) scale(.98);transform-origin:top right;transition:opacity .14s ease-out,transform .16s cubic-bezier(.2,.8,.2,1)}}' +
+    '.f.on{{opacity:1;transform:none}}' +
+    '@media (prefers-reduced-motion:reduce){{.f{{transition:none}}}}';
+  const frame = document.createElement('iframe');
+  frame.className = 'f';
+  frame.name = 'serica-ext-popup';
+  frame.setAttribute('allow', 'clipboard-read; clipboard-write');
+  frame.src = {url};
+  root.append(style, frame);
+  let shown = false;
+  const show = () => {{ if (shown) return; shown = true; requestAnimationFrame(() => frame.classList.add('on')); }};
+  const onMsg = (e) => {{
+    if (e.source !== frame.contentWindow || !e.data || e.data.__sericaExtPopup !== 1) return;
+    if (e.data.t === 'size') {{
+      const w = Math.min(800, Math.max(25, +e.data.w || 0)), h = Math.min(600, Math.max(25, +e.data.h || 0));
+      frame.style.width = w + 'px';
+      frame.style.height = h + 'px';
+      show();
+    }} else if (e.data.t === 'close') close();
+  }};
+  const onDown = (e) => {{ if (!e.composedPath().includes(host)) close(); }};
+  const onKey = (e) => {{ if (e.key === 'Escape') close(); }};
+  const onHide = () => {{ if (document.hidden) close(); }};
+  const close = () => {{
+    if (window.__sericaExtPopupHost !== api) return;
+    window.__sericaExtPopupHost = null;
+    window.removeEventListener('message', onMsg, true);
+    window.removeEventListener('pointerdown', onDown, true);
+    window.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('visibilitychange', onHide);
+    host.remove();
+    report(false);
+  }};
+  const api = {{ id: {id}, close }};
+  Object.defineProperty(window, '__sericaExtPopupHost', {{ value: api, writable: true, configurable: true, enumerable: false }});
+  window.addEventListener('message', onMsg, true);
+  window.addEventListener('pointerdown', onDown, true);
+  window.addEventListener('keydown', onKey, true);
+  document.addEventListener('visibilitychange', onHide);
+  // A popup that never reports a size (a blocked script) still shows.
+  setTimeout(show, 600);
+  frame.addEventListener('load', () => {{ setTimeout(show, 120); try {{ frame.focus(); }} catch (e) {{}} }});
+  document.documentElement.appendChild(host);
+  report(true);
+  return 'open';
+}})()"#,
+        edge = if dark { "rgba(255,255,255,.14)" } else { "rgba(0,0,0,.10)" },
+    )
+}
+
+/// JS that closes a popup shown by `popup_open_js`, if any.
+pub const POPUP_CLOSE_JS: &str = "window.__sericaExtPopupHost && window.__sericaExtPopupHost.close()";
 
 fn record_from_manifest(dir: &Path, id: &str, m: &serde_json::Value) -> ExtensionRecord {
     let s = |v: &serde_json::Value| v.as_str().map(|x| localize(dir, m, x));

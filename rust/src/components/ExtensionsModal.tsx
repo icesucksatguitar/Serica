@@ -98,9 +98,15 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClos
     void window.serica?.removeExtension?.(x.id);
   };
 
-  const openPage = (x: ExtensionInfo, page: 'popup' | 'options') => {
-    void window.serica?.openExtensionPage?.(x.id, page);
+  const openPage = async (x: ExtensionInfo, page: 'popup' | 'options') => {
     onClose();
+    // A popup opens over the site in the active tab, as from Chrome's toolbar.
+    if (page === 'popup') {
+      const dark = document.documentElement.classList.contains('dark') || matchMedia('(prefers-color-scheme: dark)').matches;
+      const shown = await window.serica?.openExtensionPopup?.(x.id, dark).catch(() => false);
+      if (shown) return;
+    }
+    void window.serica?.openExtensionPage?.(x.id, page);
   };
 
   if (!isOpen) return null;

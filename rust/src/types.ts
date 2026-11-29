@@ -318,6 +318,9 @@ export interface SericaAPI {
   setExtensionEnabled?: (id: string, enabled: boolean) => Promise<boolean>;
   removeExtension?: (id: string) => Promise<boolean>;
   openExtensionPage?: (id: string, page: 'popup' | 'options') => Promise<boolean>;
+  openExtensionPopup?: (id: string, dark: boolean) => Promise<boolean>;
+  closeExtensionPopup?: () => Promise<void>;
+  onExtensionPopup?: (cb: (e: { id: string; open: boolean }) => void) => () => void;
   onExtensionsUpdated?: (cb: (list: ExtensionInfo[]) => void) => () => void;
   onExtensionInstalled?: (cb: (ext: ExtensionInfo) => void) => () => void;
   assistantOpen?: (url: string, x: number, y: number, width: number, height: number) => Promise<void>;

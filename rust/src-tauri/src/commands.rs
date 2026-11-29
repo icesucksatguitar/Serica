@@ -1346,6 +1346,34 @@ pub async fn open_extension_page(id: String, page: String, app: State<'_, Shared
     Ok(true)
 }
 
+/// Opens an extension's popup over the site in the active tab, as Chrome's
+/// toolbar does. False when the active tab has no site (the new tab, a
+/// Serica page): the UI then opens the popup in a tab of its own.
+#[tauri::command]
+pub async fn open_extension_popup(id: String, dark: bool, app: State<'_, Shared>) -> R<bool> {
+    let Some(rec) = app.extensions.get(&id).filter(|r| r.enabled) else { return Ok(false) };
+    let Some(url) = rec.page_url("popup") else { return Ok(false) };
+    let is_site = {
+        let s = app.store.lock();
+        s.active_tab_id.as_deref().and_then(|t| s.tab(t)).is_some_and(|t| t.url.starts_with("http://") || t.url.starts_with("https://"))
+    };
+    let Some(wv) = TabHost::active_webview(app.inner()).filter(|_| is_site) else { return Ok(false) };
+    wv.eval(crate::extensions::popup_open_js(&id, &url, dark)).map_err(|e| e.to_string())?;
+    // Keys go to the popup, not the address bar.
+    let _ = wv.set_focus();
+    Ok(true)
+}
+
+/// Closes any extension popup (tab switch, the UI taking the screen).
+#[tauri::command]
+pub async fn close_extension_popup(app: State<'_, Shared>) -> R<()> {
+    let views: Vec<_> = app.host.lock().views.values().map(|v| v.webview.clone()).collect();
+    for wv in views {
+        let _ = wv.eval(crate::extensions::POPUP_CLOSE_JS);
+    }
+    Ok(())
+}
+
 /// Install requested by the "Add to Serica" button on a Chrome Web Store page.
 pub fn spawn_store_install(app: &Shared, tab_id: &str, ext_id: &str) {
     let (app, tab_id, ext_id) = (app.clone(), tab_id.to_string(), ext_id.to_string());

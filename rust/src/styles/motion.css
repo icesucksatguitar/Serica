@@ -82,6 +82,29 @@
   transform: translateY(-6px) scale(0.985);
 }
 
+/* Waiting for the live page to be covered (hooks/usePresence.ts): held in the
+   closed pose, then the normal transitions play from it in full. */
+.presence[data-cover='wait'] :is(.modal-overlay, .command-bar-modal-backdrop, .mcp-drawer-overlay) {
+  opacity: 0;
+  transition: none;
+}
+
+.presence[data-cover='wait'] :is(.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet, .command-bar-card-wrapper) {
+  opacity: 0;
+  transform: translateY(10px) scale(0.975);
+  transition: none;
+}
+
+.presence[data-cover='wait'] .command-bar-card-wrapper {
+  transform: translateY(-8px) scale(0.98);
+}
+
+.presence[data-cover='wait'] .mcp-drawer {
+  opacity: 0;
+  translate: 28px 0;
+  transition: none;
+}
+
 /* ---- Drawers: the AI panel slides in from the right --------------------- */
 
 .presence .mcp-drawer {
