@@ -165,7 +165,7 @@ export const Setup: React.FC<SetupProps> = ({ settings, onUpdateSettings, upgrad
         return (
           <div className="setup-page centered">
             <h2 className="setup-heading">What should Serica call you?</h2>
-            <p className="setup-sub">The new tab greets you by name. It stays on this PC, and you can change it in Settings.</p>
+            <p className="setup-sub">The new tab greets you by name. It stays on this Mac, and you can change it in Settings.</p>
             <label className="setup-name">
               <span className="sr-only">Your name</span>
               <input
