@@ -7,7 +7,7 @@
 **A browser for Windows.**
 
 [![Latest release](https://img.shields.io/github/v/release/icesucksatguitar/Serica?label=release)](https://github.com/icesucksatguitar/Serica/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: All Rights Reserved](https://img.shields.io/badge/license-All%20Rights%20Reserved-red.svg)](LICENSE)
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 
 <img src="docs/screenshots/new-tab-dark.png" alt="Serica's new tab on a black background: a contribution graph, Claude and Notion widgets, the clock and the website dock" width="900">
@@ -206,4 +206,4 @@ Issues and pull requests are welcome. For larger changes, please open an issue f
 
 ## License
 
-[MIT](LICENSE)
+[All Rights Reserved](LICENSE)
