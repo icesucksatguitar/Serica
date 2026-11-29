@@ -594,7 +594,7 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
             </Group>
             <Group title="Credits" icon={ImageIcon}>
               <div className="s2-credits" data-setting-id="about.credits">
-                <p>Serica is open source (MIT). It uses Microsoft WebView2, Tauri, Brave’s adblock-rust engine with EasyList, EasyPrivacy and uBlock Origin’s lists, Inter by Rasmus Andersson (SIL Open Font License) and Lucide icons.</p>
+                <p>Serica is proprietary software (all rights reserved). It uses Microsoft WebView2, Tauri, Brave’s adblock-rust engine with EasyList, EasyPrivacy and uBlock Origin’s lists, Inter by Rasmus Andersson (SIL Open Font License) and Lucide icons.</p>
                 <p>Serica Special re-paints three public-domain works in oil pastel:</p>
                 <ul>
                   {SPECIAL_ART.map((a) => (
