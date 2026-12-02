@@ -30,7 +30,7 @@ use std::sync::Arc;
 const REFRESH_AFTER_MS: i64 = 4 * 24 * 3_600_000;
 /// Bump when `BUILTIN_RULES` changes: a cached engine built from older rules
 /// is then rebuilt at startup instead of waiting for the next list refresh.
-const BUILTIN_VERSION: i64 = 2;
+const BUILTIN_VERSION: i64 = 3;
 
 struct ListSource {
     name: &'static str,
@@ -156,6 +156,78 @@ pub struct ShieldsInfo {
     pub last_error: Option<String>,
 }
 
+/// Requests a page cannot work without, whatever a filter list says. On
+/// YouTube, blocking any of these stalls playback (an endless spinner, or
+/// "Experiencing interruptions"): the video stream, the player and its data,
+/// the playback reports the player waits on before buffering more, captions,
+/// and the attestation check behind the player. Ad-only endpoints
+/// (`/api/stats/ads`, `/pagead/`, `/ptracking` for ads) are not on it.
+pub fn is_essential(url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else { return false };
+    let Some(host) = u.host_str() else { return false };
+    let host = host.to_ascii_lowercase();
+    let path = u.path();
+    let on = |domain: &str| host == domain || host.ends_with(&format!(".{domain}"));
+    // The video and audio streams.
+    if on("googlevideo.com") {
+        return true;
+    }
+    // Thumbnails, the player's scripts and styles.
+    if on("ytimg.com") || on("ggpht.com") {
+        return true;
+    }
+    // Attestation (PO token / BotGuard) the player needs before it may stream.
+    if host == "jnn-pa.googleapis.com" || (on("google.com") && path.starts_with("/js/th/")) {
+        return true;
+    }
+    if on("youtube.com") || on("youtube-nocookie.com") {
+        const PATHS: &[&str] = &[
+            "/youtubei/v1/player",
+            "/youtubei/v1/next",
+            "/youtubei/v1/get_watch",
+            "/youtubei/v1/att/",
+            "/youtubei/v1/reel/",
+            "/s/player/",
+            "/api/timedtext",
+            "/api/stats/playback",
+            "/api/stats/watchtime",
+            "/api/stats/qoe",
+            "/api/stats/delayplay",
+            "/generate_204",
+            "/videoplayback",
+        ];
+        return PATHS.iter().any(|p| path.starts_with(p));
+    }
+    false
+}
+
+/// The same requests as WebKit content-blocker exceptions, added after every
+/// compiled list so no list rule can block them (WebKit's patterns have no
+/// alternation: one rule each).
+fn essential_cb_rules() -> Vec<serde_json::Value> {
+    const FILTERS: &[&str] = &[
+        r"^https?://[^/]*\.googlevideo\.com/",
+        r"^https?://[^/]*\.ytimg\.com/",
+        r"^https?://[^/]*\.ggpht\.com/",
+        r"^https?://jnn-pa\.googleapis\.com/",
+        r"^https?://[^/]*google\.com/js/th/",
+        r"^https?://[^/]*youtube\.com/youtubei/v1/player",
+        r"^https?://[^/]*youtube\.com/youtubei/v1/next",
+        r"^https?://[^/]*youtube\.com/youtubei/v1/get_watch",
+        r"^https?://[^/]*youtube\.com/youtubei/v1/att/",
+        r"^https?://[^/]*youtube\.com/youtubei/v1/reel/",
+        r"^https?://[^/]*youtube\.com/s/player/",
+        r"^https?://[^/]*youtube\.com/api/timedtext",
+        r"^https?://[^/]*youtube\.com/api/stats/playback",
+        r"^https?://[^/]*youtube\.com/api/stats/watchtime",
+        r"^https?://[^/]*youtube\.com/api/stats/qoe",
+        r"^https?://[^/]*youtube\.com/api/stats/delayplay",
+        r"^https?://[^/]*youtube\.com/generate_204",
+        r"^https?://[^/]*youtube-nocookie\.com/s/player/",
+    ];
+    FILTERS.iter().map(|f| serde_json::json!({ "trigger": { "url-filter": f }, "action": { "type": "ignore-previous-rules" } })).collect()
+}
+
 pub struct Decision {
     pub rule: Option<String>,
     pub category: &'static str,
@@ -239,6 +311,9 @@ impl Shields {
     /// do the blocking; this names the filter for the live log.
     pub fn check(&self, url: &str, source_url: &str, request_type: &str) -> Option<Decision> {
         if !(url.starts_with("http") || url.starts_with("ws")) || !self.active_for(source_url) {
+            return None;
+        }
+        if is_essential(url) {
             return None;
         }
         let req = adblock::request::Request::new(url, source_url, request_type, "GET").ok()?;
@@ -582,9 +657,10 @@ fn convert_to_content_blocking(texts: Vec<(String, bool)>) -> Option<Vec<String>
     }
     let room = CB_CHUNK.saturating_sub(exceptions.len()).max(CB_CHUNK / 4);
     let mut out = Vec::new();
+    let essential = essential_cb_rules();
     for part in blocks.chunks(room) {
-        let mut list: Vec<&CbRule> = part.iter().collect();
-        list.extend(exceptions.iter());
+        let mut list: Vec<serde_json::Value> = part.iter().chain(exceptions.iter()).filter_map(|r| serde_json::to_value(r).ok()).collect();
+        list.extend(essential.iter().cloned());
         out.push(serde_json::to_string(&list).ok()?);
     }
     tracing::info!("shields: {} content-blocker rules ({} exceptions) in {} lists", blocks.len(), exceptions.len(), out.len());
@@ -704,6 +780,49 @@ mod tests {
 
     fn shields() -> Arc<Shields> {
         Shields::new(std::env::temp_dir().join(format!("shields-{}", uuid::Uuid::new_v4())), ShieldStats::default())
+    }
+
+    #[test]
+    fn youtube_playback_is_never_blocked() {
+        for url in [
+            "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&itag=22",
+            "https://www.youtube.com/youtubei/v1/player?key=x",
+            "https://www.youtube.com/api/stats/qoe?event=streamingstats",
+            "https://www.youtube.com/api/stats/watchtime?ns=yt",
+            "https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js",
+            "https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/GenerateIT",
+            "https://i.ytimg.com/vi/x/hqdefault.jpg",
+            "https://www.youtube.com/api/timedtext?v=x",
+        ] {
+            assert!(is_essential(url), "{url}");
+        }
+        for url in [
+            "https://www.youtube.com/api/stats/ads?ver=2",
+            "https://www.youtube.com/pagead/viewthroughconversion/1",
+            "https://googleads.g.doubleclick.net/pagead/id",
+            "https://www.youtube.com/youtubei/v1/log_event",
+            "https://notyoutube.com/youtubei/v1/player",
+        ] {
+            assert!(!is_essential(url), "{url}");
+        }
+        // Even a list rule aimed at them can't block them.
+        let s = shields();
+        let mut set = FilterSet::new(false);
+        set.add_filter_list("||googlevideo.com^
+||youtube.com/api/stats/qoe
+||youtube.com/api/stats/ads
+".to_string(), parse_opts(false));
+        *s.engine.write() = Arc::new(Engine::new_with_filter_set(set));
+        assert!(s.check("https://rr1---sn-x.googlevideo.com/videoplayback?x=1", "https://www.youtube.com/watch?v=x", "xhr").is_none());
+        assert!(s.check("https://www.youtube.com/api/stats/qoe?x=1", "https://www.youtube.com/watch?v=x", "xhr").is_none());
+        assert!(s.check("https://www.youtube.com/api/stats/ads?x=1", "https://www.youtube.com/watch?v=x", "xhr").is_some());
+    }
+
+    #[test]
+    fn essential_rules_are_valid_webkit_filters() {
+        for r in essential_cb_rules() {
+            assert!(webkit_filter_ok(r["trigger"]["url-filter"].as_str().unwrap()), "{r}");
+        }
     }
 
     #[test]

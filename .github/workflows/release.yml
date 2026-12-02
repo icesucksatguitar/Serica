@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      macos: ${{ steps.v.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -45,7 +46,15 @@ jobs:
             v=$(python3 release.py --check)
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Releasing Serica $v for Windows and macOS" >> "$GITHUB_STEP_SUMMARY"
+          # A version commit that says "Windows only" ships the installer now
+          # and leaves the Mac disk image for a later release.
+          if git log -1 --format=%B | grep -q "Windows only"; then
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+            echo "Releasing Serica $v for Windows only" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            echo "Releasing Serica $v for Windows and macOS" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Updater key is set
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -113,6 +122,7 @@ jobs:
   macos:
     name: macOS (Universal DMG)
     needs: version
+    if: needs.version.outputs.macos == 'true'
     runs-on: macos-latest
     defaults:
       run:
@@ -187,8 +197,9 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: GitHub release (both systems)
+    name: GitHub release
     needs: [version, windows, macos]
+    if: always() && needs.version.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -206,8 +217,11 @@ jobs:
           a = pathlib.Path("assets")
           platforms = {}
           for frag in ("windows/latest-windows.json", "macos/latest-macos.json"):
-              platforms.update(json.loads((a / frag).read_text()))
-              (a / frag).unlink()
+              p = a / frag
+              if not p.exists():
+                  continue
+              platforms.update(json.loads(p.read_text()))
+              p.unlink()
           latest = {
               "version": v,
               "notes": f"https://github.com/{repo}/releases/tag/v{v}",
@@ -218,11 +232,16 @@ jobs:
           print(json.dumps(latest, indent=2))
           EOF
           cd assets/windows && sha256sum -- *.msi *.exe | sed 's/  / */' > SHA256SUMS.txt
-          cd ../macos && sha256sum -- *.dmg *.tar.gz | sed 's/  / */' > SHA256SUMS-macos.txt
+          if [ -d ../macos ]; then
+            cd ../macos && sha256sum -- *.dmg *.tar.gz | sed 's/  / */' > SHA256SUMS-macos.txt
+          fi
       - name: Create or update the release
         run: |
           tag="v${VERSION}"
-          files=(assets/windows/* assets/macos/*)
+          files=(assets/windows/*)
+          if [ -d assets/macos ]; then
+            files+=(assets/macos/*)
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
           else
@@ -238,7 +257,11 @@ jobs:
       - name: Summary
         run: |
           {
-            echo "### Serica v${VERSION}: Windows + macOS"
+            if [ -d assets/macos ]; then
+              echo "### Serica v${VERSION}: Windows + macOS"
+            else
+              echo "### Serica v${VERSION}: Windows only"
+            fi
             echo
             gh release view "v${VERSION}" --json url,isDraft,assets -q '"\(.url) (draft: \(.isDraft))\n" + ([.assets[].name] | map("- " + .) | join("\n"))'
           } >> "$GITHUB_STEP_SUMMARY"

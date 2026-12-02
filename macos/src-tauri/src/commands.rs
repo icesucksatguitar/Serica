@@ -842,6 +842,14 @@ pub async fn widget_weather(lat: f64, lon: f64, fahrenheit: bool) -> Result<Valu
     crate::widgets::weather(lat, lon, fahrenheit).await
 }
 
+/// A site's icon, cached on disk (see widgets::site_icon).
+#[tauri::command]
+pub async fn site_icon(host: String, app: State<'_, Shared>) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = app.handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::widgets::site_icon(dir, &host).await
+}
+
 /// Dark-PDF state of a tab (top-bar toggle on PDF tabs).
 #[tauri::command]
 pub fn get_pdf_dark_tab(tab_id: String, app: State<'_, Shared>) -> Value {

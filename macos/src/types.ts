@@ -457,6 +457,17 @@ export interface SericaAPI {
     promptId: string,
     action: PromptAction,
   ) => Promise<PromptResult | PasswordIpcError>;
+  importSources?: () => Promise<import('./adapter/tauriBridge').ImportSource[]>;
+  importFromBrowser?: (request: import('./adapter/tauriBridge').ImportRequest) => Promise<import('./adapter/tauriBridge').ImportReport>;
+  onImportProgress?: (cb: (p: { stage: import('./adapter/tauriBridge').ImportStage }) => void) => () => void;
+  siteIcon?: (host: string) => Promise<string>;
+  onboardingOpen?: () => Promise<void>;
+  onboardingReady?: () => Promise<void>;
+  onboardingActive?: () => Promise<boolean>;
+  onboardingFinish?: () => Promise<void>;
+  onboardingWindow?: (action: 'minimize' | 'drag' | 'close') => Promise<void>;
+  onOnboardingFinished?: (cb: () => void) => () => void;
+  onOpenAsk?: (cb: () => void) => () => void;
   [key: string]: any;
 }
 

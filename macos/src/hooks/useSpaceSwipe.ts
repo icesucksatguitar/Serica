@@ -1,4 +1,4 @@
-// Arc-style swipe between spaces. A two-finger horizontal wheel gesture moves the
+// Swipe between spaces. A two-finger horizontal wheel gesture moves the
 // pane track 1:1 (refs + rAF, no React state per frame); on release it snaps to
 // the neighbouring space or springs back. External space changes (clicking a
 // space icon, ⌘N) play the same slide. Gesture math lives in utils/spaceSwipe.
@@ -320,7 +320,7 @@ export function useSpaceSwipe(opts: SpaceSwipeOptions): OutgoingSpace | null {
   const onWheel = (e: WheelEvent) => {
     const o = optsRef.current;
     if (e.ctrlKey || e.deltaMode !== 0) return; // pinch zoom / line-based wheels
-    if ((e.target as Element | null)?.closest?.('.nsb-switcher')) return; // the icon row scrolls itself
+    if ((e.target as Element | null)?.closest?.('.nsb-space-dots')) return; // a wheel over the dots isn't a swipe
     const now = performance.now();
     const dt = now - s.lastAt;
     s.lastAt = now;

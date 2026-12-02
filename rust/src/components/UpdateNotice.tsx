@@ -98,7 +98,7 @@ export const UpdateNotice: React.FC = () => {
             Serica {version} is ready
           </p>
           <p className="update-notice-text" id="update-notice-text">
-            {installing ? 'Installing… Serica will reopen when it’s done.' : 'Restart now, or it installs when you close Serica. Your tabs will be right where you left them.'}
+            {installing ? 'Installing… Serica will reopen when it’s done.' : 'Restart now, or it installs when you close Serica. Your sign-ins, tabs and saved data stay on this device.'}
           </p>
         </div>
         {!installing && (

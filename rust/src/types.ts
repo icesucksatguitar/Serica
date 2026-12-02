@@ -243,6 +243,8 @@ export interface ExtensionInfo {
   enabled: boolean;
   icon?: string | null;
   popup?: string | null;
+  /** Side panel page, for an extension without a popup (e.g. Claude). */
+  panel?: string | null;
   options?: string | null;
   permissions: string[];
   source: string;
@@ -317,7 +319,7 @@ export interface SericaAPI {
   installExtension?: (input: string) => Promise<ExtensionInfo>;
   setExtensionEnabled?: (id: string, enabled: boolean) => Promise<boolean>;
   removeExtension?: (id: string) => Promise<boolean>;
-  openExtensionPage?: (id: string, page: 'popup' | 'options') => Promise<boolean>;
+  openExtensionPage?: (id: string, page: 'popup' | 'panel' | 'options') => Promise<boolean>;
   /** `anchor`: the button it opens from (x, y, width, height), where the platform points the popup from it. */
   openExtensionPopup?: (id: string, dark: boolean, anchor?: [number, number, number, number]) => Promise<boolean>;
   closeExtensionPopup?: () => Promise<void>;
@@ -451,6 +453,17 @@ export interface SericaAPI {
     promptId: string,
     action: PromptAction,
   ) => Promise<PromptResult | PasswordIpcError>;
+  importSources?: () => Promise<import('./adapter/tauriBridge').ImportSource[]>;
+  importFromBrowser?: (request: import('./adapter/tauriBridge').ImportRequest) => Promise<import('./adapter/tauriBridge').ImportReport>;
+  onImportProgress?: (cb: (p: { stage: import('./adapter/tauriBridge').ImportStage }) => void) => () => void;
+  siteIcon?: (host: string) => Promise<string>;
+  onboardingOpen?: () => Promise<void>;
+  onboardingReady?: () => Promise<void>;
+  onboardingActive?: () => Promise<boolean>;
+  onboardingFinish?: () => Promise<void>;
+  onboardingWindow?: (action: 'minimize' | 'drag' | 'close') => Promise<void>;
+  onOnboardingFinished?: (cb: () => void) => () => void;
+  onOpenAsk?: (cb: () => void) => () => void;
   [key: string]: any;
 }
 

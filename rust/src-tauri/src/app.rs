@@ -21,7 +21,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub type Shared = Arc<App>;
 
@@ -68,6 +68,8 @@ pub enum Shortcut {
     Escape,
     Home,
     OpenFile,
+    /// Ask about the page (the AI panel).
+    Ask,
 }
 
 pub struct App {
@@ -80,8 +82,6 @@ pub struct App {
     pub extensions: Extensions,
     pub downloads: Downloads,
     pub mcp_http: crate::mcp_http::McpHttp,
-    pub focus: crate::focus::Focus,
-    pub focus_stats: crate::focus_stats::Stats,
     pub host: Mutex<TabHost>,
     /// Page captures served to the UI over `sericacap` (see previews.rs).
     pub previews: crate::previews::Previews,
@@ -115,6 +115,11 @@ pub fn ui_emit<S: serde::Serialize + Clone>(handle: &AppHandle, event: &str, pay
         for label in crate::detached::ui_labels() {
             let _ = handle.emit_to(label.as_str(), event, payload.clone());
         }
+    }
+    // The first-run window (see onboarding.rs) imports, picks a theme and
+    // saves settings, so it hears the same events while it is open.
+    if handle.get_webview_window(crate::onboarding::LABEL).is_some() {
+        let _ = handle.emit_to(crate::onboarding::LABEL, event, payload.clone());
     }
     let _ = handle.emit_to("main", event, payload);
 }
@@ -257,8 +262,6 @@ impl App {
             extensions: Extensions::new(data_dir.join("extensions")),
             downloads: Downloads::new(data_dir.join("downloads.json")),
             mcp_http: crate::mcp_http::McpHttp::new(data_dir.join("mcp-token.txt")),
-            focus: crate::focus::Focus::load(data_dir.join("focus.json")),
-            focus_stats: crate::focus_stats::Stats::load(data_dir.join("focus-stats.json")),
             previews: Default::default(),
             host: Mutex::new(TabHost::new(data_dir.join("webdata"), port, net, block_3pc)),
             mcp_logs: Mutex::new(VecDeque::new()),
@@ -432,52 +435,22 @@ impl App {
 
     fn start_background_jobs(self: &Arc<Self>) {
         crate::mcp_http::sync(self);
-        // Focus Mode: count time down every second; check the clock against
-        // the network at start and every half hour.
-        let app = self.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut tick = tokio::time::interval(Duration::from_secs(1));
-            let mut n: u64 = 0;
-            let mut last = std::time::Instant::now();
-            loop {
-                tick.tick().await;
-                n += 1;
-                let before = app.focus.snapshot();
-                if app.focus.tick() {
-                    crate::focus::after_change(&app, before);
-                } else if n % 15 == 0 && app.focus.is_active() {
-                    app.focus.save(false);
+        // Downloads: every 2 s while one is running, check each live
+        // operation's real state (see downloads::native::reconcile).
+        #[cfg(windows)]
+        {
+            let app = self.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_secs(2));
+                loop {
+                    tick.tick().await;
+                    if app.downloads.any_active() {
+                        let a = app.clone();
+                        let _ = app.handle.run_on_main_thread(move || crate::downloads::native::reconcile(&a));
+                    }
                 }
-                // Statistics: focus time, finished sessions, time on sites.
-                // A long gap (the PC slept) counts as two seconds, not hours.
-                let dt = (last.elapsed().as_millis() as i64).min(2000);
-                last = std::time::Instant::now();
-                let finished = app.focus.take_finished();
-                for _ in &finished {
-                    app.focus_stats.session_ended(true);
-                }
-                let browsing = crate::focus_stats::sample_browsing(&app);
-                app.focus_stats.tick(dt, &app.focus.active_lists(), browsing);
-                if n % 60 == 0 || !finished.is_empty() {
-                    app.focus_stats.save(false);
-                }
-            }
-        });
-        let app = self.clone();
-        tauri::async_runtime::spawn(async move {
-            loop {
-                if let Some(t) = crate::focus::network_time_ms().await {
-                    let before = app.focus.snapshot();
-                    app.focus.apply_network_time(t);
-                    crate::focus::after_change(&app, before);
-                    tokio::time::sleep(Duration::from_secs(30 * 60)).await;
-                } else {
-                    // Offline: try again soon (a locked session waits for it
-                    // before counting the time Serica was closed).
-                    tokio::time::sleep(Duration::from_secs(60)).await;
-                }
-            }
-        });
+            });
+        }
         // Low on RAM: sleep the least recently used background tabs that
         // still hold a page, a few at a time, before the idle timer would.
         let app = self.clone();
@@ -671,6 +644,7 @@ impl App {
             Shortcut::Find => ui_emit(h, "serica:site-action", serde_json::json!({ "action": "open-find", "source": "shortcut" })),
             Shortcut::Home => ui_emit(h, "serica:site-action", serde_json::json!({ "action": "home", "source": "shortcut" })),
             Shortcut::History => ui_emit(h, "serica:open-history", ()),
+            Shortcut::Ask => ui_emit(h, "serica:open-ask", ()),
             Shortcut::Downloads => ui_emit(h, "serica:open-downloads", ()),
             Shortcut::Settings => ui_emit(h, "serica:open-settings", ()),
             Shortcut::Escape => ui_emit(h, "serica:escape-pressed", ()),

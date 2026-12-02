@@ -1,0 +1,19 @@
+import React from 'react';
+import { MessageCircle, Settings } from 'lucide-react';
+
+/**
+ * The top bar's own actions, at its right end: Ask (the AI panel, the only
+ * action pinned to the bar) and Settings. Everything else lives in Settings,
+ * the command bar (Ctrl+K) and its shortcuts.
+ */
+export const TopBarActions: React.FC<{ onAsk: () => void; onSettings: () => void; askOpen?: boolean }> = ({ onAsk, onSettings, askOpen }) => (
+  <>
+    <button type="button" className={`minimal-pill-btn topbar-ask${askOpen ? ' active' : ''}`} onClick={onAsk} title="Ask about this page (Ctrl+Shift+A)" aria-pressed={askOpen}>
+      <MessageCircle size={14} strokeWidth={2} aria-hidden="true" />
+      <span>Ask</span>
+    </button>
+    <button type="button" className="minimal-icon-btn topbar-settings" onClick={onSettings} title="Settings (Ctrl+,)" aria-label="Settings">
+      <Settings size={15} strokeWidth={1.9} aria-hidden="true" />
+    </button>
+  </>
+);

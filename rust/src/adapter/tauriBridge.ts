@@ -142,7 +142,7 @@ export const tauriBridge = {
   updateSidebarState: (patch: any) => invoke<any>('update_settings', { patch }),
   setZoomFactor: (factor: number) => invoke<void>('set_zoom_factor', { factor, tabId: null }),
 
-  // Shields (Brave adblock engine)
+  // Serica Shields
   toggleShields: () => invoke<boolean>('toggle_shields'),
   toggleSiteWhitelist: (domainOrUrl: string) => invoke<any>('toggle_site_whitelist', { domainOrUrl }),
   resetShieldStats: () => invoke<any>('reset_shield_stats'),
@@ -205,7 +205,7 @@ export const tauriBridge = {
   installExtension: (input: string) => invoke<any>('install_extension', { input }),
   setExtensionEnabled: (id: string, enabled: boolean) => invoke<boolean>('set_extension_enabled', { id, enabled }),
   removeExtension: (id: string) => invoke<boolean>('remove_extension', { id }),
-  openExtensionPage: (id: string, page: 'popup' | 'options') => invoke<boolean>('open_extension_page', { id, page }),
+  openExtensionPage: (id: string, page: 'popup' | 'panel' | 'options') => invoke<boolean>('open_extension_page', { id, page }),
 
   // Passwords (not available in this build; the backend says so)
   getPasswordStatus: () => invoke<any>('passwords_status'),
@@ -282,26 +282,12 @@ export const tauriBridge = {
   onDrag: (cb: (e: DragEventPayload) => void) => on('serica:drag', cb),
   openDroppedPaths: (paths: string[]) => invoke<number>('open_dropped_paths', { paths }),
 
-  // Focus Mode
-  focusGet: () => invoke<FocusView>('focus_get'),
-  focusSaveBlock: (block: FocusBlock) => invoke<FocusView>('focus_save_block', { block }),
-  focusDeleteBlock: (id: string) => invoke<FocusView>('focus_delete_block', { id }),
-  focusStart: (id: string, minutes: number | null, lock: boolean) => invoke<FocusView>('focus_start', { id, minutes, lock }),
-  focusStop: (id: string, text?: string) => invoke<FocusView>('focus_stop', { id, text: text ?? null }),
-  focusChallenge: (id: string) => invoke<string>('focus_challenge', { id }),
-  focusCheck: (url: string) => invoke<boolean>('focus_check', { url }),
-  focusStats: (range: FocusRange) => invoke<FocusStats>('focus_stats', { range }),
   /** Local models, reached from the backend (no origin for Ollama to refuse). */
   localAiScan: () => invoke<LocalAiScan>('local_ai_scan'),
   localAiChat: (id: string, runtime: 'ollama' | 'lmstudio', model: string, messages: { role: 'user' | 'assistant'; content: string }[]) =>
     invoke<void>('local_ai_chat', { id, runtime, model, messages }),
   localAiStop: (id: string) => invoke<void>('local_ai_stop', { id }),
   onLocalAi: (cb: (c: LocalAiChunk) => void) => on('serica:local-ai', cb),
-  focusStatsTracking: (on: boolean) => invoke<void>('focus_stats_tracking', { on }),
-  focusStatsClear: () => invoke<void>('focus_stats_clear'),
-  /** Saves every day as CSV where the user picks; the path, or null if cancelled. */
-  focusStatsExport: () => invoke<string | null>('focus_stats_export'),
-  onFocusUpdated: (cb: (v: FocusView) => void) => on('serica:focus-updated', cb),
 
   // New-tab background picture, default browser, importing
   pickBackgroundImage: () => invoke<{ file: string; url: string } | null>('pick_background_image'),
@@ -310,42 +296,24 @@ export const tauriBridge = {
   importSources: () => invoke<ImportSource[]>('import_sources'),
   importFromBrowser: (request: ImportRequest) => invoke<ImportReport>('import_from_browser', { request }),
   importPasswordsFile: () => invoke<ImportReport | null>('import_passwords_file'),
+  /** Which part of a running import is underway. */
+  onImportProgress: (cb: (p: { stage: ImportStage }) => void) => on('serica:import-progress', cb),
+
+  /** A site's icon as a data: URL, cached on disk by the backend. */
+  siteIcon: (host: string) => invoke<string>('site_icon', { host }),
+
+  // First-run setup (a window of its own, see onboarding.rs)
+  onboardingOpen: () => invoke<void>('onboarding_open'),
+  onboardingReady: () => invoke<void>('onboarding_ready'),
+  onboardingActive: () => invoke<boolean>('onboarding_active'),
+  onboardingFinish: () => invoke<void>('onboarding_finish'),
+  onboardingWindow: (action: 'minimize' | 'drag' | 'close') => invoke<void>('onboarding_window', { action }),
+  onOnboardingFinished: (cb: () => void) => on('serica:onboarding-finished', cb),
+  /** Ctrl+Shift+A: ask about the page. */
+  onOpenAsk: (cb: () => void) => on('serica:open-ask', cb),
 };
 
-export interface FocusSlot {
-  /** Bit mask, bit 0 = Sunday. */
-  days: number;
-  /** Minutes after midnight. */
-  start: number;
-  end: number;
-}
-
-export interface FocusBlock {
-  id: string;
-  name: string;
-  sites: string[];
-  allow: string[];
-  categories: string[];
-  schedule: FocusSlot[];
-  scheduleOn: boolean;
-  scheduleLocked: boolean;
-  unlock: 'strict' | 'randomText';
-}
-
-export interface FocusActive {
-  blockId: string;
-  source: 'session' | 'schedule';
-  remainingMs: number | null;
-  totalMs: number | null;
-  locked: boolean;
-}
-
-export interface FocusView {
-  blocks: FocusBlock[];
-  active: FocusActive[];
-  categories: { id: string; label: string; sites: string[] }[];
-  clockVerified: boolean;
-}
+export type ImportStage = 'reading' | 'bookmarks' | 'history' | 'passwords' | 'extensions' | 'done';
 
 export interface LocalAiScan {
   ollama: boolean;
@@ -359,38 +327,6 @@ export interface LocalAiChunk {
   delta?: string;
   done: boolean;
   error?: string;
-}
-
-export type FocusRange = 'day' | 'week' | 'month' | 'year';
-
-export interface FocusTotals {
-  focusMs: number;
-  browseMs: number;
-  distractMs: number;
-  blocked: number;
-  started: number;
-  completed: number;
-  stopped: number;
-  longestMs: number;
-}
-
-export interface FocusStats {
-  range: FocusRange;
-  tracking: boolean;
-  /** Hours of today (`"14"`), days (`"2026-11-26"`) or months (`"2026-11"`). */
-  buckets: { key: string; focusMs: number; browseMs: number; distractMs: number; blocked: number }[];
-  totals: FocusTotals;
-  previous: FocusTotals;
-  days: number;
-  streak: number;
-  bestStreak: number;
-  streakGoalMs: number;
-  sites: { host: string; ms: number; listed: boolean }[];
-  blockedSites: { host: string; count: number }[];
-  blockedHours: number[];
-  focusHours: number[];
-  lists: { id: string; name: string; ms: number }[];
-  hasData: boolean;
 }
 
 export interface ImportSource {
@@ -407,6 +343,8 @@ export interface ImportRequest {
   history: boolean;
   passwords: boolean;
   asNewProfile: boolean;
+  /** Also install the profile's Chrome Web Store extensions. */
+  extensions?: boolean;
 }
 
 export interface ImportReport {
@@ -418,6 +356,9 @@ export interface ImportReport {
   primaryPassword: boolean;
   profileId: string | null;
   profileName: string | null;
+  /** Extensions installed from the Web Store, by name. */
+  extensions: string[];
+  extensionsFailed: string[];
   errors: string[];
 }
 

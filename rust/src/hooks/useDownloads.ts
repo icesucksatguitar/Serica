@@ -9,11 +9,16 @@ export function useDownloads(onStarted?: (item: DownloadItem) => void) {
 
   useEffect(() => {
     let alive = true;
+    // Items an event has already told us about: the list asked for on mount
+    // can answer after them with older state (a download that finished in
+    // between would stay "Starting…" forever), so for those the event wins.
+    const fresh = new Map<string, DownloadItem>();
     void window.serica?.listDownloads?.().then((list) => {
-      if (alive && list) setDownloads(list);
+      if (alive && list) setDownloads(list.map((d) => fresh.get(d.id) ?? d).concat([...fresh.values()].filter((f) => !list.some((d) => d.id === f.id))));
     });
     const upsert = (item: DownloadItem) =>
       setDownloads((list) => {
+        fresh.set(item.id, item);
         const i = list.findIndex((d) => d.id === item.id);
         if (i < 0) return [item, ...list];
         const next = list.slice();

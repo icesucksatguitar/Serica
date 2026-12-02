@@ -955,6 +955,11 @@ fn store_logins(app: &Shared, profile: &str, logins: &[Login]) -> Result<usize, 
     app.passwords.import(profile, logins)
 }
 
+/// Tells the UI which part of an import is running (`serica:import-progress`).
+fn progress(app: &Shared, stage: &str) {
+    crate::app::ui_emit(&app.handle, "serica:import-progress", serde_json::json!({ "stage": stage }));
+}
+
 fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
     let located = locate_all().into_iter().find(|l| l.id == req.source).ok_or("browser-not-found")?;
     let profile_dir = match located.engine {
@@ -980,6 +985,7 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
         Engine::ChromiumSingle | Engine::Safari => None,
     };
 
+    progress(app, "reading");
     let mut read = Read::default();
     match located.engine {
         Engine::Chromium | Engine::ChromiumSingle => {
@@ -1022,10 +1028,12 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
     report.profile_name = profile_name;
 
     if req.history && !read.history.is_empty() {
+        progress(app, "history");
         report.history = app.history.lock().import(read.history);
         app.notify(crate::app::Notice::History);
     }
     if req.bookmarks && !read.bookmarks.is_empty() {
+        progress(app, "bookmarks");
         report.bookmarks = app.bookmarks.lock().add(read.bookmarks);
         // The bookmarks bar, as a pinned folder in the sidebar.
         let bar: Vec<(String, String)> = read.bar.into_iter().filter(|(_, u)| u.starts_with("http")).take(40).collect();
@@ -1047,11 +1055,13 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
         }
     }
     if req.passwords && !read.logins.is_empty() {
+        progress(app, "passwords");
         match store_logins(app, &profile_id, &read.logins) {
             Ok(n) => report.passwords = n,
             Err(e) => report.errors.push(format!("passwords: {e}")),
         }
     }
+    progress(app, "done");
     Ok(report)
 }
 

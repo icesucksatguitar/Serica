@@ -14,7 +14,7 @@ fn tools() -> Value {
         { "name": "browser_list_tabs", "description": "List open tabs in the active space.", "inputSchema": obj(json!({ "allSpaces": { "type": "boolean" } }), &[]) },
         { "name": "browser_create_tab", "description": "Open a new tab in the active space.", "inputSchema": obj(json!({ "url": { "type": "string" } }), &[]) },
         { "name": "browser_close_tab", "description": "Close a tab by id.", "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &["tabId"]) },
-        { "name": "browser_get_adblock_stats", "description": "Shields (Brave adblock engine) statistics.", "inputSchema": obj(json!({}), &[]) },
+        { "name": "browser_get_adblock_stats", "description": "Serica Shields statistics.", "inputSchema": obj(json!({}), &[]) },
         { "name": "browser_zen_optimize", "description": "Put inactive tabs to sleep to free memory.", "inputSchema": obj(json!({}), &[]) },
         { "name": "browser_media_control", "description": "Control media in a tab: play, pause, toggle, mute, unmute, seek, volume.",
           "inputSchema": obj(json!({ "action": { "type": "string" }, "tabId": { "type": "string" }, "value": { "type": "number" } }), &["action"]) },

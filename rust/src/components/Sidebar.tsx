@@ -1,4 +1,5 @@
 import { SpaceEditor } from './SpaceEditor';
+import { SidebarLibrary } from './SidebarLibrary';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
@@ -24,6 +25,7 @@ import {
   MoreHorizontal,
   Music,
   PanelLeftClose,
+  Library,
   Pin,
   PinOff,
   Plus,
@@ -316,17 +318,21 @@ const clampMenu = (x: number, y: number, width = MENU_WIDTH, height = 300) => ({
 });
 
 const MENU_WIDTH = 210;
+/** Gap between the floating sidebar and the window's edges. */
+const SIDEBAR_INSET = 8;
+/** Width of the sidebar while the Library is open. */
+const LIBRARY_WIDTH = 400;
 
 const SIDEBAR_GUIDE: GuideStep[] = [
   {
-    target: '.nsb-switcher',
+    target: '.nsb-space-dots',
     title: 'Your spaces',
-    body: 'Each space keeps its own tabs. Click one to switch, or swipe sideways with two fingers anywhere on the sidebar.',
+    body: 'Each dot is a space with its own tabs. Click one to switch, or swipe sideways with two fingers anywhere on the sidebar.',
   },
   {
-    target: '.nsb-space-add',
-    title: 'Add a space',
-    body: 'Creates a space and lets you name it straight away.',
+    target: '.nsb-apps-add',
+    title: 'Add a space or pin a page',
+    body: 'The + pins the page you are on to the top, or starts a new space and lets you name it straight away.',
   },
   {
     target: '.nsb-header',
@@ -371,6 +377,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // --- Sidebar Resizing (R12.11) -------------------------------------------
   const [isResizing, setIsResizing] = useState(false);
   const startXRef = useRef(0);
+  // The Library opens inside the sidebar, which widens to give its list room.
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const effWidth = libraryOpen ? Math.max(sidebarWidth ?? 240, LIBRARY_WIDTH) : sidebarWidth ?? 240;
   const startWidthRef = useRef(sidebarWidth ?? 240);
 
   const handleResizeStart = (e: React.MouseEvent) => {
@@ -616,7 +625,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // shows and goes in one step (only its contents fade in): a slide would
   // show black or a stale frame beside it.
   const [snap, setSnap] = useState(false);
-  const holeWidth = (sidebarWidth ?? 240) + 1;
+  // The hole covers the sidebar's inset and its shadow too (it floats).
+  const holeWidth = effWidth + SIDEBAR_INSET + 18;
   const holeShown = useRef(false);
   const holeSeq = useRef(0);
   useLayoutEffect(() => {
@@ -706,10 +716,10 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   useLayoutEffect(() => {
     if (!autoHide) return;
     const root = document.documentElement;
-    root.style.setProperty('--sidebar-cover', shown ? `${holeWidth}px` : '0px');
+    root.style.setProperty('--sidebar-cover', shown ? `${effWidth + SIDEBAR_INSET}px` : '0px');
     root.classList.toggle('sidebar-covering', shown);
     onShownChange?.(shown);
-  }, [autoHide, shown, holeWidth, onShownChange]);
+  }, [autoHide, shown, effWidth, onShownChange]);
   useEffect(
     () => () => {
       document.documentElement.style.removeProperty('--sidebar-cover');
@@ -799,7 +809,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     let armed = false;
     let outsideSince: number | null = null;
     const insideUi = (x: number, y: number) => {
-      if (x <= (sidebarWidth ?? 240) + 4) return true;
+      if (x <= effWidth + SIDEBAR_INSET + 4) return true;
       for (const el of document.querySelectorAll('.nsb-menu, .nsb-preview')) {
         const r = el.getBoundingClientRect();
         if (x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) return true;
@@ -831,7 +841,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [autoHide, shown, livePage, sidebarWidth, dismiss]);
+  }, [autoHide, shown, livePage, effWidth, dismiss]);
   const hidePreview = preview.hide;
   const previewKey = preview.state?.target.key;
   useEffect(() => {
@@ -1402,29 +1412,50 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     .filter(Boolean)
     .join(' ');
 
-  const spaceButton = (space: Space, profile: Profile) => {
+  // Space switcher: one dot per space, grouped by profile. The active
+  // space's dot is covered by a pill that slides from dot to dot (transform
+  // only), so a switch reads as the dot stretching into place.
+  // 24px slots: the dots stay 6px, but each target meets the 24px minimum.
+  const DOT_SLOT = 24;
+  const PROFILE_GAP = 8;
+  const dotSlots: { space: Space; profile: Profile; x: number }[] = [];
+  {
+    let x = 0;
+    view.groups.forEach(({ profile, spaces }, gi) => {
+      if (spaces.length === 0) return;
+      if (gi > 0 && dotSlots.length > 0) x += PROFILE_GAP;
+      for (const sp of spaces) {
+        dotSlots.push({ space: sp, profile, x });
+        x += DOT_SLOT;
+      }
+    });
+  }
+  const activeDot = dotSlots.find((d) => d.space.id === activeSpaceId);
+  const dotsWidth = dotSlots.length ? dotSlots[dotSlots.length - 1].x + DOT_SLOT : 0;
+  const spaceDot = ({ space, profile, x }: (typeof dotSlots)[number]) => {
     const active = space.id === activeSpaceId;
     const base = {
       type: 'button' as const,
-      className: `nsb-space-btn ${active ? 'active' : ''}`,
+      className: `nsb-dot${active ? ' active' : ''}`,
       'data-space-id': space.id,
       'data-profile-id': profile.id,
       'aria-pressed': active,
       title: profileCount > 1 ? `${space.name} (${profile.name})` : space.name,
-      'aria-label': `Space ${space.name}, profile ${profile.name}`,
-      style: { '--nsb-btn-color': space.color } as React.CSSProperties,
+      'aria-label': `Space ${space.name}${profileCount > 1 ? `, profile ${profile.name}` : ''}`,
+      style: { left: x, '--nsb-btn-color': space.color } as React.CSSProperties,
       onClick: () => selectSpaceHere(space.id),
       onContextMenu: (e: React.MouseEvent) => {
         e.preventDefault();
-        openSpaceMenu(space.id, e.clientX, e.clientY - 300);
+        openSpaceMenu(space.id, e.clientX, e.clientY);
       },
     };
     return (
       <button key={space.id} {...mergeProps(mergeProps(base, drag.spaceProps(space.id)), spaceProps?.(space))}>
-        <SpaceIcon space={space} size={14} />
+        <span aria-hidden="true" />
       </button>
     );
   };
+
 
   const menuSpaces = menu
     ? view.spaceOrder.filter((s) => menu.item.kind === 'favorite' || s.id !== menu.item.tab?.spaceId)
@@ -1452,7 +1483,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         aria-label="Sidebar"
         aria-hidden={!shown}
         style={{
-          '--nsb-width-expanded': `${sidebarWidth ?? 240}px`,
+          '--nsb-width-expanded': `${effWidth}px`,
           '--nsb-space-color': activeSpace?.color ?? 'var(--theme-accent)',
           '--sb-scale': scale,
         } as React.CSSProperties}
@@ -1560,21 +1591,41 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             {renderPane(nextId, 'next', nextView)}
           </div>
         </div>
-        {/* Space_Switcher: one row of icons, profile groups separated by a divider (R13.1) */}
-        <nav className="nsb-switcher" aria-label="Spaces">
-          {view.groups.map(({ profile, spaces }) =>
-            spaces.length === 0 ? null : (
-              <div key={profile.id} className="nsb-switcher-group" data-profile-id={profile.id}>
-                {spaces.map((s) => spaceButton(s, profile))}
+        {/* The foot: the Library, the space dots, and a new space. */}
+        <div className="nsb-foot">
+          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Library: downloads, history, media, spaces, AI and extensions" aria-label="Library" aria-pressed={libraryOpen} onClick={() => setLibraryOpen((o) => !o)}>
+            <Library size={16} strokeWidth={1.8} />
+          </button>
+          {dotSlots.length > 1 ? (
+            <nav className="nsb-space-dots" aria-label="Spaces">
+              <div className="nsb-dots-track" style={{ width: dotsWidth }}>
+                {activeDot && <span className="nsb-dot-pill" style={{ transform: `translate3d(${activeDot.x}px, 0, 0)` } as React.CSSProperties} aria-hidden="true" />}
+                {dotSlots.map(spaceDot)}
               </div>
-            ),
+            </nav>
+          ) : (
+            <span className="nsb-foot-spacer" />
           )}
           {actions.createSpace && (
-            <button type="button" className="nsb-space-add" title="New space" aria-label="New space" onClick={() => void addSpace()}>
-              <Plus size={14} />
+            <button type="button" className="nsb-foot-btn" title="New space" aria-label="New space" onClick={() => void addSpace()}>
+              <Plus size={16} strokeWidth={1.8} />
             </button>
           )}
-        </nav>
+        </div>
+        {libraryOpen && (
+          <SidebarLibrary
+            spaces={view.spaceOrder}
+            tabs={state.tabs}
+            activeSpaceId={activeSpaceId}
+            onClose={() => setLibraryOpen(false)}
+            onSelectTab={(id) => actions.selectTab(id)}
+            onSelectSpace={(id) => {
+              selectSpaceHere(id);
+              setLibraryOpen(false);
+            }}
+            onOpenUrl={(url) => void actions.createTab(url, activeSpaceId)}
+          />
+        )}
         {children}
       </aside>
 

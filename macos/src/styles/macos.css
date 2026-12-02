@@ -46,3 +46,20 @@
   position: fixed;
   top: calc(var(--app-content-top, 35px) + 10px);
 }
+
+/* Tabs across the top: the traffic lights sit at the start of the tab row,
+   so the strip starts clear of them and the toolbar below needs no inset. */
+.arc-app-shell.top-tabs-mode .top-tab-strip,
+.arc-app-shell.top-tabs-mode .top-tab-strip.on-webpage {
+  padding-left: calc(var(--traffic-lights-inset, 72px) + 6px);
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule .macos-window-controls-cluster {
+  margin-left: 0;
+}
+
+/* Tabs across the top, one row: no drawn window controls on macOS, so the
+   toolbar runs to the right edge. (Doubled class: toptabs.css loads later.) */
+.arc-app-shell.arc-app-shell.top-tabs-mode {
+  --tt-wctl-w: 8px;
+  --tt-nav-left: calc(var(--traffic-lights-inset, 72px) + 6px + 52px);
+}

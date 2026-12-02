@@ -920,6 +920,14 @@ pub async fn widget_weather(lat: f64, lon: f64, fahrenheit: bool) -> Result<Valu
     crate::widgets::weather(lat, lon, fahrenheit).await
 }
 
+/// A site's icon, cached on disk (see widgets::site_icon).
+#[tauri::command]
+pub async fn site_icon(host: String, app: State<'_, Shared>) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = app.handle.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::widgets::site_icon(dir, &host).await
+}
+
 /// Dark-PDF state of a tab (top-bar toggle on PDF tabs).
 #[tauri::command]
 pub fn get_pdf_dark_tab(tab_id: String, app: State<'_, Shared>) -> Value {
@@ -1352,13 +1360,15 @@ pub async fn open_extension_page(id: String, page: String, app: State<'_, Shared
 #[tauri::command]
 pub async fn open_extension_popup(id: String, dark: bool, app: State<'_, Shared>) -> R<bool> {
     let Some(rec) = app.extensions.get(&id).filter(|r| r.enabled) else { return Ok(false) };
-    let Some(url) = rec.page_url("popup") else { return Ok(false) };
+    // A side panel (Claude) shows docked in the same way when there is no popup.
+    let panel = rec.popup.is_none();
+    let Some(url) = rec.page_url(if panel { "panel" } else { "popup" }) else { return Ok(false) };
     let is_site = {
         let s = app.store.lock();
         s.active_tab_id.as_deref().and_then(|t| s.tab(t)).is_some_and(|t| t.url.starts_with("http://") || t.url.starts_with("https://"))
     };
     let Some(wv) = TabHost::active_webview(app.inner()).filter(|_| is_site) else { return Ok(false) };
-    wv.eval(crate::extensions::popup_open_js(&id, &url, dark)).map_err(|e| e.to_string())?;
+    wv.eval(crate::extensions::popup_open_js(&id, &url, dark, panel)).map_err(|e| e.to_string())?;
     // Keys go to the popup, not the address bar.
     let _ = wv.set_focus();
     Ok(true)

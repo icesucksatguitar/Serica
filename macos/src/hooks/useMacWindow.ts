@@ -12,7 +12,9 @@
 import { useEffect, useState } from 'react';
 
 /** Where the window can be dragged (the regions the Windows build marks `-webkit-app-region: drag`). */
-const DRAG_REGIONS = '.macos-window-drag-bar, .nsb-header, .nsb-chrome-row, .dwin-bar';
+// The top tab strip moves the window from its empty parts (`.ttab-drag`, and
+// the strip itself around the tabs).
+const DRAG_REGIONS = '.macos-window-drag-bar, .nsb-header, .nsb-chrome-row, .dwin-bar, .ttab-drag, .top-tab-strip';
 
 /** What stays clickable inside a drag region (`-webkit-app-region: no-drag`). */
 const NO_DRAG = [

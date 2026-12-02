@@ -10,8 +10,6 @@ mod detached;
 mod downloads;
 mod extensions;
 mod files;
-mod focus;
-mod focus_stats;
 mod history;
 mod importer;
 mod local_ai;
@@ -19,6 +17,7 @@ mod mcp;
 mod mcp_http;
 mod media_redirect;
 mod model;
+mod onboarding;
 mod perf;
 mod previews;
 mod settings;
@@ -90,7 +89,9 @@ pub fn run() {
             if let Some(shared) = app.try_state::<app::Shared>() {
                 files::open_args(&shared, argv.into_iter().skip(1));
             }
-            if let Some(w) = app.get_webview_window("main") {
+            // During first-run setup the browser window isn't shown yet.
+            let label = if onboarding::active() { onboarding::LABEL } else { "main" };
+            if let Some(w) = app.get_webview_window(label) {
                 let mtm = objc2::MainThreadMarker::new().expect("main thread");
                 objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
                 let _ = w.unminimize();
@@ -119,7 +120,6 @@ pub fn run() {
                 .unwrap_or_else(|_| std::env::temp_dir().join("com.serica.browser"));
             menu_mac::install();
             if let Some(window) = app.get_webview_window("main") {
-                window_state::attach(&window, data_dir.join("window.json"));
                 // Tabs in windows of their own close with the main window
                 // (otherwise Serica would keep running for them).
                 let h = app.handle().clone();
@@ -131,7 +131,17 @@ pub fn run() {
                     }
                 });
             }
-            let shared = app::App::new(app.handle().clone(), data_dir);
+            let shared = app::App::new(app.handle().clone(), data_dir.clone());
+            // First run: setup opens in a window of its own and the browser
+            // window waits, hidden, until it is finished.
+            let window_file = data_dir.join("window.json");
+            let setup = onboarding::needed(&shared) && onboarding::open(app.handle(), window_file.clone()).map_err(|e| tracing::warn!("setup window: {e}")).is_ok();
+            if !setup {
+                if let Some(window) = app.get_webview_window("main") {
+                    window_state::attach(&window, window_file);
+                }
+                onboarding::mark_attached();
+            }
             app::set_global(shared.clone());
             shared.host.lock().clipper.start(app.handle().clone());
             content_rules::start(&shared);
@@ -169,12 +179,15 @@ pub fn run() {
             app.manage(shared);
             updater::start(app.handle().clone());
             ui_patch::start(app.handle().clone());
-            if let Some(window) = app.get_webview_window("main") {
-                let mtm = objc2::MainThreadMarker::new().expect("main thread");
-                objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+            // Keep the browser window hidden while first-run setup runs.
+            if !setup {
+                if let Some(window) = app.get_webview_window("main") {
+                    let mtm = objc2::MainThreadMarker::new().expect("main thread");
+                    objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
             }
             Ok(())
         })
@@ -301,26 +314,21 @@ pub fn run() {
             passwords::passwords_list,
             passwords::respond_to_password_prompt,
             passwords::delete_password,
-            focus::focus_get,
-            focus::focus_save_block,
-            focus::focus_delete_block,
-            focus::focus_start,
-            focus::focus_stop,
-            focus::focus_challenge,
-            focus::focus_check,
-            focus_stats::focus_stats,
             local_ai::local_ai_scan,
             local_ai::local_ai_chat,
             local_ai::local_ai_stop,
-            focus_stats::focus_stats_tracking,
-            focus_stats::focus_stats_clear,
-            focus_stats::focus_stats_export,
             backgrounds::pick_background_image,
             default_browser::default_browser_status,
             default_browser::make_default_browser,
             browser_import::import_sources,
             browser_import::import_from_browser,
             browser_import::import_passwords_file,
+            onboarding::onboarding_open,
+            onboarding::onboarding_ready,
+            onboarding::onboarding_active,
+            onboarding::onboarding_finish,
+            onboarding::onboarding_window,
+            commands::site_icon,
         ])
         .build(context)
         .expect("error while building serica browser");
@@ -342,7 +350,8 @@ pub fn run() {
         }
         // The Dock icon clicked while the window is hidden or minimized.
         tauri::RunEvent::Reopen { .. } => {
-            if let Some(w) = handle.get_webview_window("main") {
+            let label = if onboarding::active() { onboarding::LABEL } else { "main" };
+            if let Some(w) = handle.get_webview_window(label) {
                 let mtm = objc2::MainThreadMarker::new().expect("main thread");
                 objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
                 let _ = w.unminimize();
@@ -370,8 +379,6 @@ pub fn run() {
             if let Some(shared) = handle.try_state::<app::Shared>() {
                 shared.notify(app::Notice::Quit);
                 shared.save_now();
-                shared.focus.save(true);
-                shared.focus_stats.save(true);
                 webview_mac::fail_all_pending();
                 tabhost::TabHost::close_all(&shared);
             }

@@ -430,10 +430,8 @@ fn build_configuration(app: &Shared, profile: &str, private: bool, net: Net, kin
         if kind == Kind::Tab {
             // Extensions: WebKit's extension runtime, or their content scripts.
             crate::extensions::webkit::configure(app, &config, &ucc);
-            // Shields and Focus Mode request blocking (WKContentRuleList).
+            // Shields request blocking (WKContentRuleList).
             crate::content_rules::attach(&ucc);
-        } else {
-            crate::content_rules::attach_focus_only(&ucc);
         }
         let handler = HANDLER.with(|h| h.borrow_mut().get_or_insert_with(|| SericaScriptHandler::new(mtm)).clone());
         ucc.addScriptMessageHandlerWithReply_contentWorld_name(ProtocolObject::from_ref(&*handler), &world(), &ns("serica"));

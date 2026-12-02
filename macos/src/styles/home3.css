@@ -1,0 +1,418 @@
+/* ==========================================================================
+   The new tab (Homescreen.tsx).
+   A greeting a little above the optical centre, the magnifier under it,
+   widgets in one row if they are on, the date in the bottom-right corner
+   and the Shields count at the bottom centre. Nothing else.
+
+   The magnifier and the search field are one surface: its clip-path widens
+   from a 48px circle to the full bar on the glide spring, and the icon
+   travels to the bar's left edge, so the circle becomes the field.
+   ========================================================================== */
+
+.home3 {
+  --home-slot: calc(172px * var(--w-scale, 1));
+  --home-gap: 16px;
+  --search-w: min(560px, calc(100vw - 96px));
+  --search-h: 48px;
+  /* Closed, the search is a pill this wide; open, the full bar. */
+  --search-pill: 96px;
+}
+
+.home3 .home-center {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+/* The greeting is the anchor: its own box is centred in the page; what
+   follows it hangs below without moving it. */
+.home-anchor {
+  position: relative;
+  pointer-events: auto;
+}
+.home-below {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  margin-top: 16px;
+  transform: translateX(-50%);
+}
+
+.home-greeting {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.4vw, 42px);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+  text-align: center;
+  white-space: nowrap;
+  animation: home-rise 640ms var(--spring-glide) both;
+}
+.home-greeting-name {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* ---- Search ---------------------------------------------------------- */
+
+.home-search {
+  position: relative;
+  width: var(--search-w);
+  height: var(--search-h);
+  margin: 0;
+  animation: home-rise 640ms var(--spring-glide) 70ms both;
+}
+.home-search-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--search-h) / 2);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  clip-path: inset(0 calc(50% - var(--search-pill) / 2) round calc(var(--search-h) / 2));
+  transform: scale(1);
+  transition:
+    clip-path var(--dur-glide) var(--spring-glide),
+    transform var(--dur-lift) var(--spring-lift),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.home-search:not(.open):hover .home-search-surface {
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  transform: scale(1.06);
+}
+.home-search.open .home-search-surface {
+  clip-path: inset(0 0 round 14px);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.home-search-trigger {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--search-pill) / 2);
+  width: var(--search-pill);
+  height: var(--search-h);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--search-h) / 2);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: default;
+  transition: transform var(--dur-glide) var(--spring-glide), color var(--dur-fast) var(--ease-out);
+}
+.home-search:not(.open) .home-search-trigger:active {
+  transform: scale(0.94);
+}
+.home-search.open .home-search-trigger {
+  transform: translate3d(calc(var(--search-h) / 2 - var(--search-w) / 2), 0, 0);
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.home-search-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0 20px 0 var(--search-h);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: -0.008em;
+  opacity: 0;
+  pointer-events: none;
+  user-select: text;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.home-search-input::placeholder {
+  color: var(--ink-2);
+}
+.home-search.open .home-search-input {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 90ms;
+}
+.home-search:focus-within .home-search-surface {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+/* ---- Widgets --------------------------------------------------------- */
+
+.home-widgets {
+  display: grid;
+  grid-template-columns: repeat(4, var(--home-slot));
+  grid-auto-rows: var(--home-slot);
+  grid-auto-flow: row dense;
+  gap: var(--home-gap);
+  justify-content: center;
+}
+.home-widget {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  color: var(--ink);
+  animation: home-rise 560ms var(--spring-glide) both;
+  animation-delay: calc(140ms + var(--k, 0) * 50ms);
+}
+.home-widget .w-body {
+  padding: 16px;
+}
+.home-widget .w-head,
+.home-widget .w-muted {
+  color: var(--ink-2);
+}
+.home-widget .w-title,
+.home-widget .w-foot {
+  color: var(--ink);
+}
+
+/* New widgets */
+.w-link {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: default;
+}
+.downloadsw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px -6px 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.downloadsw-list button {
+  display: block;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.downloadsw-list button:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.downloadsw-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Corners ---------------------------------------------------------- */
+
+.home-date {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2;
+  color: var(--ink-2);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.012em;
+  animation: home-fade 600ms var(--ease-out) 240ms both;
+}
+.home-shields {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  transform: translate3d(-50%, 0, 0);
+  cursor: default;
+  animation: home-fade 600ms var(--ease-out) 300ms both;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.home-shields:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.home-shields:active {
+  transform: translate3d(-50%, 0, 0) scale(0.97);
+}
+.home-shields .tnum {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+@keyframes home-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-greeting,
+  .home-search,
+  .home-widget {
+    animation-name: home-fade;
+  }
+  .home-search-surface {
+    transition: clip-path 1ms, background-color var(--dur-fast) var(--ease-out);
+  }
+}
+
+@media (max-width: 760px) {
+  .home3 {
+    --home-slot: 140px;
+  }
+  .home-widgets {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   First-look callouts (ProductTour.tsx): a quiet ring around a real part of
+   the window and a small note beside it. No dimming, no spotlight.
+   ========================================================================== */
+
+.callouts {
+  position: fixed;
+  inset: 0;
+  z-index: 10200;
+  pointer-events: none;
+}
+.callout-ring {
+  position: fixed;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ui-fg) 55%, transparent), 0 0 0 6px color-mix(in srgb, var(--ui-fg) 8%, transparent);
+  animation: callout-ring-in var(--dur-snap) var(--spring-snap) both;
+}
+.callout {
+  position: fixed;
+  pointer-events: auto;
+  padding: 14px 14px 10px;
+  border-radius: 14px;
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  box-shadow: 0 0 0 1px var(--ui-line), var(--ui-shadow-float);
+  animation: callout-in var(--dur-snap) var(--spring-snap) both;
+}
+.callout.above {
+  transform-origin: 50% 100%;
+}
+.callout.below {
+  transform-origin: 50% 0;
+}
+.callout.side {
+  transform-origin: 100% 50%;
+}
+.callout-title {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+}
+.callout-body {
+  margin: 0;
+  color: var(--ui-fg-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.callout-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+.callout-count {
+  flex: 1;
+  color: var(--ui-fg-faint);
+  font-size: 11.5px;
+}
+.callout-skip,
+.callout-next {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.callout-skip {
+  background: transparent;
+  color: var(--ui-fg-muted);
+}
+.callout-skip:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+.callout-next {
+  background: var(--ui-fg);
+  color: var(--ui-bg);
+}
+.callout-skip:active,
+.callout-next:active {
+  transform: scale(0.97);
+}
+@keyframes callout-ring-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes callout-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .callout {
+    animation-name: home-fade;
+  }
+}

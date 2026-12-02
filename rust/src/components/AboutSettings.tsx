@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { tauriBridge, type UpdateStatus } from '../adapter/tauriBridge';
+import { Group, Row } from './settings/parts';
 
 function checkedAgo(ms?: number | null): string {
   if (!ms) return '';
@@ -45,32 +47,18 @@ export const AboutSettings: React.FC<{ active: boolean }> = ({ active }) => {
   const ready = status?.state === 'ready';
 
   return (
-    <section className="settings-section" aria-label="About">
-      <h3 className="settings-section-title">Updates</h3>
-      <div className="settings-card">
-        <div className="settings-row">
-          <div className="settings-row-text">
-            <span className="settings-row-label">Serica {status?.currentVersion ?? ''}</span>
-            <span className="settings-hint" role="status" aria-live="polite">
-              {status ? describe(status) : ' '}
-            </span>
-          </div>
-          {ready ? (
-            <button type="button" className="settings-button" onClick={() => void tauriBridge.installUpdate().catch(() => {})}>
-              Restart to update
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="settings-button"
-              disabled={busy}
-              onClick={() => void tauriBridge.checkForUpdate().then(setStatus).catch(() => {})}
-            >
-              Check for updates
-            </button>
-          )}
-        </div>
-      </div>
-    </section>
+    <Group title="Updates" icon={RefreshCw}>
+      <Row id="about.version" title={`Serica ${status?.currentVersion ?? ''}`} detail={<span role="status" aria-live="polite">{status ? describe(status) : 'Serica checks for updates automatically and installs them when you restart.'}</span>}>
+        {ready ? (
+          <button type="button" className="btn" onClick={() => void tauriBridge.installUpdate().catch(() => {})}>
+            Restart to update
+          </button>
+        ) : (
+          <button type="button" className="btn" disabled={busy} onClick={() => void tauriBridge.checkForUpdate().then(setStatus).catch(() => {})}>
+            Check for updates
+          </button>
+        )}
+      </Row>
+    </Group>
   );
 };

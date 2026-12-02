@@ -2,9 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import type { WidgetItem, WidgetSize } from '../../shared/settings';
 import { NOTE_TINTS, SIZE_LABEL, WORLD_ZONES, widgetMeta } from './widgets';
-import { useFocusView } from '../../hooks/useFocus';
 
-/** Segmented control: one of a few choices. */
+/**
+ * Segmented control: one of a few choices, as equal-width options in a
+ * recessed track. A pill sits under the chosen one and slides to the next
+ * choice on the snap spring (transform only).
+ */
 export const Segmented = <T extends string | number>({
   value,
   options,
@@ -17,24 +20,28 @@ export const Segmented = <T extends string | number>({
   onChange: (v: T) => void;
   label: string;
   disabled?: boolean;
-}) => (
-  <div className="seg" role="radiogroup" aria-label={label}>
-    {options.map((o) => (
-      <button
-        key={String(o.value)}
-        type="button"
-        role="radio"
-        aria-checked={o.value === value}
-        className={o.value === value ? 'on' : ''}
-        disabled={disabled || o.disabled}
-        title={o.title}
-        onClick={() => onChange(o.value)}
-      >
-        {o.label}
-      </button>
-    ))}
-  </div>
-);
+}) => {
+  const index = options.findIndex((o) => o.value === value);
+  return (
+    <div className="seg seg2" role="radiogroup" aria-label={label} style={{ '--n': options.length, '--i': Math.max(0, index) } as React.CSSProperties}>
+      {index >= 0 && <span className="seg2-pill" aria-hidden="true" />}
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          className={o.value === value ? 'on' : ''}
+          disabled={disabled || o.disabled}
+          title={o.title}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
   <div className="wed-field">
@@ -83,7 +90,6 @@ const PlaceSearch: React.FC<{ initial: string; onPick: (p: { name: string; lat: 
 /** What a widget shows and how: its own settings. */
 const KindFields: React.FC<{ item: WidgetItem; setConfig: (patch: Record<string, unknown>) => void }> = ({ item, setConfig }) => {
   const c = item.config;
-  const focus = useFocusView();
   const [user, setUser] = useState(typeof c.user === 'string' ? c.user : '');
   switch (item.kind) {
     case 'weather':
@@ -167,29 +173,14 @@ const KindFields: React.FC<{ item: WidgetItem; setConfig: (patch: Record<string,
           </select>
         </Field>
       );
-    case 'focus':
+    case 'countdown':
       return (
         <>
-          <Field label="List">
-            {focus && focus.blocks.length > 0 ? (
-              <select className="input select" value={typeof c.listId === 'string' && c.listId ? c.listId : focus.blocks[0].id} onChange={(e) => setConfig({ listId: e.target.value })} aria-label="List">
-                {focus.blocks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="wed-hint">No lists yet: make one in Settings › Focus.</span>
-            )}
+          <Field label="Date">
+            <input type="date" className="input" value={typeof c.date === 'string' ? c.date : ''} onChange={(e) => setConfig({ date: e.target.value })} aria-label="Date" />
           </Field>
-          <Field label="Session length">
-            <Segmented
-              label="Session length"
-              value={typeof c.minutes === 'number' ? c.minutes : 25}
-              options={[15, 25, 50, 90].map((m) => ({ value: m, label: `${m} min` }))}
-              onChange={(v) => setConfig({ minutes: v })}
-            />
+          <Field label="What it counts to">
+            <input type="text" className="input" maxLength={32} placeholder="Holiday, launch, birthday…" value={typeof c.label === 'string' ? c.label : ''} onChange={(e) => setConfig({ label: e.target.value })} aria-label="What it counts to" />
           </Field>
         </>
       );

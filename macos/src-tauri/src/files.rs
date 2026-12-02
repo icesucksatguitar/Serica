@@ -11,7 +11,7 @@ use crate::mac_util::post_main;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSSavePanel};
+use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
 use objc2_foundation::{NSArray, NSString};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -139,40 +139,6 @@ pub async fn pick_one_image(app: &Shared) -> Option<PathBuf> {
 /// One file of the given kinds (password exports and the like).
 pub async fn pick_one_file(app: &Shared, exts: Vec<&'static str>, title: &'static str) -> Option<PathBuf> {
     open_panel(app, exts, false, title).await.into_iter().next()
-}
-
-/// The "Save" panel as a sheet on the main window.
-pub async fn pick_save(app: &Shared, name: &str, _kind: &str, exts: &[&str]) -> Option<PathBuf> {
-    let (tx, rx) = tokio::sync::oneshot::channel::<Option<PathBuf>>();
-    let (name, exts): (String, Vec<String>) = (name.to_string(), exts.iter().map(|e| e.to_string()).collect());
-    let handle = app.handle.clone();
-    post_main(&app.handle, move || {
-        let mtm = MainThreadMarker::new().expect("main thread");
-        let panel = NSSavePanel::savePanel(mtm);
-        panel.setNameFieldStringValue(&NSString::from_str(&name));
-        panel.setCanCreateDirectories(true);
-        let ext_refs: Vec<&str> = exts.iter().map(String::as_str).collect();
-        if let Some(types) = content_types(&ext_refs) {
-            panel.setAllowedContentTypes(&types);
-        }
-        let tx = Cell::new(Some(tx));
-        let p2 = panel.clone();
-        let done = RcBlock::new(move |response: isize| {
-            let out = (response == NSModalResponseOK).then(|| p2.URL()).flatten().and_then(|u| u.path()).map(|p| PathBuf::from(p.to_string()));
-            if let Some(tx) = tx.take() {
-                let _ = tx.send(out);
-            }
-        });
-        let window = tauri::Manager::get_webview_window(&handle, "main").and_then(|w| w.ns_window().ok());
-        match window {
-            Some(ptr) if !ptr.is_null() => {
-                let w: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
-                panel.beginSheetModalForWindow_completionHandler(w, &done);
-            }
-            _ => panel.beginWithCompletionHandler(&done),
-        }
-    });
-    rx.await.ok().flatten()
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ const WIDTH = 240;
  * extensions that have a popup, and opens one over the site in the active tab
  * (so it acts on that site, e.g. a speed controller on its video).
  */
-export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void }> = ({ dark, onManage }) => {
+export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void; onPopupChange?: (open: boolean) => void }> = ({ dark, onManage, onPopupChange }) => {
   const [exts, setExts] = useState<Ext[]>([]);
   const [open, setOpen] = useState(false);
   const [popupId, setPopupId] = useState<string | null>(null);
@@ -41,6 +41,11 @@ export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void }>
       offPopup?.();
     };
   }, []);
+
+  // The auto-hiding top bar stays down while a popup hangs from it.
+  useEffect(() => {
+    onPopupChange?.(!!popupId);
+  }, [popupId, onPopupChange]);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -80,8 +85,13 @@ export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void }>
 
   const openPopup = async (x: Ext) => {
     setOpen(false);
+    // Anchored where the button rests, not where it is drawn this frame: the
+    // auto-hiding top bar may still be sliding in, and a popup placed from a
+    // mid-slide rect hung detached below or above the bar.
     const r = btnRef.current?.getBoundingClientRect();
-    const anchor: [number, number, number, number] | undefined = r ? [r.left, r.top, r.width, r.height] : undefined;
+    const bar = btnRef.current?.closest('.floating-top-chrome-capsule')?.getBoundingClientRect();
+    const slide = bar ? bar.top : 0;
+    const anchor: [number, number, number, number] | undefined = r ? [r.left, r.top - slide, r.width, r.height] : undefined;
     const shown = await window.serica?.openExtensionPopup?.(x.id, dark, anchor).catch(() => false);
     // No site in this tab (the new tab, a Serica page): open it in a tab instead.
     if (!shown) void window.serica?.openExtensionPage?.(x.id, 'popup');

@@ -413,7 +413,6 @@ impl TabHost {
             url: String,
             live: bool,
             profile: String,
-            media: bool,
             zoom: f64,
             private: bool,
         }
@@ -429,7 +428,6 @@ impl TabHost {
                         url: t.url.clone(),
                         live: t.wants_webview(),
                         profile: s.space_profile(&t.space_id),
-                        media: t.has_active_media,
                         private: t.private,
                         // Zoom is per site; other pages keep the tab's own.
                         zoom: if crate::settings::zoom_site(&t.url).is_some() {
@@ -519,7 +517,10 @@ impl TabHost {
             // mini player (also when the page was under a dialog at the time,
             // e.g. switching from the command bar). Not when UI only covers
             // the page for a moment: the tab is still the one in use.
-            if auto_pip && previous.as_ref() == Some(id) && active.as_ref() != Some(id) && !should_show && wants.get(id).map(|w| w.media).unwrap_or(false) {
+            // Not gated on the tab's audio flag: a muted or silent video never
+            // sets it, which made the mini player appear only some of the time.
+            // The script itself looks for a playing video.
+            if auto_pip && previous.as_ref() == Some(id) && active.as_ref() != Some(id) && !should_show {
                 Self::pip_on_leave(app, id.clone(), v.webview.clone());
             }
             if should_show {

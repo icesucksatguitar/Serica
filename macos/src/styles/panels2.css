@@ -1,0 +1,273 @@
+/* ==========================================================================
+   Downloads, History and the dock's "add a site" dialog, as one family with
+   Settings: the interface font, neutral ink (never the space's accent, which
+   turned these panels pink on warm themes), hairline structure, 12px cards.
+   Loads after theme.css and panels.css.
+   ========================================================================== */
+
+.history-modal-card,
+.history-modal-card.downloads-modal-card {
+  border-radius: 16px;
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  font-family: var(--font-ui);
+  box-shadow: var(--shadow-sheet);
+  border: 0;
+}
+.history-modal-card .modal-header {
+  padding: 18px 20px 10px;
+  border-bottom: 0;
+}
+.history-modal-card .modal-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ui-fg);
+}
+.history-modal-card .close-btn {
+  border-radius: 8px;
+  color: var(--ui-fg-muted);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.history-modal-card .close-btn:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+.history-modal-card .close-btn:active {
+  transform: scale(0.94);
+}
+
+/* Search field: inset, like Settings' "Find a setting". */
+.history-modal-card .history-search-box {
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+.history-modal-card .history-search-box:focus-within {
+  border: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 40%, transparent);
+}
+.history-modal-card .history-search-input {
+  font-size: 13.5px;
+  color: var(--ui-fg);
+}
+
+/* Day groups: a quiet label, not a shouted one. */
+.history-modal-card .history-bucket-header {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.003em;
+  text-transform: none;
+  color: var(--ui-fg-muted);
+}
+.history-modal-card .history-count-badge,
+.history-modal-card .history-visit-pill {
+  border: 0;
+  background: var(--wash);
+  color: var(--ui-fg-muted);
+  font-weight: 500;
+}
+.history-modal-card .history-clear-chip {
+  border: 0;
+  border-radius: 8px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ui-fg);
+  font-weight: 500;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.history-modal-card .history-clear-chip:hover {
+  background: var(--ui-hover);
+}
+.history-modal-card .history-clear-chip:active {
+  transform: scale(0.97);
+}
+.history-modal-card .history-clear-chip.danger.confirm {
+  background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-danger) 40%, transparent);
+  color: var(--ui-danger);
+}
+
+/* Rows */
+.history-modal-card .history-row,
+.history-modal-card .download-row {
+  border: 0;
+  border-radius: 10px;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+  animation: panel-row-in 360ms var(--spring-glide) both;
+}
+.history-modal-card .history-bucket > :nth-child(2) { animation-delay: 20ms; }
+.history-modal-card .history-bucket > :nth-child(3) { animation-delay: 40ms; }
+.history-modal-card .history-bucket > :nth-child(4) { animation-delay: 60ms; }
+.history-modal-card .history-bucket > :nth-child(5) { animation-delay: 80ms; }
+.history-modal-card .history-bucket > :nth-child(n + 6) { animation-delay: 100ms; }
+.history-modal-card .history-row:hover,
+.history-modal-card .history-row:focus-visible,
+.history-modal-card .download-row:hover,
+.history-modal-card .download-row:focus-visible {
+  border: 0;
+  background: var(--ui-hover);
+}
+.history-modal-card .download-row.openable:active {
+  transform: scale(0.99);
+}
+.history-modal-card .history-row-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ui-fg);
+}
+.history-modal-card .history-row-url,
+.history-modal-card .history-row-time,
+.history-modal-card .download-status {
+  color: var(--ui-fg-muted);
+  font-size: 12px;
+}
+.history-modal-card .download-status {
+  font-variant-numeric: tabular-nums;
+}
+.history-modal-card .download-icon-wrap,
+.history-modal-card .history-favicon-wrap {
+  border: 0;
+  border-radius: 9px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ui-fg-muted);
+}
+.history-modal-card .download-row.state-failed .download-icon-wrap,
+.history-modal-card .download-row.state-failed .download-status {
+  color: var(--ui-danger);
+}
+.history-modal-card .download-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--hairline);
+}
+/* Progress in ink: the space's accent made these pink on warm themes. */
+.history-modal-card .download-progress-fill {
+  border-radius: 2px;
+  background: var(--ui-fg);
+  transition: transform 200ms linear;
+}
+.history-modal-card .download-progress.paused .download-progress-fill {
+  background: var(--ui-fg-faint);
+}
+.history-modal-card .history-row-action-btn {
+  border: 0;
+  border-radius: 7px;
+  color: var(--ui-fg-muted);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.history-modal-card .history-row-action-btn:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+.history-modal-card .history-row-action-btn.delete:hover {
+  background: color-mix(in srgb, var(--ui-danger) 14%, transparent);
+  color: var(--ui-danger);
+}
+.history-modal-card .history-row-action-btn:active {
+  transform: scale(0.92);
+}
+.history-modal-card .history-empty-state {
+  color: var(--ui-fg-muted);
+}
+
+/* The dock's "add a site" dialog. */
+.pin-add-modal-dialog {
+  border: 0;
+  border-radius: 16px;
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  font-family: var(--font-ui);
+  box-shadow: var(--shadow-sheet);
+  animation: panel-row-in var(--dur-snap) var(--spring-snap) both;
+}
+.pin-add-input {
+  border: 0;
+  border-radius: 9px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ui-fg);
+}
+.pin-add-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 40%, transparent);
+}
+.pin-add-submit-btn {
+  border-radius: 9px;
+  font-weight: 500;
+}
+
+@keyframes panel-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .history-modal-card .history-row,
+  .history-modal-card .download-row,
+  .pin-add-modal-dialog {
+    animation: none;
+  }
+}
+
+/* ---- The command bar (⌘T / ⌘K), in the palette -----------------
+   Its original rules were written for dark mode only (white text, white
+   caret): in light mode what was typed could not be seen. Every colour here
+   comes from the active theme. */
+.command-bar-card-wrapper {
+  background: color-mix(in srgb, var(--ui-surface) 94%, transparent);
+  border: 0;
+  box-shadow: 0 0 0 1px var(--ui-line), 0 24px 64px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: var(--ui-fg);
+}
+.command-bar-input-strip {
+  border-bottom-color: var(--ui-line);
+}
+.cmd-search-icon,
+.cmd-default-icon,
+.cmd-symbol {
+  color: var(--ui-fg-muted);
+}
+.command-bar-raw-input,
+.cmd-ghost-typed {
+  color: var(--ui-fg);
+  caret-color: var(--ui-fg);
+}
+.command-bar-raw-input::placeholder {
+  color: var(--ui-fg-muted);
+}
+.cmd-ghost-fill,
+.cmd-secondary-text,
+.command-bar-inline-hints {
+  color: var(--ui-fg-muted);
+}
+.command-bar-inline-hints kbd,
+.cmd-item-badge {
+  background: var(--wash);
+  border-color: var(--ui-line);
+  color: var(--ui-fg-muted);
+}
+.cmd-primary-text,
+.cmd-result-item {
+  color: var(--ui-fg);
+}
+.cmd-result-item.selected {
+  background: var(--ui-selected);
+}
+.cmd-result-item.selected::before {
+  content: none;
+}
+
+/* Shields opens from the counter at the foot of the new tab: in the middle
+   of the window, not hanging from the top bar. */
+.modal-overlay.shield-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}

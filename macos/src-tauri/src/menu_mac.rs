@@ -75,6 +75,7 @@ fn command(tag: isize) -> Option<Shortcut> {
         25 => Shortcut::Downloads,
         26 => Shortcut::Settings,
         27 => Shortcut::About,
+        28 => Shortcut::Ask,
         _ => return None,
     })
 }
@@ -283,6 +284,7 @@ pub fn install() {
     b.cmd(&window, "Show Next Tab", 23, "\t", CTRL);
     b.cmd(&window, "Show Previous Tab", 24, "\t", CTRL | SHIFT);
     b.sep(&window);
+    b.cmd(&window, "Ask About This Page", 28, "a", CMD | SHIFT);
     b.cmd(&window, "Downloads", 25, "j", CMD);
     b.alt(&window, "Downloads", 25, "j", CMD | SHIFT);
     b.sep(&window);

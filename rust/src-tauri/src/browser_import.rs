@@ -207,7 +207,75 @@ struct Read {
     logins: Vec<Login>,
     /// Passwords only the other browser can read (Chrome's app-bound encryption).
     logins_locked: usize,
+    /// Chrome Web Store extensions installed in the profile: (id, name).
+    extensions: Vec<(String, String)>,
     errors: Vec<String>,
+}
+
+/// True for a Chrome extension ID: 32 letters from a to p.
+fn is_extension_id(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| (b'a'..=b'p').contains(&b))
+}
+
+/// An extension's display name from its manifest (resolving `__MSG_x__`
+/// through the default locale's messages), or None.
+fn extension_name(dir: &Path) -> Option<String> {
+    let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("manifest.json")).ok()?).ok()?;
+    let name = manifest.get("name")?.as_str()?.to_string();
+    let Some(key) = name.strip_prefix("__MSG_").and_then(|n| n.strip_suffix("__")) else { return Some(name) };
+    let locale = manifest.get("default_locale").and_then(|v| v.as_str()).unwrap_or("en");
+    for loc in [locale, "en", "en_US"] {
+        let Ok(text) = std::fs::read_to_string(dir.join("_locales").join(loc).join("messages.json")) else { continue };
+        let Ok(msgs) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        if let Some(obj) = msgs.as_object() {
+            if let Some((_, v)) = obj.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)) {
+                if let Some(m) = v.get("message").and_then(|m| m.as_str()) {
+                    return Some(m.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Web Store extensions of a Chromium profile. Only ones the browser marks as
+/// installed from the store (`from_webstore` in its preferences) count:
+/// built-in component extensions and unpacked ones can't be fetched again.
+fn chromium_extensions(profile: &Path, r: &mut Read) {
+    let mut from_store = std::collections::HashSet::new();
+    for file in ["Secure Preferences", "Preferences"] {
+        let Ok(text) = std::fs::read_to_string(profile.join(file)) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
+        if let Some(settings) = v.pointer("/extensions/settings").and_then(|x| x.as_object()) {
+            for (id, e) in settings {
+                let store = e.get("from_webstore").and_then(|b| b.as_bool()).unwrap_or(false);
+                let disabled = e.get("state").and_then(|b| b.as_i64()) == Some(0);
+                if store && !disabled && is_extension_id(id) {
+                    from_store.insert(id.clone());
+                }
+            }
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(profile.join("Extensions")) else { return };
+    let mut found: Vec<(String, String)> = Vec::new();
+    for entry in entries.flatten() {
+        let id = entry.file_name().to_string_lossy().to_string();
+        if !is_extension_id(&id) || !from_store.contains(&id) {
+            continue;
+        }
+        // Newest version folder.
+        let mut versions: Vec<PathBuf> = std::fs::read_dir(entry.path()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        versions.sort();
+        let name = versions.last().and_then(|v| extension_name(v)).unwrap_or_else(|| id.clone());
+        found.push((id, name));
+    }
+    found.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+    r.extensions = found;
+}
+
+/// Tells the UI which part of an import is running (`serica:import-progress`).
+fn progress(app: &Shared, stage: &str) {
+    crate::app::ui_emit(&app.handle, "serica:import-progress", serde_json::json!({ "stage": stage }));
 }
 
 /// Copies an SQLite database (and its journal) aside so it can be read while
@@ -882,6 +950,9 @@ pub struct ImportRequest {
     /// Bring the browser profile over as a new Serica profile.
     #[serde(default)]
     pub as_new_profile: bool,
+    /// Install the profile's Chrome Web Store extensions in Serica too.
+    #[serde(default)]
+    pub extensions: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -897,6 +968,10 @@ pub struct ImportReport {
     pub primary_password: bool,
     pub profile_id: Option<String>,
     pub profile_name: Option<String>,
+    /// Extensions installed from the Web Store, by name.
+    pub extensions: Vec<String>,
+    /// Extensions that were found but couldn't be installed, by name.
+    pub extensions_failed: Vec<String>,
     pub errors: Vec<String>,
 }
 
@@ -929,7 +1004,7 @@ fn store_logins(app: &Shared, profile: &str, logins: &[Login]) -> Result<usize, 
 }
 
 #[cfg(windows)]
-fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
+fn run(app: &Shared, req: &ImportRequest) -> Result<(ImportReport, Vec<(String, String)>), String> {
     let located = locate_all().into_iter().find(|l| l.id == req.source).ok_or("browser-not-found")?;
     let profile_dir = match located.engine {
         Engine::ChromiumSingle => located.root.clone(),
@@ -954,6 +1029,7 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
         Engine::ChromiumSingle => None,
     };
 
+    progress(app, "reading");
     let mut read = Read::default();
     match located.engine {
         Engine::Chromium | Engine::ChromiumSingle => {
@@ -965,6 +1041,9 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
             }
             if req.passwords {
                 chromium_logins(&located.root, &profile_dir, &mut read);
+            }
+            if req.extensions {
+                chromium_extensions(&profile_dir, &mut read);
             }
         }
         Engine::Gecko => {
@@ -995,10 +1074,12 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
     report.profile_name = profile_name;
 
     if req.history && !read.history.is_empty() {
+        progress(app, "history");
         report.history = app.history.lock().import(read.history);
         app.notify(crate::app::Notice::History);
     }
     if req.bookmarks && !read.bookmarks.is_empty() {
+        progress(app, "bookmarks");
         report.bookmarks = app.bookmarks.lock().add(read.bookmarks);
         // The bookmarks bar, as a pinned folder in the sidebar.
         let bar: Vec<(String, String)> = read.bar.into_iter().filter(|(_, u)| u.starts_with("http")).take(40).collect();
@@ -1020,12 +1101,13 @@ fn run(app: &Shared, req: &ImportRequest) -> Result<ImportReport, String> {
         }
     }
     if req.passwords && !read.logins.is_empty() {
+        progress(app, "passwords");
         match store_logins(app, &profile_id, &read.logins) {
             Ok(n) => report.passwords = n,
             Err(e) => report.errors.push(format!("passwords: {e}")),
         }
     }
-    Ok(report)
+    Ok((report, read.extensions))
 }
 
 #[tauri::command]
@@ -1037,8 +1119,29 @@ pub async fn import_sources() -> Vec<Source> {
 pub async fn import_from_browser(request: ImportRequest, app: tauri::State<'_, Shared>) -> Result<ImportReport, String> {
     #[cfg(windows)]
     {
-        let app = app.inner().clone();
-        tauri::async_runtime::spawn_blocking(move || run(&app, &request)).await.map_err(|e| e.to_string())?
+        let shared = app.inner().clone();
+        let (mut report, extensions) = tauri::async_runtime::spawn_blocking(move || run(&shared, &request)).await.map_err(|e| e.to_string())??;
+        if !extensions.is_empty() {
+            progress(app.inner(), "extensions");
+            let have: std::collections::HashSet<String> = app.extensions.list().into_iter().map(|e| e.id).collect();
+            for (id, name) in extensions {
+                if have.contains(&id) {
+                    continue;
+                }
+                match app.extensions.install(&id).await {
+                    Ok(_) => report.extensions.push(name),
+                    Err(e) => {
+                        tracing::warn!("import: extension {id} ({name}): {e}");
+                        report.extensions_failed.push(name);
+                    }
+                }
+            }
+            if !report.extensions.is_empty() {
+                crate::extensions::refresh(app.inner());
+            }
+        }
+        progress(app.inner(), "done");
+        Ok(report)
     }
     #[cfg(not(windows))]
     {
@@ -1081,6 +1184,29 @@ pub async fn import_passwords_file(app: tauri::State<'_, Shared>) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_store_extensions_only() {
+        let root = tempdir::Dir::new().unwrap();
+        let profile = root.path.clone();
+        let store = "aapocclcgogkmnckokdopfmhonfmgoek";
+        let component = "nmmhkkegccagdldgiimedpiccmgmieda";
+        for (id, name) in [(store, "__MSG_appName__"), (component, "Payments")] {
+            let v = profile.join("Extensions").join(id).join("1.0_0");
+            std::fs::create_dir_all(v.join("_locales").join("en")).unwrap();
+            std::fs::write(v.join("manifest.json"), format!(r#"{{"name":"{name}","default_locale":"en"}}"#)).unwrap();
+            std::fs::write(v.join("_locales/en/messages.json"), r#"{"appName":{"message":"Slides"}}"#).unwrap();
+        }
+        let prefs = serde_json::json!({ "extensions": { "settings": {
+            store: { "from_webstore": true, "state": 1 },
+            component: { "from_webstore": false }
+        } } });
+        std::fs::write(profile.join("Secure Preferences"), prefs.to_string()).unwrap();
+        let mut r = Read::default();
+        chromium_extensions(&profile, &mut r);
+        assert_eq!(r.extensions, vec![(store.to_string(), "Slides".to_string())]);
+        assert!(!is_extension_id("ABC"));
+    }
 
     #[test]
     fn csv_exports() {

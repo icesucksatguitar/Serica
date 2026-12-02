@@ -1,0 +1,526 @@
+/* ==========================================================================
+   Sidebar: pinned apps at the top with a + beside them, the space switcher
+   as a row of dots between the apps and the tabs, nothing at the bottom.
+   The active dot is covered by a pill that slides from dot to dot on the
+   snap spring; dots lift toward the pointer.
+   ========================================================================== */
+
+.nsb-top-apps {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(6px * var(--sb, 1));
+  flex: none;
+}
+.nsb-top-apps .nsb-favorites {
+  flex: 1;
+  min-width: 0;
+}
+.nsb-top-apps .nsb-favorites:empty {
+  display: none;
+}
+.nsb-apps-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(38px * var(--sb, 1));
+  height: calc(38px * var(--sb, 1));
+  padding: 0;
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: calc(9px * var(--sb, 1));
+  background: transparent;
+  color: var(--ui-fg-faint);
+  cursor: default;
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.nsb-top-apps:has(.nsb-favorites:empty) .nsb-apps-add {
+  width: 100%;
+}
+.nsb-apps-add:hover,
+.nsb-apps-add.active {
+  color: var(--ui-fg);
+  border-style: solid;
+  background: var(--ui-hover);
+}
+.nsb-apps-add:active {
+  transform: scale(0.95);
+}
+.nsb-add-menu {
+  position: fixed;
+  z-index: 10050;
+  transform-origin: 16px 0;
+  animation: ttab-menu-in var(--dur-snap) var(--spring-snap) both;
+}
+
+/* ---- Space dots --------------------------------------------------------- */
+
+.nsb-space-dots {
+  display: flex;
+  justify-content: center;
+  flex: none;
+  padding: 8px 0 4px;
+}
+.nsb-dots-track {
+  position: relative;
+  height: 24px;
+}
+.nsb-dot {
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.nsb-dot > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ui-fg) 30%, transparent);
+  transition: transform var(--dur-lift) var(--spring-lift), background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.nsb-dot:hover > span {
+  transform: scale(1.6);
+  background: color-mix(in srgb, var(--ui-fg) 60%, transparent);
+}
+.nsb-dot:active > span {
+  transform: scale(1.1);
+  transition-duration: var(--dur-press);
+}
+.nsb-dot.active > span {
+  opacity: 0;
+}
+/* A tab dragged over a dot drops into that space. */
+.nsb-dot.nsb-drop-space > span,
+.nsb-dot[data-drop-target='true'] > span {
+  transform: scale(2);
+  background: var(--ui-fg);
+}
+.nsb-dot:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+.nsb-dot-pill {
+  position: absolute;
+  top: 9px;
+  left: 2px;
+  width: 20px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ui-fg);
+  opacity: 0.85;
+  pointer-events: none;
+  transition: transform var(--dur-snap) var(--spring-snap);
+}
+
+/* The old bottom switcher is gone; leave no reserved space for it. */
+.nsb-switcher {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nsb-dot-pill {
+    transition: none;
+  }
+}
+
+/* The active tab is marked by its selected fill alone (its side stripe was
+   removed from sidebar.css). Labels and hints use the muted ink (AA). */
+.nsb-pinned-section-label {
+  color: var(--ui-fg-muted);
+}
+.nsb-section-empty-hint {
+  color: var(--ui-fg-muted);
+  font-size: 12px;
+}
+
+.nsb-new-tab > span {
+  color: var(--ui-fg-muted);
+}
+
+/* ==========================================================================
+   Floating sidebar: it sits 8px in from every edge of the window, with
+   rounded corners and a soft shadow, so it reads as a sheet over the page.
+   The top bar's absorbed controls slide down into its toolbar row so they
+   sit clear of its top border and rounded corner.
+   ========================================================================== */
+/* (.arc-app-shell .nsb.app-sidebar pins it to the corner; this outranks it.) */
+.arc-app-shell .nsb.app-sidebar.autohide,
+.nsb.autohide {
+  top: 8px;
+  bottom: 8px;
+  left: 8px;
+  height: auto;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--ui-line), 0 18px 48px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
+  padding-top: calc(var(--topbar-h, 35px) + 8px);
+  overflow: hidden;
+}
+[data-theme='light'] .nsb.autohide {
+  box-shadow: 0 0 0 1px var(--ui-line), 0 18px 48px rgba(20, 20, 30, 0.14), 0 2px 8px rgba(20, 20, 30, 0.06);
+}
+.nsb.autohide.hidden {
+  transform: translate3d(calc(-100% - 40px), 0, 0);
+}
+.nsb.autohide .nsb-chrome-row {
+  height: calc(var(--topbar-h, 35px) + 4px);
+  border-bottom: 0;
+}
+
+/* ---- The foot: Library, space dots, new space ---------------------------- */
+.nsb-foot {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  flex: none;
+  margin-top: auto;
+  padding: 6px 2px 0;
+}
+.nsb-foot .nsb-space-dots {
+  padding: 0;
+}
+.nsb-foot-spacer {
+  display: block;
+}
+.nsb-foot-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.nsb-foot-btn:hover,
+.nsb-foot-btn.active {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+.nsb-foot-btn:active {
+  transform: scale(0.94);
+}
+
+/* ---- Library ---------------------------------------------------------------- */
+.lib {
+  position: absolute;
+  top: calc(var(--topbar-h, 35px) + 4px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: inherit;
+  background-color: var(--theme-bg-canvas, var(--ui-bg));
+  animation: lib-in 280ms var(--spring-glide) both;
+}
+@keyframes lib-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+}
+.lib-rail {
+  grid-row: 1;
+  background: color-mix(in srgb, var(--ui-fg) 4%, transparent);
+  border-radius: 0 12px 12px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+.lib-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 4px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.lib-tab:hover {
+  color: var(--ui-fg);
+  background: var(--ui-hover);
+}
+.lib-tab.on {
+  color: var(--ui-fg);
+  background: var(--ui-selected);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+}
+.lib-tab:active {
+  transform: scale(0.96);
+}
+.lib-main {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 8px 8px 0;
+}
+.lib-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+  color: var(--ui-fg-muted);
+  flex: none;
+}
+.lib-search:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 35%, transparent);
+}
+.lib-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ui-fg);
+  font: inherit;
+  font-size: 13px;
+}
+.lib-search input::placeholder {
+  color: var(--ui-fg-muted);
+}
+.lib-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  scrollbar-width: thin;
+}
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ui-fg);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  animation: lib-row-in 320ms var(--spring-glide) both;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.lib-row:nth-child(n + 2) { animation-delay: 15ms; }
+.lib-row:nth-child(n + 4) { animation-delay: 30ms; }
+.lib-row:nth-child(n + 8) { animation-delay: 45ms; }
+@keyframes lib-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+.lib-row:hover {
+  background: var(--ui-hover);
+}
+.lib-row.on {
+  background: var(--ui-selected);
+}
+.lib-row.dim {
+  opacity: 0.55;
+}
+.lib-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ui-fg-muted);
+}
+.lib-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.lib-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lib-title,
+.lib-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-title {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.lib-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ui-fg-muted);
+}
+.lib-empty {
+  margin: 16px 8px;
+  color: var(--ui-fg-muted);
+  font-size: 13px;
+}
+.lib-foot {
+  grid-row: 2;
+  grid-column: 1;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 4px 10px;
+}
+.lib-foot-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.lib-foot-btn:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib,
+  .lib-row {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Library, laid out on one grid: an 8px margin all round, the rail as a
+   rounded panel, the list beside it with an 8px gutter, and the foot under
+   the rail with its buttons centred on the rail's column.
+   It opens with the sidebar widening, the rail's sections cascading in and
+   the list rising; switching sections cross-fades the list.
+   ========================================================================== */
+.lib {
+  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 40px;
+  column-gap: 8px;
+  padding: 4px 8px 8px;
+  animation: lib-open 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes lib-open {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+}
+.lib-rail {
+  grid-row: 1;
+  grid-column: 1;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-fg) 5%, transparent);
+}
+.lib-tab {
+  width: 100%;
+  padding: 10px 4px 9px;
+  border-radius: 10px;
+  animation: lib-tab-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.lib-tab:nth-child(1) { animation-delay: 40ms; }
+.lib-tab:nth-child(2) { animation-delay: 70ms; }
+.lib-tab:nth-child(3) { animation-delay: 100ms; }
+.lib-tab:nth-child(4) { animation-delay: 130ms; }
+.lib-tab:nth-child(5) { animation-delay: 160ms; }
+.lib-tab:nth-child(6) { animation-delay: 190ms; }
+@keyframes lib-tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0) scale(0.96);
+  }
+}
+.lib-tab > svg {
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lib-tab.on > svg {
+  transform: translate3d(0, -1px, 0) scale(1.08);
+}
+.lib-main {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  padding: 0;
+  gap: 10px;
+  animation: lib-main-in 420ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+@keyframes lib-main-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+.lib-search {
+  margin-top: 0;
+}
+.lib-list {
+  margin: 0 -4px;
+  padding: 0 4px;
+  animation: lib-swap 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes lib-swap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+}
+.lib-empty {
+  margin: 4px 0 0;
+  padding: 0 4px;
+}
+.lib-foot {
+  grid-row: 2;
+  grid-column: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0;
+  padding: 0 4px;
+}
+.lib-foot-btn {
+  width: 26px;
+  height: 26px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib,
+  .lib-tab,
+  .lib-main,
+  .lib-list {
+    animation-duration: 1ms;
+  }
+}

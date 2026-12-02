@@ -29,7 +29,7 @@ Serica gives you Spaces, a vertical sidebar with pinned and Today tabs, a comman
 ## Features
 
 ### Set up in a minute
-<img src="docs/screenshots/onboarding.png" alt="Serica's setup screen" width="820">
+<img src="docs/screenshots/onboarding.png" alt="Setup's look step: light, dark or match Windows, a palette, and the new-tab background" width="820">
 
 Setup brings over bookmarks, history and passwords from Chrome, Edge, Brave, Vivaldi, Opera or Firefox, asks for a sidebar or top tabs, a look (light, dark or match Windows, a palette and a new-tab background), and can make Serica your default browser. A short tour then shows the address bar, the sidebar, widgets, Theme Studio and Focus Mode. Updating from an earlier Serica opens setup once and keeps everything you have: tabs, spaces, sign-ins, cookies, passwords and settings.
 
@@ -38,7 +38,7 @@ Setup brings over bookmarks, history and passwords from Chrome, Edge, Brave, Viv
 You can bring things over again at any time from Settings → General, into the current profile or a new one.
 
 ### Spaces and the sidebar
-<img src="docs/screenshots/spaces-sidebar.png" alt="Sidebar with pinned and Today tabs next to a web page" width="820">
+<img src="docs/screenshots/spaces-sidebar.png" alt="The sidebar over a GitHub page, with pinned React and MDN tabs and Today tabs" width="820">
 
 - **Spaces** for separate contexts (Study, Work, Leisure, or your own). Switch with <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd>, or swipe sideways on the sidebar. Each space can use its own profile, so cookies and logins stay separate.
 - **Vertical sidebar** that slides in over the page (<kbd>Ctrl</kbd>+<kbd>S</kbd>, the space button, or the left edge of the window) without pulling down an auto-hidden top bar, with **Pinned** tabs, folders and a **Today** section. Back, forward and reload move into its top row while it's open. Today tabs you haven't touched in 12 hours move to an archive you can restore from (the interval is configurable).
@@ -57,12 +57,12 @@ Block the sites that pull you away, Cold Turkey style: exact domains, `*.wildcar
 One-click sites on the right edge of the window. On web pages it stays tucked away until you move the cursor to the right edge. Right-click the dock to add a site or hide it; turn it back on in Settings → Appearance.
 
 ### Command palette
-<img src="docs/screenshots/command-palette.png" alt="Command palette listing open tabs across spaces" width="820">
+<img src="docs/screenshots/command-palette.png" alt="Command palette listing open tabs across the Study, Leisure and Work spaces" width="820">
 
 <kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>Ctrl</kbd>+<kbd>L</kbd> opens a URL, searches the web, or jumps to an open tab in any space. Type `>` for commands such as settings, themes, shields, downloads, extensions and tab hibernation.
 
 ### Theme Studio
-<img src="docs/screenshots/theme-studio.png" alt="Theme Studio" width="820">
+<img src="docs/screenshots/theme-studio.png" alt="Theme Studio for the Leisure space: light or dark, curated palettes, your own colour and a live preview" width="820">
 
 Each space gets its own theme from curated palettes (or a hue of your own), light, dark or matching Windows, with a live preview; text contrast is kept readable whatever you pick.
 
@@ -71,7 +71,7 @@ Each space gets its own theme from curated palettes (or a hue of your own), ligh
 Settings → Appearance also switches between sidebar and top tabs, flat or outlined top-bar buttons, glass panels, and a top bar that hides on websites until the pointer reaches the top edge.
 
 ### Shields: built-in ad and tracker blocking
-<img src="docs/screenshots/shields.png" alt="Shields panel showing blocked ads and trackers on a news site" width="820">
+<img src="docs/screenshots/shields.png" alt="Shields panel showing blocked ads and trackers on a recipe site" width="820">
 
 Shields uses Brave's open-source [`adblock-rust`](https://github.com/brave/adblock-rust) engine with EasyList, EasyPrivacy and uBlock Origin's filter lists, covering network requests, cosmetic filters and scriptlets. Lists update in the background. You can allow a site with one click and see a live list of recent blocks.
 

@@ -1,0 +1,500 @@
+/* ==========================================================================
+   Tabs across the top.
+   Row 1 (the strip, 40px): space avatar + chevron, the pinned-sites pill,
+   tabs, the new-tab +, and the window controls at the far right.
+   Row 2: the toolbar (navigation, address, tools).
+
+   The active tab is cut from the toolbar's own surface: same colour, rounded
+   top corners, and concave fillets at its feet (two radial-gradient squares)
+   so it flows down into the toolbar with no line between them. The strip
+   sits one shade deeper so the active tab reads as raised.
+   Loads after every other stylesheet.
+   ========================================================================== */
+
+.arc-app-shell.top-tabs-mode {
+  --tt-h: 40px;
+  --tt-tab-h: 34px;
+  --tt-fillet: 10px;
+  /* The toolbar's surface, which the active tab shares. */
+  --tt-surface: var(--theme-bg-canvas);
+  /* The strip: one step deeper than the toolbar. */
+  --tt-ground: color-mix(in srgb, #000 30%, var(--theme-bg-canvas));
+  --tt-ink: var(--theme-fg);
+  --tt-ink-2: var(--theme-fg-muted);
+  --tt-hover: color-mix(in srgb, var(--theme-fg) 7%, transparent);
+  --tt-sep: color-mix(in srgb, var(--theme-fg) 13%, transparent);
+}
+[data-theme='light'] .arc-app-shell.top-tabs-mode {
+  --tt-ground: color-mix(in srgb, var(--theme-fg) 7%, var(--theme-bg-canvas));
+}
+/* A page-coloured toolbar takes its tab with it. */
+.arc-app-shell.top-tabs-mode:has(.top-tab-strip.topbar-tinted) {
+  --tt-surface: var(--topbar-tint-bg);
+  --tt-ground: color-mix(in srgb, #000 22%, var(--topbar-tint-bg));
+  --tt-ink: var(--topbar-tint-fg, var(--theme-fg));
+}
+
+/* ---- The strip --------------------------------------------------------- */
+
+.arc-app-shell.top-tabs-mode .top-tab-strip,
+.arc-app-shell.top-tabs-mode .top-tab-strip.on-webpage,
+.arc-app-shell.top-tabs-mode .top-tab-strip.on-webpage.topbar-tinted {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--tt-h);
+  padding: 0 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--tt-ground);
+  border: 0;
+  color: var(--tt-ink);
+  z-index: 10001;
+  /* Empty parts of the strip move the window. */
+  -webkit-app-region: drag;
+  transition: background-color 220ms var(--ease-out);
+}
+.top-tabs-mode .top-tab-strip > :not(.ttab-drag),
+.top-tabs-mode .top-tab-strip button,
+.top-tabs-mode .top-tab-strip [role='tab'] {
+  -webkit-app-region: no-drag;
+}
+.top-tabs-mode .ttab-drag {
+  flex: 1 1 24px;
+  min-width: 24px;
+  align-self: stretch;
+  -webkit-app-region: drag;
+}
+.top-tabs-mode .top-tab-strip .wctl {
+  flex: none;
+  margin-right: 6px;
+}
+
+/* ---- Avatar and chevron ------------------------------------------------ */
+
+.ttab-who {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.ttab-avatar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tt-ink-2);
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.ttab-avatar:hover,
+.ttab-avatar[aria-expanded='true'] {
+  background: var(--tt-hover);
+  color: var(--tt-ink);
+}
+.ttab-avatar:active {
+  transform: scale(0.96);
+}
+.ttab-avatar-disc {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--space-color, var(--theme-fg)) 24%, var(--tt-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-fg) 12%, transparent);
+}
+.ttab-avatar-disc .nsb-space-icon {
+  display: grid;
+  place-items: center;
+}
+.ttab-chevron {
+  transition: transform var(--dur-snap) var(--spring-snap);
+}
+.ttab-avatar[aria-expanded='true'] .ttab-chevron {
+  transform: rotate(180deg);
+}
+
+/* ---- Pinned sites: a floating pill, icons only ------------------------- */
+
+.ttab-apps {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 30px;
+  padding: 0 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--theme-fg) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-fg) 8%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+}
+.ttab-apps-gap {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--tt-sep);
+}
+.ttab-app {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-snap) var(--spring-lift);
+}
+.ttab-app:hover {
+  background: var(--tt-hover);
+  transform: translate3d(0, -1px, 0) scale(1.06);
+}
+.ttab-app:active {
+  transform: scale(0.94);
+  transition-duration: var(--dur-press);
+}
+.ttab-app.active {
+  background: color-mix(in srgb, var(--theme-fg) 13%, transparent);
+}
+/* An open (loaded) site gets a small mark under it, like a dock. */
+.ttab-app.open::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: var(--tt-ink-2);
+  opacity: 0.8;
+}
+.ttab-app .ttab-favicon,
+.ttab-app .ttab-favicon-fallback {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- Tabs ---------------------------------------------------------------- */
+
+.arc-app-shell.top-tabs-mode .ttab-scroll {
+  flex: 0 1 auto;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  min-width: 0;
+  padding: 0 var(--tt-fillet);
+  /* The fillets hang outside each tab: leave them room at the ends. */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.arc-app-shell.top-tabs-mode .ttab {
+  position: relative;
+  flex: 0 1 220px;
+  min-width: 72px;
+  height: var(--tt-tab-h);
+  padding: 0 8px 0 12px;
+  gap: 8px;
+  border-radius: 10px 10px 0 0;
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
+  color: var(--tt-ink-2);
+  font-size: 12.5px;
+  font-weight: 400;
+  opacity: 1;
+  cursor: default;
+  animation: ttab-open var(--dur-glide) var(--spring-glide) both;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+/* Hover: a soft rounded wash inset from the tab's edges. */
+.arc-app-shell.top-tabs-mode .ttab:not(.active)::before {
+  content: '';
+  position: absolute;
+  inset: 4px 2px 4px 2px;
+  border-radius: 8px;
+  background: var(--tt-hover);
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-snap) var(--spring-snap);
+  z-index: -1;
+}
+.arc-app-shell.top-tabs-mode .ttab:not(.active):hover::before {
+  opacity: 1;
+  transform: none;
+}
+.arc-app-shell.top-tabs-mode .ttab:hover,
+.arc-app-shell.top-tabs-mode .ttab:focus-visible {
+  background: transparent;
+  color: var(--tt-ink);
+}
+/* Thin separators between resting tabs, hidden next to the active or hovered one. */
+.arc-app-shell.top-tabs-mode .ttab:not(.active)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--tt-sep);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.arc-app-shell.top-tabs-mode .ttab:hover::after,
+.arc-app-shell.top-tabs-mode .ttab:has(+ .ttab.active)::after,
+.arc-app-shell.top-tabs-mode .ttab:has(+ .ttab:hover)::after,
+.arc-app-shell.top-tabs-mode .ttab:has(+ .ttab-new)::after {
+  opacity: 0;
+}
+
+/* The active tab: the toolbar's surface, with fillets at both feet. */
+.arc-app-shell.top-tabs-mode .ttab.active {
+  z-index: 2;
+  background: var(--tt-surface);
+  color: var(--tt-ink);
+  font-weight: 600;
+  box-shadow: none;
+  transition: background-color 220ms var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.arc-app-shell.top-tabs-mode .ttab.active::before,
+.arc-app-shell.top-tabs-mode .ttab.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--tt-fillet);
+  height: var(--tt-fillet);
+  pointer-events: none;
+  transition: background 220ms var(--ease-out);
+}
+.arc-app-shell.top-tabs-mode .ttab.active::before {
+  left: calc(-1 * var(--tt-fillet));
+  background: radial-gradient(circle at 0 0, transparent calc(var(--tt-fillet) - 0.5px), var(--tt-surface) var(--tt-fillet));
+}
+.arc-app-shell.top-tabs-mode .ttab.active::after {
+  right: calc(-1 * var(--tt-fillet));
+  top: auto;
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--tt-fillet) - 0.5px), var(--tt-surface) var(--tt-fillet));
+}
+
+.arc-app-shell.top-tabs-mode .ttab .ttab-close {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  opacity: 0;
+  color: inherit;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.arc-app-shell.top-tabs-mode .ttab:hover .ttab-close,
+.arc-app-shell.top-tabs-mode .ttab.active .ttab-close,
+.arc-app-shell.top-tabs-mode .ttab:focus-within .ttab-close {
+  opacity: 0.75;
+}
+.arc-app-shell.top-tabs-mode .ttab .ttab-close:hover {
+  opacity: 1;
+  background: var(--tt-hover);
+}
+.arc-app-shell.top-tabs-mode .ttab .ttab-close:active {
+  transform: scale(0.9);
+}
+
+/* Dragging: the tab lifts and the others glide on a spring. */
+.arc-app-shell.top-tabs-mode .ttab.dragging {
+  z-index: 3;
+  animation: none;
+  transition: none;
+}
+.arc-app-shell.top-tabs-mode .ttab.shifting {
+  animation: none;
+  transition: transform var(--dur-glide) var(--spring-glide);
+}
+
+@keyframes ttab-open {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.94);
+  }
+}
+
+/* ---- New tab: a bare +, no box ---------------------------------------- */
+
+.arc-app-shell.top-tabs-mode .ttab-new {
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 6px;
+  margin-bottom: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tt-ink-2);
+  opacity: 1;
+  transition: color var(--dur-fast) var(--ease-out), transform var(--dur-snap) var(--spring-lift);
+}
+.arc-app-shell.top-tabs-mode .ttab-new:hover {
+  background: transparent;
+  color: var(--tt-ink);
+}
+.arc-app-shell.top-tabs-mode .ttab-new:active {
+  transform: scale(0.9);
+}
+
+/* ---- One row: tabs get the room -----------------------------------------
+   Back, forward and reload sit at the left, after the menu button. Ask and
+   the tools sit at the right, beside the window controls. There is no
+   address bar in the row: ⌘L, or a click on the tab you are on, opens
+   it floating in the middle of the window. The capsule spans the row but
+   lets clicks through; only its parts take them. */
+.arc-app-shell.top-tabs-mode {
+  --tt-nav-left: 64px;
+  --tt-nav-w: 112px;
+  --tt-tools-w: 108px;
+  --tt-wctl-w: 84px;
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule,
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule.on-webpage {
+  display: block !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: var(--tt-wctl-w) !important;
+  width: auto !important;
+  height: var(--tt-h) !important;
+  padding: 0;
+  background: transparent !important;
+  border: 0 !important;
+  z-index: 10002;
+  transform: none !important;
+  opacity: 1 !important;
+  pointer-events: none;
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule::before {
+  content: none;
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule > * {
+  position: absolute !important;
+  top: 50%;
+  translate: 0 -50%;
+  margin: 0 !important;
+  pointer-events: auto;
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule > :first-child {
+  left: var(--tt-nav-left);
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule > .top-floating-url-pill {
+  display: none !important;
+}
+.arc-app-shell.top-tabs-mode .floating-top-chrome-capsule > :last-child {
+  left: auto;
+  right: 8px;
+}
+/* Room for the site controls after the menu button. */
+.top-tabs-mode .ttab-who {
+  margin-right: var(--tt-nav-w);
+}
+/* The tabs run up to Ask and the tools. */
+.top-tabs-mode .ttab-drag {
+  flex: 1 0 auto;
+  min-width: calc(var(--tt-tools-w) + 12px);
+}
+
+/* The current space's dot, not a stretched bar. */
+.ttab-switcher .nsb-menu-item > .nsb-menu-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+}
+
+/* The page starts right under the row: the active tab's feet meet it. */
+.arc-app-shell.top-tabs-mode {
+  --tt-surface: var(--theme-bg-canvas);
+}
+
+/* The space switcher under the avatar. */
+.ttab-switcher {
+  position: fixed;
+  z-index: 10050;
+  transform-origin: 16px 0;
+  animation: ttab-menu-in var(--dur-snap) var(--spring-snap) both;
+}
+.nsb-menu-kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ui-fg-faint);
+}
+.nsb-menu-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--ui-line);
+}
+.nsb-menu-label {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--ui-fg-faint);
+}
+.nsb-menu-item.current {
+  color: var(--ui-fg);
+}
+.nsb-menu-dot {
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+@keyframes ttab-menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc-app-shell.top-tabs-mode .ttab {
+    animation: none;
+  }
+}
+
+/* Closing: the tab folds down toward the strip and fades, then is removed. */
+.arc-app-shell.top-tabs-mode .ttab.closing {
+  pointer-events: none;
+  animation: ttab-close 150ms var(--ease-in) both;
+}
+@keyframes ttab-close {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.92);
+  }
+}
+
+/* The disc carries the space's colour; its letter or icon reads in ink. */
+.ttab-avatar-disc .nsb-space-icon {
+  color: var(--tt-ink) !important;
+}
+
+/* Menu rows: icons in one column, whatever draws them. */
+.ttab-switcher .nsb-menu-item > svg,
+.ttab-switcher .nsb-menu-item > .nsb-space-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+.ttab-switcher .nsb-menu-item {
+  gap: 10px;
+}
+.ttab-switcher .nsb-menu-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
