@@ -1,10 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { tauriBridge } from '../adapter/tauriBridge';
 import { useElementHole } from '../hooks/useViewportOverlay';
+import { shouldReplayIntroAfterUpdate } from '../shared/updateOnboarding';
 
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
+  '0.5.7': [
+    {
+      title: 'A new first look',
+      text: 'Take a short intro to find your way around the updated Serica.',
+    },
+    {
+      title: 'Your data stays put',
+      text: 'Your sign-ins, passwords, bookmarks, tabs and browsing data stay on this device. Updating doesn’t move or remove them.',
+    },
+  ],
   '0.5.6': [
     {
       title: 'Extensions on top of sites',
@@ -223,6 +234,7 @@ function writeSeen(v: string) {
 export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded }) => {
   const [version, setVersion] = useState<string | null>(null);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const replayIntroAfterClose = useRef(false);
 
   useEffect(() => {
     // Not known yet (settings loading): decide once it is.
@@ -237,8 +249,16 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
           writeSeen(current);
           return;
         }
-        if (readSeen() !== current && RELEASE_NOTES[current]) setVersion(current);
-        else writeSeen(current);
+        const previous = readSeen();
+        replayIntroAfterClose.current = shouldReplayIntroAfterUpdate(previous, current);
+        if (previous !== current && RELEASE_NOTES[current]) {
+          setVersion(current);
+        } else {
+          writeSeen(current);
+          if (replayIntroAfterClose.current) {
+            window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), 250);
+          }
+        }
       })
       .catch(() => {});
     return () => {
@@ -253,6 +273,10 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
   const close = () => {
     writeSeen(version);
     setVersion(null);
+    if (replayIntroAfterClose.current) {
+      replayIntroAfterClose.current = false;
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), 250);
+    }
   };
 
   return (
@@ -262,7 +286,7 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
         <p id="whats-new-title" className="update-notice-title">
           Serica updated to {version}
         </p>
-        <button type="button" className="update-notice-close" aria-label="Close" title="Close" onClick={close}>
+        <button type="button" className="update-notice-close" aria-label="Close and start intro" title="Start intro" onClick={close}>
           <X size={14} />
         </button>
       </div>
@@ -276,7 +300,7 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
       </ul>
       <div className="whats-new-actions">
         <button type="button" className="update-notice-primary" onClick={close}>
-          Got it
+          Start intro
         </button>
       </div>
     </div>

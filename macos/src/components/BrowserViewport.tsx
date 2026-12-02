@@ -24,6 +24,10 @@ interface BrowserViewportProps {
   /** New tab pages show a search box (Settings › New tab: a real tab). */
   homeSearchBox?: boolean;
   searchEngine?: import('../shared/settings').SearchEngineId;
+  /** The new tab's magnifier search (sidebar layout). */
+  homeSearch?: boolean;
+  /** Trackers blocked, for the new tab. */
+  shieldsBlocked?: number;
   onTopHover?: (isHovering: boolean) => void;
   onFullscreenChange?: (isFullscreen: boolean) => void;
   /** Page color of the active tab for the top bar tint (theme-color meta). */
@@ -216,6 +220,8 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   userName,
   homeSearchBox,
   searchEngine,
+  homeSearch = true,
+  shieldsBlocked,
   onFullscreenChange,
   onPageColor,
   insetLeft = 0,
@@ -846,6 +852,8 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           userName={userName}
           searchBox={homeSearchBox}
           searchEngine={searchEngine}
+          searchTrigger={homeSearch}
+          shieldsBlocked={shieldsBlocked}
         />
       )}
     </div>

@@ -1,19 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HelpCircle, Image as ImageIcon, LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
+import { Search, Shield } from 'lucide-react';
 import {
   DEFAULT_HOME_BACKGROUND,
   DEFAULT_HOME_WIDGETS,
   DEFAULT_UI_SCALE,
+  buildSearchUrl,
   homeBackgroundCss,
+  homeRow,
   type HomeBackground,
   type HomeWidgets,
+  type SearchEngineId,
   type UiScale,
+  type WidgetSize,
 } from '../shared/settings';
-import { WidgetBoard } from './home/WidgetBoard';
-import { Switch } from './Switch';
-import { startGuide } from './GuideTour';
+import { WidgetView, widgetMeta } from './home/widgets';
 import { hexLuminance } from '../shared/spaceTheme';
-import { usePresence } from '../hooks/usePresence';
 
 interface HomescreenProps {
   onNavigate: (url: string) => void;
@@ -26,6 +27,24 @@ interface HomescreenProps {
   dockVisible?: boolean;
   /** The name the greeting uses. */
   userName?: string;
+  /** The magnifier that opens into a search field (sidebar layout; top tabs have the address bar). */
+  searchTrigger?: boolean;
+  /** Trackers Serica Shields has blocked, shown at the bottom centre. */
+  shieldsBlocked?: number;
+  /**
+   * The new tab is a real tab (macOS: Settings › New tab › New tab page):
+   * the search field starts open and focused, and what is typed loads here.
+   */
+  searchBox?: boolean;
+  searchEngine?: SearchEngineId;
+}
+
+/** What was typed, as an address: a URL, a host, or a search. */
+function toAddress(input: string, engine: SearchEngineId): string {
+  const t = input.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^(about|serica|neutrino):/i.test(t)) return t;
+  if (!/\s/.test(t) && (/^[^/]+\.[a-z]{2,}(?::\d+)?(\/.*)?$/i.test(t) || /^localhost(:\d+)?(\/.*)?$/i.test(t))) return `https://${t}`;
+  return buildSearchUrl(engine, t);
 }
 
 /** The bundled Serica Special artworks (oil-pastel re-paintings of 1789-1794 scenes). */
@@ -124,100 +143,142 @@ export const HomeBackdrop: React.FC<{ bg: HomeBackground }> = ({ bg }) => {
   );
 };
 
-function clockParts(now: Date, hour12: boolean) {
-  let h = now.getHours();
-  let suffix = '';
-  if (hour12) {
-    suffix = h < 12 ? 'AM' : 'PM';
-    h = h % 12 || 12;
-  }
-  return {
-    hm: `${hour12 ? h : String(h).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-    seconds: String(now.getSeconds()).padStart(2, '0'),
-    suffix,
-    date: now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
-  };
-}
-
-function greetingFor(now: Date, name: string | undefined): string {
+function greetingFor(now: Date, name: string | undefined): { part: string; who: string } {
   const h = now.getHours();
-  const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const who = name?.trim();
-  return who ? `${part}, ${who}` : part;
+  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return { part, who: name?.trim() ?? '' };
 }
 
-/** The clock, fixed in the bottom-left corner. Updates text in place once a second. */
-const HomeClock: React.FC<{ hour12: boolean; seconds: boolean; greeting: boolean; userName?: string }> = ({ hour12, seconds, greeting, userName }) => {
-  const initial = useRef(clockParts(new Date(), hour12)).current;
-  const greetRef = useRef<HTMLDivElement>(null);
-  const hmRef = useRef<HTMLSpanElement>(null);
-  const secRef = useRef<HTMLSpanElement>(null);
-  const sufRef = useRef<HTMLSpanElement>(null);
-  const dateRef = useRef<HTMLDivElement>(null);
+/** Re-renders at the next minute boundary, then every minute. */
+function useMinute(): Date {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    let last = '';
-    const tick = () => {
-      if (document.hidden) return;
-      const p = clockParts(new Date(), hour12);
-      if (hmRef.current && hmRef.current.textContent !== p.hm) hmRef.current.textContent = p.hm;
-      if (secRef.current) secRef.current.textContent = p.seconds;
-      if (sufRef.current) sufRef.current.textContent = p.suffix;
-      if (dateRef.current && p.date !== last) {
-        dateRef.current.textContent = p.date;
-        last = p.date;
-      }
-      if (greetRef.current) {
-        const g = greetingFor(new Date(), userName);
-        if (greetRef.current.textContent !== g) greetRef.current.textContent = g;
-      }
-    };
-    tick();
-    // Aligned to the second so the digits change with the system clock.
     let t = 0;
-    const loop = () => {
-      tick();
-      t = window.setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
+    const next = () => {
+      t = window.setTimeout(() => {
+        setNow(new Date());
+        next();
+      }, 60_000 - (Date.now() % 60_000) + 30);
     };
-    t = window.setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
-    const onVis = () => !document.hidden && tick();
+    next();
+    const onVis = () => !document.hidden && setNow(new Date());
     document.addEventListener('visibilitychange', onVis);
     return () => {
       window.clearTimeout(t);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [hour12, userName, greeting]);
+  }, []);
+  return now;
+}
+
+/**
+ * The magnifier under the greeting. Clicking it (or typing anywhere on the
+ * page) opens it into a search field: one surface whose clip widens from a
+ * circle to the full bar on a spring, so the circle becomes the field rather
+ * than being swapped for it. Escape or leaving it empty closes it again.
+ */
+const HomeSearch: React.FC<{ onSubmit: (text: string) => void; openSignal: number; seed: string; startOpen?: boolean }> = ({ onSubmit, openSignal, seed, startOpen = false }) => {
+  const [open, setOpen] = useState(startOpen);
+  const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!openSignal) return;
+    setOpen(true);
+    setText((t) => t + seed);
+  }, [openSignal, seed]);
+  useEffect(() => {
+    if (open) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+  }, [open]);
+  const close = () => {
+    setText('');
+    if (!startOpen) setOpen(false);
+  };
   return (
-    <div className="home-clock" aria-live="off">
-      {greeting && (
-        <div className="home-clock-greeting" ref={greetRef}>
-          {greetingFor(new Date(), userName)}
-        </div>
-      )}
-      <div className="home-clock-time">
-        <span className="home-clock-hm" ref={hmRef}>
-          {initial.hm}
-        </span>
-        {seconds && (
-          <span className="home-clock-sec" ref={secRef}>
-            {initial.seconds}
-          </span>
-        )}
-        {hour12 && (
-          <span className="home-clock-suffix" ref={sufRef}>
-            {initial.suffix}
-          </span>
-        )}
-      </div>
-      <div className="home-clock-date" ref={dateRef}>
-        {initial.date}
-      </div>
+    <form
+      className={`home-search${open ? ' open' : ''}`}
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) onSubmit(text.trim());
+      }}
+    >
+      <div className="home-search-surface" aria-hidden="true" />
+      <button
+        type="button"
+        className="home-search-trigger"
+        aria-label="Search or enter address"
+        aria-expanded={open}
+        tabIndex={open ? -1 : 0}
+        onClick={() => setOpen(true)}
+        onFocus={() => setOpen(true)}
+      >
+        <Search size={18} strokeWidth={2} aria-hidden="true" />
+      </button>
+      <input
+        ref={inputRef}
+        className="home-search-input"
+        type="text"
+        value={text}
+        tabIndex={open ? 0 : -1}
+        placeholder="Search or enter address"
+        spellCheck={false}
+        autoComplete="off"
+        aria-label="Search or enter address"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            close();
+          }
+        }}
+        onBlur={() => !text && !startOpen && setOpen(false)}
+      />
+    </form>
+  );
+};
+
+/** Places a widget covers on the new tab's grid, by size: [columns, rows]. */
+const PLACE_SPAN: Record<WidgetSize, [number, number]> = { s: [1, 1], m: [2, 1], l: [2, 2], w: [4, 1] };
+
+/** The widgets, each at its own size, packed on a four-column grid (Settings › Appearance › New tab). */
+const HomeWidgetRow: React.FC<{ widgets: HomeWidgets; onUpdate: (next: HomeWidgets) => void; onOpen: (url: string) => void; scale: number }> = ({ widgets, onUpdate, onOpen, scale }) => {
+  const { shown } = homeRow(widgets.items);
+  if (shown.length === 0) return null;
+  const openSettings = () => window.dispatchEvent(new CustomEvent('serica:open-settings', { detail: 'appearance' }));
+  return (
+    <div className="home-widgets" style={{ '--w-scale': scale } as React.CSSProperties}>
+      {shown.map((item, k) => {
+        const meta = widgetMeta(item.kind);
+        // Each widget keeps its own size: small 1×1, medium 2×1, large 2×2,
+        // wide 4×1 (in places of the row's grid).
+        const drawn: WidgetSize = meta && !meta.sizes.includes(item.size) ? meta.defaultSize : item.size;
+        const [cols, rows] = PLACE_SPAN[drawn];
+        return (
+          <div key={item.id} className={`home-widget size-${drawn}`} style={{ '--k': k, gridColumn: `span ${cols}`, gridRow: `span ${rows}` } as React.CSSProperties}>
+            <WidgetView
+              hour12={widgets.clock.hour12}
+              ctx={{
+                item: { ...item, size: drawn },
+                setConfig: (patch) => onUpdate({ ...widgets, items: widgets.items.map((it) => (it.id === item.id ? { ...it, config: { ...it.config, ...patch } } : it)) }),
+                note: widgets.notes[item.id] ?? '',
+                setNote: (t) => onUpdate({ ...widgets, notes: { ...widgets.notes, [item.id]: t } }),
+                open: onOpen,
+                editing: false,
+                edit: openSettings,
+              }}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 };
 
 /**
- * The new-tab page: only the widgets and the clock, on the background chosen
- * in Settings › Home. Typing anywhere goes to the address bar.
+ * The new tab: a greeting in the middle, the search magnifier under it
+ * (sidebar layout), widgets if they are turned on, the date in the
+ * bottom-right corner and what Shields has blocked at the bottom centre.
+ * Everything about it is set in Settings › Appearance › New tab.
  */
 export const Homescreen: React.FC<HomescreenProps> = ({
   onNavigate,
@@ -228,133 +289,73 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   uiScale = DEFAULT_UI_SCALE,
   dockVisible = false,
   userName,
+  searchTrigger = true,
+  shieldsBlocked,
+  searchBox = false,
+  searchEngine,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [galleryOpen, setGalleryOpen] = useState(false);
-  const menu = usePresence(menuOpen, 130);
+  const showSearch = searchTrigger || searchBox;
+  const submit = (text: string) => onNavigate(searchEngine ? toAddress(text, searchEngine) : text);
+  const now = useMinute();
   const themeDark = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== 'light';
   const lightInk = wantsLightInk(background, themeDark);
+  const [openSignal, setOpenSignal] = useState(0);
+  const [seed, setSeed] = useState('');
 
-  // Typing anywhere on the page goes to the address bar.
+  // Typing anywhere starts a search: in the field under the greeting when
+  // there is one, otherwise in the address bar.
   useEffect(() => {
-    if (editing) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && e.key !== ' ') onOpenCommandBar?.();
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+      if (showSearch) {
+        e.preventDefault();
+        setSeed(e.key);
+        setOpenSignal((n) => n + 1);
+      } else onOpenCommandBar?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, onOpenCommandBar]);
+  }, [onOpenCommandBar, showSearch]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
-      if (e instanceof MouseEvent && (e.target as HTMLElement)?.closest?.('.home-customize2')) return;
-      setMenuOpen(false);
-    };
-    window.addEventListener('keydown', close);
-    window.addEventListener('mousedown', close);
-    return () => {
-      window.removeEventListener('keydown', close);
-      window.removeEventListener('mousedown', close);
-    };
-  }, [menuOpen]);
-
-  const setClock = (patch: Partial<HomeWidgets['clock']>) => onUpdateWidgets?.({ ...widgets, clock: { ...widgets.clock, ...patch } });
+  const date = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const greeting = greetingFor(now, userName);
 
   return (
-    <div className={`home2${editing ? ' editing' : ''}${dockVisible ? ' with-dock' : ''}`} data-ink={lightInk ? 'light' : 'dark'} data-bg={background.mode} data-clock={widgets.clock.side}>
+    <div className={`home2 home3${dockVisible ? ' with-dock' : ''}`} data-ink={lightInk ? 'light' : 'dark'} data-bg={background.mode}>
       <HomeBackdrop bg={background} />
 
-      {onUpdateWidgets && (
-        <div className="home2-board">
-          <WidgetBoard
-            widgets={widgets}
-            onUpdate={onUpdateWidgets}
-            onOpen={onNavigate}
-            editing={editing}
-            onEditingChange={setEditing}
-            galleryOpen={galleryOpen}
-            onGalleryOpenChange={setGalleryOpen}
-            scale={uiScale.widgets}
-          />
+      {/* The greeting sits at the true centre of the page; search and widgets hang below it. */}
+      <div className="home-center">
+        <div className="home-anchor">
+          <h1 className="home-greeting">
+            {greeting.part}
+            {greeting.who && (
+              <>
+                ,{' '}
+                <span className="home-greeting-name">{greeting.who}</span>
+              </>
+            )}
+          </h1>
+          <div className="home-below">
+            {showSearch && <HomeSearch onSubmit={submit} openSignal={openSignal} seed={seed} startOpen={searchBox} />}
+            {widgets.enabled && onUpdateWidgets && <HomeWidgetRow widgets={widgets} onUpdate={onUpdateWidgets} onOpen={onNavigate} scale={uiScale.widgets} />}
+          </div>
         </div>
-      )}
+      </div>
 
-      {widgets.items.length === 0 && !editing && onUpdateWidgets && (
-        <button type="button" className="home2-empty" onClick={() => { setEditing(true); setGalleryOpen(true); }}>
-          <Plus size={14} aria-hidden="true" />
-          Add a widget
+      {typeof shieldsBlocked === 'number' && (
+        <button type="button" className="home-shields" onClick={() => window.dispatchEvent(new CustomEvent('serica:open-shields'))} title="What Serica Shields blocked">
+          <Shield size={13} strokeWidth={2} aria-hidden="true" />
+          <span className="tnum">{shieldsBlocked.toLocaleString()}</span>
+          <span>{shieldsBlocked === 1 ? 'tracker blocked' : 'trackers blocked'}</span>
         </button>
       )}
 
-      <HomeClock hour12={widgets.clock.hour12} seconds={widgets.clock.seconds} greeting={widgets.clock.greeting} userName={userName} />
-
-      {onUpdateWidgets && !editing && (
-        <div className="home-customize2">
-          {menu.mounted && (
-            <div className="presence" data-state={menu.state}>
-              <div className="home-customize-panel2 nsb-menu" role="menu" aria-label="Customize new tab">
-                <button type="button" role="menuitem" className="nsb-menu-item" onClick={() => { setMenuOpen(false); setEditing(true); }}>
-                  <LayoutGrid size={13} />
-                  <span>Edit widgets</span>
-                </button>
-                <button type="button" role="menuitem" className="nsb-menu-item" onClick={() => { setMenuOpen(false); setEditing(true); setGalleryOpen(true); }}>
-                  <Plus size={13} />
-                  <span>Add a widget</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="nsb-menu-item"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    window.dispatchEvent(new CustomEvent('serica:open-settings', { detail: 'home' }));
-                  }}
-                >
-                  <ImageIcon size={13} />
-                  <span>Background…</span>
-                </button>
-                <div className="app-context-menu-sep" role="separator" />
-                <div className="home-customize-row">
-                  <span>Greeting</span>
-                  <Switch checked={widgets.clock.greeting} label="Greeting" onChange={(greeting) => setClock({ greeting })} />
-                </div>
-                <div className="home-customize-row">
-                  <span>24-hour clock</span>
-                  <Switch checked={!widgets.clock.hour12} label="24-hour clock" onChange={(on) => setClock({ hour12: !on })} />
-                </div>
-                <div className="home-customize-row">
-                  <span>Seconds</span>
-                  <Switch checked={widgets.clock.seconds} label="Seconds" onChange={(seconds) => setClock({ seconds })} />
-                </div>
-                <div className="home-customize-row">
-                  <span>Clock</span>
-                  <div className="seg home-clock-side" role="radiogroup" aria-label="Clock corner">
-                    {(['left', 'right'] as const).map((side) => (
-                      <button key={side} type="button" role="radio" aria-checked={widgets.clock.side === side} className={widgets.clock.side === side ? 'on' : ''} onClick={() => setClock({ side })}>
-                        {side === 'left' ? 'Left' : 'Right'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="app-context-menu-sep" role="separator" />
-                <button type="button" role="menuitem" className="nsb-menu-item" onClick={() => { setMenuOpen(false); startGuide('widgets'); }}>
-                  <HelpCircle size={13} />
-                  <span>How widgets work</span>
-                </button>
-              </div>
-            </div>
-          )}
-          <button type="button" className={`home-customize-btn2${menuOpen ? ' active' : ''}`} aria-expanded={menuOpen} aria-haspopup="menu" onClick={() => setMenuOpen((c) => !c)}>
-            <SlidersHorizontal size={13} aria-hidden="true" />
-            <span>Customize</span>
-          </button>
-        </div>
-      )}
+      <time className="home-date" dateTime={now.toISOString().slice(0, 10)}>
+        {date}
+      </time>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-// Pure gesture math for the Arc-style swipe between spaces. No DOM, no React.
+// Pure gesture math for the swipe between spaces. No DOM, no React.
 //
 // Sign convention: `offset` is the horizontal translation of the pane track in
 // px. Negative moves content left (towards the NEXT space), positive moves it

@@ -124,14 +124,7 @@ pub(super) fn decide_action(
             cancel();
             let target = url["view-source:".len()..].to_string();
             if target.starts_with("http://") || target.starts_with("https://") {
-                if let Some(hit) = ctx.app.focus.check(&target) {
-                    ctx.app.focus_stats.blocked(&target);
-                    let html = crate::focus::block_page(&hit, &target);
-                    load_in_place(&ctx, wv, &target, &html);
-                    ctx.app.tab_event(&ctx.tab_id, TabEvent::UrlChanged(target));
-                } else {
-                    show_source(&ctx, wv, &target);
-                }
+                show_source(&ctx, wv, &target);
             }
             return;
         }
@@ -146,20 +139,6 @@ pub(super) fn decide_action(
         if !matches!(scheme.as_str(), "vbscript") {
             let from = unsafe { action.sourceFrame().map(|f| f.securityOrigin()).map(|o| format!("{}://{}", o.protocol(), o.host())).unwrap_or_default() };
             super::dialogs::external(&ctx, &url, &scheme, &from);
-        }
-        return;
-    }
-
-    // Focus Mode: a blocked page is answered with the block page before
-    // anything is sent to the site; whole blocked sites also lose the frames
-    // other pages embed from them.
-    if let Some(hit) = ctx.app.focus.check(&url) {
-        cancel();
-        if main {
-            ctx.app.focus_stats.blocked(&url);
-            let html = crate::focus::block_page(&hit, &url);
-            load_in_place(&ctx, wv, &url, &html);
-            ctx.app.tab_event(&ctx.tab_id, TabEvent::UrlChanged(url));
         }
         return;
     }
@@ -266,11 +245,6 @@ pub(super) fn did_finish(wv: &WKWebView) {
         return;
     }
     ctx.st.borrow_mut().crash_reloads = 0;
-    // Content from the back/forward cache or a service worker never asks
-    // the policy delegate: put the block page there directly.
-    if let Some(hit) = ctx.app.focus.check(&url) {
-        focus_recheck(&ctx, wv, &url, &hit, true);
-    }
     if ctx.app.pdf_dark_for(&ctx.tab_id) {
         super::api::eval_world(wv, &crate::mac_scripts::pdf_dark_js(true));
     }
@@ -279,29 +253,6 @@ pub(super) fn did_finish(wv: &WKWebView) {
     read_theme_color(&ctx, wv);
     if ctx.kind == Kind::Tab {
         crate::tabhost::TabHost::capture_after_load(&ctx.app, ctx.tab_id.clone());
-    }
-}
-
-/// A blocked URL is on screen: unless it already shows the block page, load
-/// it again through the policy check (`hard`: show the block page directly,
-/// for documents that never asked, like pages from the back/forward cache).
-fn focus_recheck(ctx: &Rc<Ctx>, wv: &WKWebView, url: &str, hit: &crate::focus::Hit, hard: bool) {
-    let page = hard.then(|| crate::focus::block_page(hit, url));
-    let (url, weak) = (url.to_string(), Weak::from(wv));
-    let ctx2 = ctx.clone();
-    let done = RcBlock::new(move |result: *mut AnyObject, _err: *mut NSError| {
-        let is_block = unsafe { result.as_ref() }.map(|r| to_json(Some(r)) == serde_json::Value::Bool(true)).unwrap_or(false);
-        if is_block {
-            return;
-        }
-        let Some(wv) = weak.load() else { return };
-        match &page {
-            Some(p) => load_in_place(&ctx2, &wv, &url, p),
-            None => load_url(&wv, &url),
-        }
-    });
-    unsafe {
-        wv.evaluateJavaScript_completionHandler(&ns("window.__sericaFocusBlock === true"), Some(&done));
     }
 }
 
@@ -481,11 +432,6 @@ pub(super) fn observed(wv: &WKWebView, key: &str) {
                 if url.is_empty() || (st.booting && url == "about:blank") {
                     return;
                 }
-            }
-            // A single-page app moving to a blocked path makes no request:
-            // load it for real so the policy check answers it.
-            if let Some(hit) = ctx.app.focus.check(&url) {
-                focus_recheck(&ctx, wv, &url, &hit, false);
             }
             ctx.st.borrow_mut().top_url = url.clone();
             ctx.app.tab_event(&ctx.tab_id, TabEvent::UrlChanged(shown_url(&ctx, url)));

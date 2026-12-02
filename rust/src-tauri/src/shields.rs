@@ -153,6 +153,51 @@ pub struct ShieldsInfo {
     pub last_error: Option<String>,
 }
 
+/// Requests a page cannot work without, whatever a filter list says. On
+/// YouTube, blocking any of these stalls playback (an endless spinner, or
+/// "Experiencing interruptions"): the video stream, the player and its data,
+/// the playback reports the player waits on before buffering more, captions,
+/// and the attestation check behind the player. Ad-only endpoints
+/// (`/api/stats/ads`, `/pagead/`, `/ptracking` for ads) are not on it.
+pub fn is_essential(url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else { return false };
+    let Some(host) = u.host_str() else { return false };
+    let host = host.to_ascii_lowercase();
+    let path = u.path();
+    let on = |domain: &str| host == domain || host.ends_with(&format!(".{domain}"));
+    // The video and audio streams.
+    if on("googlevideo.com") {
+        return true;
+    }
+    // Thumbnails, the player's scripts and styles.
+    if on("ytimg.com") || on("ggpht.com") {
+        return true;
+    }
+    // Attestation (PO token / BotGuard) the player needs before it may stream.
+    if host == "jnn-pa.googleapis.com" || (on("google.com") && path.starts_with("/js/th/")) {
+        return true;
+    }
+    if on("youtube.com") || on("youtube-nocookie.com") {
+        const PATHS: &[&str] = &[
+            "/youtubei/v1/player",
+            "/youtubei/v1/next",
+            "/youtubei/v1/get_watch",
+            "/youtubei/v1/att/",
+            "/youtubei/v1/reel/",
+            "/s/player/",
+            "/api/timedtext",
+            "/api/stats/playback",
+            "/api/stats/watchtime",
+            "/api/stats/qoe",
+            "/api/stats/delayplay",
+            "/generate_204",
+            "/videoplayback",
+        ];
+        return PATHS.iter().any(|p| path.starts_with(p));
+    }
+    false
+}
+
 pub struct Decision {
     pub redirect: Option<String>,
     pub rule: Option<String>,
@@ -223,6 +268,9 @@ impl Shields {
     /// ("script", "image", "sub_frame", "xhr", ...).
     pub fn check(&self, url: &str, source_url: &str, request_type: &str) -> Option<Decision> {
         if !(url.starts_with("http") || url.starts_with("ws")) || !self.active_for(source_url) {
+            return None;
+        }
+        if is_essential(url) {
             return None;
         }
         let req = adblock::request::Request::new(url, source_url, request_type, "GET").ok()?;
@@ -593,6 +641,42 @@ mod tests {
         assert_eq!(css, "a.ad{display:none !important}\nb{display:none !important}");
         let rules = has_text_rules(&["div.x:has-text(/Free trial|Premium/)".to_string(), "p:upward(2)".to_string(), "a:has-text(x):upward(1)".to_string()]);
         assert_eq!(rules, vec![("div.x".to_string(), "/Free trial|Premium/".to_string())]);
+    }
+
+    #[test]
+    fn youtube_playback_is_never_blocked() {
+        for url in [
+            "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&itag=22",
+            "https://www.youtube.com/youtubei/v1/player?key=x",
+            "https://www.youtube.com/api/stats/qoe?event=streamingstats",
+            "https://www.youtube.com/api/stats/watchtime?ns=yt",
+            "https://www.youtube.com/s/player/abc/player_ias.vflset/en_US/base.js",
+            "https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/GenerateIT",
+            "https://i.ytimg.com/vi/x/hqdefault.jpg",
+            "https://www.youtube.com/api/timedtext?v=x",
+        ] {
+            assert!(is_essential(url), "{url}");
+        }
+        for url in [
+            "https://www.youtube.com/api/stats/ads?ver=2",
+            "https://www.youtube.com/pagead/viewthroughconversion/1",
+            "https://googleads.g.doubleclick.net/pagead/id",
+            "https://www.youtube.com/youtubei/v1/log_event",
+            "https://notyoutube.com/youtubei/v1/player",
+        ] {
+            assert!(!is_essential(url), "{url}");
+        }
+        // Even a list rule aimed at them can't block them.
+        let s = shields();
+        let mut set = FilterSet::new(false);
+        set.add_filter_list("||googlevideo.com^
+||youtube.com/api/stats/qoe
+||youtube.com/api/stats/ads
+".to_string(), parse_opts(false));
+        *s.engine.write() = Arc::new(Engine::new_with_filter_set(set));
+        assert!(s.check("https://rr1---sn-x.googlevideo.com/videoplayback?x=1", "https://www.youtube.com/watch?v=x", "xhr").is_none());
+        assert!(s.check("https://www.youtube.com/api/stats/qoe?x=1", "https://www.youtube.com/watch?v=x", "xhr").is_none());
+        assert!(s.check("https://www.youtube.com/api/stats/ads?x=1", "https://www.youtube.com/watch?v=x", "xhr").is_some());
     }
 
     #[test]

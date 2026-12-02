@@ -3,9 +3,11 @@
    --------------------------------------------------------------------------
    Loads after system.css. Everything new is built from these tokens.
 
-   Type: Inter (variable, optical sizing on), bundled with the app. Tracking
-   follows Inter's dynamic metrics: slightly open at 11-12px, tighter as the
-   size grows. Numbers that change in place (clocks, counters, timers) use
+   Type: San Francisco wherever the system has it (always on macOS; on
+   Windows when SF Pro is installed), otherwise the bundled Inter variable
+   font, whose metrics sit closest to SF. Apple's license keeps SF Pro off
+   non-Apple platforms, so it is never bundled. Tracking is slightly open at
+   11-12px and tighter as the size grows. Numbers that change in place (clocks, counters, timers) use
    tabular figures so they never jitter.
 
    Motion: entrances decelerate, exits accelerate, moves use a damped spring.
@@ -13,8 +15,8 @@
    ========================================================================== */
 
 :root {
-  --font-ui: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI Variable Display', system-ui, sans-serif;
   --font-family-base: var(--font-ui);
   --font-heading: var(--font-display);
   --font-sans: var(--font-ui);

@@ -309,6 +309,57 @@ pub const SWIPE_SCRIPT: &str = r#"(() => {
   }, { passive: true });
 })();"#;
 
+/// Pinch to zoom (precision touchpads send it as Ctrl+wheel) and Ctrl+wheel.
+/// The engine's own handling turned every tiny pinch event into a full 10%
+/// step, so zoom jumped and ran away. Here the gesture sets a target that the
+/// page eases toward once per frame (damped, with the change per frame and
+/// per event clamped); the host applies it (`zoom` message), and the point
+/// under the fingers stays where it was. Pages that handle Ctrl+wheel
+/// themselves (maps, design tools) call preventDefault first and keep it.
+pub const PINCH_SCRIPT: &str = r#"(() => {
+  if (window.top !== window || window.__sericaPinch) return;
+  Object.defineProperty(window, '__sericaPinch', { value: 1 });
+  const MIN = 0.25, MAX = 5, MAX_STEP = 0.06;
+  let zoom = 0, target = 0, raf = 0, anchor = null, idle = 0;
+  const send = (m) => { try { window.chrome.webview.postMessage(JSON.stringify(Object.assign({ __serica: 1 }, m))); } catch (e) {} };
+  const post = (z) => send({ t: 'zoom', z });
+  // The host tells the page its zoom (on load and whenever it changes some
+  // other way, e.g. Ctrl+0), so a gesture starts from the real value.
+  Object.defineProperty(window, '__sericaZoomNow', { value: (z) => { if (!raf) zoom = target = z; } });
+  send({ t: 'zoom-query' });
+  addEventListener('resize', () => {
+    // The new zoom is in: put the anchored point back under the pointer.
+    // Screen offsets (CSS px x zoom) don't change with zoom; page points do.
+    if (!anchor || !zoom) return;
+    scrollTo(anchor.px - anchor.sx / zoom, anchor.py - anchor.sy / zoom);
+  });
+  const frame = () => {
+    raf = 0;
+    const diff = target - zoom;
+    if (Math.abs(diff) < 0.002) { zoom = target; return; }
+    // Damped approach, at most MAX_STEP of the current zoom per frame.
+    const step = Math.max(-MAX_STEP * zoom, Math.min(MAX_STEP * zoom, diff * 0.35));
+    zoom = Math.round((zoom + step) * 1000) / 1000;
+    post(zoom);
+    raf = requestAnimationFrame(frame);
+  };
+  addEventListener('wheel', (e) => {
+    if (!e.ctrlKey || e.defaultPrevented) return;
+    e.preventDefault();
+    if (!zoom) zoom = target = 1;
+    const now = performance.now();
+    if (now - idle > 400) target = zoom;
+    idle = now;
+    // A mouse wheel notch (whole lines, or 100px) is one 10% step; a
+    // touchpad pinch sends small fractional deltas, used continuously.
+    const notch = e.deltaMode !== 0 || (Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
+    const d = notch ? Math.sign(e.deltaY) * -0.0953 : Math.max(-0.2, Math.min(0.2, -e.deltaY * 0.01));
+    target = Math.max(MIN, Math.min(MAX, target * Math.exp(d)));
+    anchor = { px: scrollX + e.clientX, py: scrollY + e.clientY, sx: e.clientX * zoom, sy: e.clientY * zoom };
+    if (!raf) raf = requestAnimationFrame(frame);
+  }, { passive: false });
+})();"#;
+
 /// Runs in every tab's top frame: reports CSS classes/ids for Brave's generic
 /// cosmetic filtering. Messages are ignored by Tauri's IPC (not invoke calls).
 pub const PAGE_SCRIPT: &str = r#"(() => {
@@ -507,6 +558,7 @@ impl TabHost {
             .initialization_script(PAGE_SCRIPT)
             .initialization_script(crate::extensions::WEBSTORE_SCRIPT)
             .initialization_script(SWIPE_SCRIPT)
+            .initialization_script(PINCH_SCRIPT)
             .initialization_script(PDF_DARK_SCRIPT)
             .initialization_script_for_all_frames(crate::extensions::POPUP_FRAME_SCRIPT);
         if self.net.1 {
@@ -612,7 +664,6 @@ impl TabHost {
             url: String,
             live: bool,
             profile: String,
-            media: bool,
             zoom: f64,
             private: bool,
         }
@@ -628,7 +679,6 @@ impl TabHost {
                         url: t.url.clone(),
                         live: t.wants_webview(),
                         profile: s.space_profile(&t.space_id),
-                        media: t.has_active_media,
                         private: t.private,
                         // Zoom is per site; other pages keep the tab's own.
                         zoom: if crate::settings::zoom_site(&t.url).is_some() {
@@ -714,8 +764,12 @@ impl TabHost {
             // mini player (also when the page was under a dialog at the time,
             // e.g. switching from the command bar). Not when UI only covers
             // the page for a moment: the tab is still the one in use.
+            // Not gated on the tab's audio flag (WebView2's "playing audio"):
+            // a muted or silent video never sets it, which made the mini player
+            // appear only some of the time. The script itself looks for a
+            // playing video and does nothing when there is none.
             #[cfg(windows)]
-            if auto_pip && previous.as_ref() == Some(id) && active.as_ref() != Some(id) && !should_show && wants.get(id).map(|w| w.media).unwrap_or(false) {
+            if auto_pip && previous.as_ref() == Some(id) && active.as_ref() != Some(id) && !should_show {
                 Self::pip_on_leave(app, id.clone(), v.webview.clone());
             }
             if should_show {

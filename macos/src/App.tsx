@@ -8,7 +8,7 @@ import { FloatingUrlPill } from './components/FloatingUrlPill';
 import { BrowserViewport } from './components/BrowserViewport';
 import { RightPinsDock, type PinnedSite } from './components/RightPinsDock';
 import { TopTabStrip } from './components/TopTabStrip';
-import { ToolsMenu } from './components/ToolsMenu';
+import { TopBarActions } from './components/TopBarActions';
 import { AuthHandoffNotice } from './components/AuthHandoffNotice';
 import { UpdateNotice } from './components/UpdateNotice';
 import { UiPatchNotice } from './components/UiPatchNotice';
@@ -20,7 +20,6 @@ import { DropZones } from './components/DropZones';
 import type { SidebarState, UserProfile } from './types';
 import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
-import { FocusButton } from './components/FocusButton';
 import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
 import { prewarmPageUnderlay, useLingering, useViewportOverlay, useViewportOverlayCount } from './hooks/useViewportOverlay';
@@ -60,11 +59,16 @@ import './styles/home.css';
 import './styles/settings2.css';
 import './styles/ai.css';
 import './styles/setup.css';
-import './styles/focus-stats.css';
 import './styles/window-controls.css';
 import './styles/glass.css';
 import './styles/motion.css';
 import './styles/macos.css';
+import './styles/toptabs.css';
+import './styles/home3.css';
+import './styles/sidebar3.css';
+import './styles/settings3.css';
+import './styles/panels2.css';
+import './styles/motion2.css';
 
 // Panels load on first use. Their code is fetched and compiled while the
 // browser is idle after start, so the first opening has no hitch (the
@@ -102,10 +106,6 @@ const McpModal = lazy(panel(() =>
 const ThemeStudio = lazy(panel(() =>
   import('./components/ThemeStudio').then((m) => ({ default: m.ThemeStudio }))
 ));
-const MediaPlayer = lazy(panel(() =>
-  import('./components/MediaPlayer').then((m) => ({ default: m.MediaPlayer }))
-));
-const Setup = lazy(panel(() => import('./components/Setup').then((m) => ({ default: m.Setup }))));
 const Settings2 = lazy(panel(() =>
   import('./components/settings/Settings2').then((m) => ({ default: m.Settings2 }))
 ));
@@ -169,7 +169,7 @@ export function App() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isExtensionsOpen, setIsExtensionsOpen] = useState(false);
   const [isDownloadsOpen, setIsDownloadsOpen] = useState(false);
-  // Like Chrome's download bubble: a new download opens the panel.
+  // A new download opens the panel.
   const downloads = useDownloads(() => setIsDownloadsOpen(true));
   const activeDownloads = downloads.filter(isActiveDownload);
   const downloadProgress = aggregateProgress(downloads);
@@ -186,7 +186,6 @@ export function App() {
   // Sidebar: a full-height panel that floats over the page. It starts hidden and
   // opens from the toolbar button, ⌘S / ⌘E or the left edge of the window.
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const setSidebarExpanded = useCallback((next: boolean) => setSidebarOpen(next), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((o) => !o), []);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
@@ -223,10 +222,6 @@ export function App() {
     }
   });
 
-  // Setup: on first launch, and once after updating to a version with a new
-  // setup screen (settings.setupVersion). It never resets anything.
-  const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
-  const setupChecked = useRef(false);
 
   // Display name edited in the Settings panel; same key and shape WelcomeModal writes.
   const handleUserNameChange = useCallback(
@@ -252,7 +247,7 @@ export function App() {
     [updateSettings]
   );
 
-  // Zen auto-sleep runs in the Rust backend (tabs idle for 10+ minutes); nothing to schedule here.
+  // Tab sleep runs in the Rust backend (tabs idle for 10+ minutes); nothing to schedule here.
 
   useEffect(() => {
     void window.serica?.getPerformanceStatus?.().then((status) => {
@@ -282,9 +277,9 @@ export function App() {
     document.documentElement.setAttribute('data-reduced-effects', isReducedEffects ? 'on' : 'off');
   }, [isReducedEffects]);
 
-  // Glass panels: on unless switched off or effects are reduced.
+  // Glass panels: off by default; enabled when switched on and effects aren't reduced.
   useEffect(() => {
-    document.documentElement.setAttribute('data-glass', settings.glassPanels !== false && !isReducedEffects ? 'on' : 'off');
+    document.documentElement.setAttribute('data-glass', settings.glassPanels === true && !isReducedEffects ? 'on' : 'off');
   }, [settings.glassPanels, isReducedEffects]);
 
   // Active webpage detection: on web pages, the viewport is pulled down below the top bar
@@ -377,8 +372,6 @@ export function App() {
 
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
-    // Onboarding previews its theme choice on the root; leave it alone until it finishes.
-    if (isWelcomeOpen) return;
     const palette = applySpaceThemeToRoot(activeSpaceTheme, osPrefersDark);
     const nextDark = palette.effectiveMode === 'dark';
     setIsDarkMode((prev) => (prev === nextDark ? prev : nextDark));
@@ -392,7 +385,7 @@ export function App() {
       lastIpcThemeModeRef.current = desiredIpcMode;
       void window.serica?.setThemeMode?.(desiredIpcMode);
     }
-  }, [activeSpaceTheme, osPrefersDark, isWelcomeOpen]);
+  }, [activeSpaceTheme, osPrefersDark]);
 
   const handleChangeSpaceTheme = useCallback(
     (nextTheme: SpaceTheme, options?: { immediateSave?: boolean; animateTransition?: boolean }) => {
@@ -482,45 +475,6 @@ export function App() {
     return () => window.removeEventListener('serica:open-theme-studio', open);
   }, []);
 
-  /** Setup's colour choice: the whole space-theme map, and the one shown now. */
-  const applySetupThemes = useCallback(
-    (themes: Record<string, unknown>, shown: SpaceTheme) => {
-      triggerThemeCrossFade();
-      const palette = applySpaceThemeToRoot(shown, osPrefersDark);
-      void window.serica?.setThemeMode?.(shown.mode === 'auto' ? 'system' : palette.effectiveMode);
-      setIsDarkMode(palette.effectiveMode === 'dark');
-      void updateSettings({ spaceThemes: themes as Record<string, SpaceTheme> });
-    },
-    [osPrefersDark, triggerThemeCrossFade, updateSettings],
-  );
-  const setupSpaceThemes = useMemo(
-    () => (isWelcomeOpen ? Object.fromEntries(state.spaces.map((sp) => [sp.id, resolveSpaceTheme(settings, sp.id)])) : {}),
-    // Taken when setup opens; Setup keeps its own copy from then on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isWelcomeOpen],
-  );
-
-  // Someone who used Serica before this launch: their settings file says they
-  // finished a setup. Worked out once, when setup opens, so finishing it
-  // doesn't retitle the page on its way out. (Browser storage alone is not
-  // proof: it can outlive an uninstall.)
-  const upgradingRef = useRef<boolean | null>(null);
-  if (isWelcomeOpen && upgradingRef.current === null) {
-    upgradingRef.current = settings.onboardingCompleted === true || (settings.setupVersion ?? 0) > 0 || !!settings.userProfile;
-  }
-  const upgrading = upgradingRef.current ?? false;
-
-  const finishSetup = useCallback(() => {
-    setIsWelcomeOpen(false);
-    try {
-      localStorage.setItem('serica_onboarding_completed', 'true');
-    } catch {
-      // Private window: the settings file still records it.
-    }
-    void updateSettings({ setupVersion: SETUP_VERSION, onboardingCompleted: true });
-    // The tour starts once setup has left the screen.
-    window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), PANEL_EXIT_MS + 260);
-  }, [updateSettings]);
 
   // Reconcile cached main-process settings (`browser-state.json`) once loaded on startup
   const hydratedFromMainRef = useRef(false);
@@ -569,11 +523,17 @@ export function App() {
     }
   }, [settingsLoaded, settings, isDarkMode, userProfile, updateSettings]);
 
+  // First-run setup happens in its own window before this one is shown
+  // (onboarding.rs). Right after it, the new tab's callouts introduce the
+  // window once.
+  const tourChecked = useRef(false);
   useEffect(() => {
-    if (!settingsLoaded || setupChecked.current) return;
-    setupChecked.current = true;
-    if ((settings.setupVersion ?? 0) < SETUP_VERSION) setIsWelcomeOpen(true);
-  }, [settingsLoaded, settings.setupVersion]);
+    if (!settingsLoaded || tourChecked.current) return;
+    tourChecked.current = true;
+    if (!settings.tourDone && (settings.setupVersion ?? 0) >= SETUP_VERSION) {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), 900);
+    }
+  }, [settingsLoaded, settings.tourDone, settings.setupVersion]);
 
   // Clean up any legacy zoom locks or invalid custom themes
   useEffect(() => {
@@ -692,6 +652,10 @@ export function App() {
     const unsubIpcHistory = window.serica?.onOpenHistory?.(() => {
       setIsHistoryModalOpen(true);
     });
+    const unsubIpcAsk = window.serica?.onOpenAsk?.(() => {
+      setMcpInitialTab('assistants');
+      setIsMcpModalOpen((open) => !open);
+    });
     const unsubIpcSpaceSwitched = window.serica?.onSpaceSwitched?.(() => {
       triggerThemeCrossFade();
     });
@@ -707,6 +671,8 @@ export function App() {
     };
     window.addEventListener('serica:open-mcp', handleOpenMcpEvent);
     const handleOpenHistoryEvent = () => setIsHistoryModalOpen(true);
+    const handleOpenShieldsEvent = () => setIsShieldModalOpen(true);
+    window.addEventListener('serica:open-shields', handleOpenShieldsEvent);
     const handleOpenVpnEvent = () => setIsVpnModalOpen(true);
     const handleOpenExtensionsEvent = () => setIsExtensionsOpen(true);
     window.addEventListener('serica:open-extensions', handleOpenExtensionsEvent);
@@ -747,9 +713,11 @@ export function App() {
       unsubIpcEsc?.();
       unsubIpcSettings?.();
       unsubIpcHistory?.();
+      unsubIpcAsk?.();
       unsubIpcSpaceSwitched?.();
       window.removeEventListener('serica:open-settings', handleOpenSettingsEvent);
       window.removeEventListener('serica:open-mcp', handleOpenMcpEvent);
+      window.removeEventListener('serica:open-shields', handleOpenShieldsEvent);
       window.removeEventListener('serica:open-history', handleOpenHistoryEvent);
       window.removeEventListener('serica:open-vpn', handleOpenVpnEvent);
       window.removeEventListener('serica:open-extensions', handleOpenExtensionsEvent);
@@ -1066,7 +1034,7 @@ const handleCommandBarNavigate = (url: string) => {
 const activeTabInSpace = activeTab && activeTab.spaceId === state.activeSpaceId ? activeTab : undefined;
 const activeProfilePartition = activeTabInSpace?.partition ?? activeProfile?.partition;
 
-// Tab layout: Arc-style sidebar (default) or a horizontal strip under the top bar.
+// Tab layout: the sidebar (default) or tabs across the top.
 const topTabs = settings.tabLayout === 'top';
 const showTopTabs = topTabs && !isHtmlFullscreen;
 // Sidebar placement: docked (not auto-hide) pushes the web canvas right; hidden in HTML fullscreen.
@@ -1081,14 +1049,16 @@ const showSidebar = !isHtmlFullscreen && !topTabs;
   useEdgeRelay(isWebpage && !isHtmlFullscreen);
 // The top bar on web pages: 30px, and (by default) hidden until the pointer
 // reaches the top edge. The tab strip of top-tabs mode keeps it shown.
-const TOP_TAB_STRIP_HEIGHT = 38;
+const TOP_TAB_STRIP_HEIGHT = 40;
 const topBarAutoHideOn = isWebpage && !showTopTabs && !isHtmlFullscreen && settings.topBarAutoHide === true;
 const overlayCount = useViewportOverlayCount();
+// An extension popup hangs from the top bar: keep the bar down while it is open.
+const [extPopupOpen, setExtPopupOpen] = useState(false);
 // The sidebar and the top bar show and hide on their own: opening the
 // sidebar no longer brings the auto-hidden top bar down with it. If the bar
 // is revealed while the sidebar is open, its left controls still sit in the
 // sidebar's toolbar row.
-const topBar = useTopBarAutoHide(topBarAutoHideOn, toolsOpen || overlayCount > 0);
+const topBar = useTopBarAutoHide(topBarAutoHideOn, overlayCount > 0 || extPopupOpen);
 // macOS window chrome: drag regions, full screen, and the traffic lights,
 // which hide with an auto-hidden top bar (and show with it or the sidebar).
 useEffect(() => installDragRegions(), []);
@@ -1099,7 +1069,7 @@ useTrafficLights(!isHtmlFullscreen && (!topBarAutoHideOn || topBar.shown || side
 const contentTop = isHtmlFullscreen
   ? 0
   : showTopTabs
-    ? TOP_BAR_HEIGHT + TOP_TAB_STRIP_HEIGHT
+    ? TOP_TAB_STRIP_HEIGHT // one row: tabs, address bar and tools together
     : topBarAutoHideOn
       ? 0
       : TOP_BAR_HEIGHT;
@@ -1184,11 +1154,14 @@ const [absorbCompact, setAbsorbCompact] = useState(false);
 useLayoutEffect(() => {
   const cluster = clusterRef.current;
   const bar = cluster?.parentElement;
+  const shell = cluster?.closest('.arc-app-shell') as HTMLElement | null;
   if (!cluster || !bar) return;
   const place = () => {
     const start = bar.getBoundingClientRect().left + (parseFloat(getComputedStyle(bar).paddingLeft) || 0);
+    const windowInset = macWindow.fullscreen ? 0 : Math.max(0, Math.ceil(macWindow.trafficLightsRight + 10));
     const inset = macWindow.fullscreen ? 0 : Math.max(0, Math.ceil(macWindow.trafficLightsRight + 10 - start));
     cluster.style.setProperty('--traffic-lights-inset', `${inset}px`);
+    shell?.style.setProperty('--traffic-lights-inset', `${windowInset}px`);
   };
   place();
   const ro = new ResizeObserver(place);
@@ -1218,6 +1191,31 @@ useLayoutEffect(() => {
   return () => ro.disconnect();
 }, [sidebarWidth, topTabs, isWebpage, macWindow.fullscreen, macWindow.trafficLightsRight, pageInsetLeft]);
 
+// Single-row top tabs: reserve the real width of the site buttons and the
+// right-hand tools (which grow when Extensions, Downloads or VPN appear), so
+// tabs and + never slide underneath them.
+useLayoutEffect(() => {
+  const cluster = clusterRef.current;
+  const shell = cluster?.closest('.arc-app-shell') as HTMLElement | null;
+  if (!shell) return;
+  if (!showTopTabs) {
+    shell.style.removeProperty('--tt-nav-w');
+    shell.style.removeProperty('--tt-tools-w');
+    return;
+  }
+  const nav = cluster?.querySelector<HTMLElement>('.site-nav-controls') ?? null;
+  const tools = shell.querySelector<HTMLElement>('.floating-top-chrome-capsule > .minimal-top-right-cluster');
+  const sync = () => {
+    if (nav) shell.style.setProperty('--tt-nav-w', `${Math.ceil(nav.getBoundingClientRect().width)}px`);
+    if (tools) shell.style.setProperty('--tt-tools-w', `${Math.ceil(tools.getBoundingClientRect().width)}px`);
+  };
+  sync();
+  const ro = new ResizeObserver(sync);
+  if (nav) ro.observe(nav);
+  if (tools) ro.observe(tools);
+  return () => ro.disconnect();
+}, [showTopTabs, isWebpage, settings.topBarStyle, downloads.length, vpnStatus?.state]);
+
 // Native page views paint above HTML; freeze the page while any of these cover it.
 useViewportOverlay(
   useLingering(
@@ -1230,8 +1228,7 @@ useViewportOverlay(
       isExtensionsOpen ||
       isDownloadsOpen ||
       isVpnModalOpen ||
-      isArchiveOpen ||
-      isWelcomeOpen,
+      isArchiveOpen,
     PANEL_EXIT_MS,
   ),
 );
@@ -1255,6 +1252,7 @@ const shellStyle = {
   '--app-content-top': `${contentTop}px`,
 } as React.CSSProperties;
 
+
 return (
   <div className={`arc-app-shell radical-minimalism-shell${showTopTabs ? ' top-tabs-mode' : ''}`} style={shellStyle}>
     {/* Frameless Top Drag Bar (only where the top bar is on screen) */}
@@ -1275,11 +1273,12 @@ return (
         onCloseTab={(id) => closeTab(id)}
         onSelectSpace={handleSelectSpace}
         onNewTab={openNewTabCommandBar}
+        onSearchTabs={() => setIsCommandBarOpen(true)}
         actions={browser}
       />
     )}
 
-    {/* Arc-style Sidebar: favorites, pinned, Today and Space_Switcher (R12.1) */}
+    {/* Sidebar: favorites, pinned, Today and the space switcher (R12.1) */}
     {showSidebar && (
       <Sidebar
         className="app-sidebar"
@@ -1299,7 +1298,7 @@ return (
 
     {/* Top Chrome Header Bar (Solid dedicated header on web pages, floating on newtab) */}
     <div
-      className={`floating-top-chrome-capsule ${isWebpage ? 'on-webpage' : ''} ${isTopBarTinted ? 'topbar-tinted' : ''} ${shouldShowTopBar ? 'visible' : 'autohidden'}${toolsOpen ? ' tools-open' : ''} topbar-style-${settings.topBarStyle === 'pill' ? 'pill' : 'flat'}${topBarAutoHideOn ? ` topbar-autohide${topBar.shown ? ' topbar-shown' : ''}` : ''}`}
+      className={`floating-top-chrome-capsule ${isWebpage ? 'on-webpage' : ''} ${isTopBarTinted ? 'topbar-tinted' : ''} ${shouldShowTopBar ? 'visible' : 'autohidden'} topbar-style-${settings.topBarStyle === 'pill' ? 'pill' : 'flat'}${topBarAutoHideOn ? ` topbar-autohide${topBar.shown ? ' topbar-shown' : ''}` : ''}`}
       style={
         {
           ...(isTopBarTinted && topBarTint ? (topBarTint.vars as React.CSSProperties) : {}),
@@ -1381,15 +1380,18 @@ return (
             <Home size={13.5} strokeWidth={2.1} />
           </button>
         </div>
-        <button
-          type="button"
-          className="minimal-icon-btn topbar-new-tab-btn"
-          onClick={openNewTabCommandBar}
-          title="New tab (⌘T)"
-          aria-label="New tab"
-        >
-          <Plus size={16} />
-        </button>
+        {/* Top tabs have their own + beside the tabs. */}
+        {!topTabs && (
+          <button
+            type="button"
+            className="minimal-icon-btn topbar-new-tab-btn"
+            onClick={openNewTabCommandBar}
+            title="New tab (⌘T)"
+            aria-label="New tab"
+          >
+            <Plus size={16} />
+          </button>
+        )}
       </aside>
 
       {/* Top Center Floating URL Pill */}
@@ -1420,51 +1422,9 @@ return (
           </button>
         )}
 
-        <FocusButton onOpen={() => openSettings('focus')} />
+        <ExtensionsButton dark={isDarkMode} onManage={() => setIsExtensionsOpen(true)} onPopupChange={setExtPopupOpen} />
 
-        <ExtensionsButton dark={isDarkMode} onManage={() => setIsExtensionsOpen(true)} />
-
-        {(() => {
-          const activeHost = (() => {
-            try {
-              const parsed = activeTab?.url ? new URL(activeTab.url) : null;
-              return parsed && (parsed.protocol === 'http:' || parsed.protocol === 'https:')
-                ? parsed.hostname.toLowerCase()
-                : '';
-            } catch {
-              return '';
-            }
-          })();
-          const isSiteWhitelisted =
-            !!activeHost &&
-            (settings.shieldWhitelist ?? []).some(
-              (allowed) => activeHost === allowed || activeHost.endsWith(`.${allowed}`),
-            );
-          return (
-            <button
-              className="minimal-pill-btn"
-              onClick={() => setIsShieldModalOpen(!isShieldModalOpen)}
-              title={
-                !settings.adblockEnabled
-                  ? `Shields off: ${shieldsBlockedCount} blocked`
-                  : isSiteWhitelisted
-                    ? `Shields paused on ${activeHost}`
-                    : `Shields active: ${shieldsBlockedCount} blocked`
-              }
-              aria-label="Shields"
-              style={
-                !settings.adblockEnabled
-                  ? { opacity: 0.55 }
-                  : isSiteWhitelisted
-                    ? { color: '#f59e0b' }
-                    : undefined
-              }
-            >
-              <Shield size={14} className="modern-btn-icon" />
-              <span>{shieldsBlockedCount}</span>
-            </button>
-          );
-        })()}
+        {/* Shields' count lives at the foot of the new tab (and in the menu). */}
 
         {downloads.length > 0 && (
           <button
@@ -1494,15 +1454,7 @@ return (
           </button>
         )}
 
-        <ToolsMenu
-          isDarkMode={isDarkMode}
-          vpnOn={vpnStatus?.state === 'connected'}
-          pinned={normalizePinnedTools(settings.pinnedTools)}
-          actions={toolActions}
-          onToggleDarkMode={toggleDarkMode}
-          onSettings={() => openSettings()}
-          onOpenChange={setToolsOpen}
-        />
+        <TopBarActions onAsk={toolActions.ai} onSettings={() => openSettings()} askOpen={isMcpModalOpen} />
 
       </div>
     </div>
@@ -1527,6 +1479,8 @@ return (
           onMediaStateChange={handleMediaStateChange}
           mediaCommand={mediaCommand}
           userName={userProfile?.name}
+          homeSearch={!topTabs}
+          shieldsBlocked={shieldsBlockedCount}
           onFullscreenChange={setIsHtmlFullscreen}
           onPageColor={handlePageColor}
           defaultZoom={settings.textScale}
@@ -1553,7 +1507,8 @@ return (
     <UiPatchNotice />
     <AppContextMenu />
     <PageContextMenu />
-    <WhatsNew onboarded={!settingsLoaded ? null : !isWelcomeOpen && (settings.setupVersion ?? 0) >= SETUP_VERSION} />
+    {/* Right after first-run setup the callouts introduce the window instead (tourDone is still false). */}
+    <WhatsNew onboarded={!settingsLoaded ? null : (settings.setupVersion ?? 0) >= SETUP_VERSION && settings.tourDone === true} />
 
     {/* Save/update password prompts from login form submissions (R6.2, R6.3, R7.2) */}
     <PasswordPrompt />
@@ -1585,23 +1540,8 @@ return (
       />
     )}
 
-    {/* Floating Media Player (PiP) */}
-    {shouldShowMiniPlayer && (
-      <Suspense fallback={null}>
-        <MediaPlayer
-          mediaState={activeMediaState}
-          onPlayPause={handleMediaPlayPause}
-          onSeek={handleMediaSeek}
-          onVolume={handleMediaVolume}
-          onGoToTab={handleGoToMediaTab}
-          onClose={handleCloseMediaPlayer}
-          onPictureInPicture={() =>
-            setMediaCommand({ action: 'pip', tabId: activeMediaState!.tabId, timestamp: Date.now() })
-          }
-          dockOverPage={isWebpage}
-        />
-      </Suspense>
-    )}
+    {/* The mini player is the system's picture-in-picture window (tabhost
+        pip_on_leave); the old in-page player with its own controls is gone. */}
 
     {/* Centered Floating Command Bar (⌘T / ⌘K / ⌘L) */}
     <Presence open={isCommandBarOpen} exitMs={PANEL_EXIT_MS}>
@@ -1612,6 +1552,7 @@ return (
           spaces={state.spaces}
           onClose={() => setIsCommandBarOpen(false)}
           onNavigate={handleCommandBarNavigate}
+          initialQuery={!isCommandBarNewTab && activeTab && /^https?:/i.test(activeTab.url ?? '') ? activeTab.url : undefined}
           onSelectTab={selectTab}
           onCreateTab={(url) => void createTab(url, state.activeSpaceId)}
           onToggleShields={toggleShields}
@@ -1729,7 +1670,7 @@ return (
           tabs={state.tabs}
           initialPage={settingsPage}
           toolActions={toolActions}
-          onRunSetup={() => setIsWelcomeOpen(true)}
+          onRunSetup={() => void window.serica?.onboardingOpen?.()}
           onStartTour={() => window.dispatchEvent(new CustomEvent('serica:start-tour'))}
         />
       </Suspense>
@@ -1760,23 +1701,6 @@ return (
           onChangeSpaceTheme={handleChangeSpaceTheme}
           onApplyToAllSpaces={applyThemeToAllSpaces}
           sidebarLayout={!topTabs}
-        />
-      </Suspense>
-    </Presence>
-
-    {/* Setup: first launch, and once after updating to a new setup version */}
-    <Presence open={isWelcomeOpen} exitMs={PANEL_EXIT_MS}>
-      <Suspense fallback={null}>
-        <Setup
-          settings={settings}
-          onUpdateSettings={updateSettings}
-          upgrading={upgrading}
-          spaceThemes={setupSpaceThemes}
-          activeSpaceId={state.activeSpaceId}
-          osDark={osPrefersDark}
-          onApplyThemes={applySetupThemes}
-          onSetName={handleUserNameChange}
-          onFinish={finishSetup}
         />
       </Suspense>
     </Presence>

@@ -1,7 +1,9 @@
 import { removeViewportHole, setViewportHole, useElementHole, useViewportCovered, useViewportOverlay } from '../hooks/useViewportOverlay';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Plus, X, Globe, EyeOff } from 'lucide-react';
+import { Plus, X, EyeOff } from 'lucide-react';
 import { addSettledBlurListener } from '../utils/settledBlur';
+import { SPRINGS, Spring } from '../shared/motion';
+import { SiteIcon } from './SiteIcon';
 
 export interface PinnedSite {
   id: string;
@@ -207,19 +209,40 @@ export const RightPinsDock: React.FC<RightPinsDockProps> = ({
     onPersistPins?.(updated);
   };
 
-  // Magnification: icons near the pointer grow (cosine falloff), like the
-  // macOS dock. On sites the page is clipped to the dock's shape, so the
-  // growth is smaller there and stays inside it.
-  // Magnification runs once per frame and writes transforms directly: no
-  // React render and no layout read per pointer event. Item centers come
-  // from offsetTop (layout position, unaffected by the scale transforms).
+  // Magnification: icons near the pointer grow (cosine falloff) and lean
+  // away from the window edge, like the macOS dock. Each icon rides its own
+  // spring (SPRINGS.lift), so it rises with a little weight and settles back
+  // with a small rebound instead of tracking the pointer rigidly. On sites
+  // the page is clipped to the dock's shape, so the growth is smaller there.
+  // Targets are worked out once per frame from offsetTop (layout position,
+  // unaffected by the transforms); springs write transforms directly, with
+  // no React render.
   const magnifyFrame = useRef(0);
   const magnifyY = useRef<number | null>(null);
+  const springs = useRef<Record<string, Spring>>({});
+  const springFor = useCallback(
+    (id: string, el: HTMLElement) => {
+      let sp = springs.current[id];
+      if (!sp) {
+        sp = new Spring(1, SPRINGS.lift, (v) => {
+          const node = itemRefs.current[id];
+          if (!node) return;
+          const lean = (v - 1) * 12 * dockScale;
+          node.style.transform = v < 1.0005 ? '' : `translate3d(${(-lean).toFixed(2)}px, 0, 0) scale(${v.toFixed(4)})`;
+          node.style.zIndex = v < 1.0005 ? '' : String(Math.round(v * 10));
+        }, 12);
+        springs.current[id] = sp;
+      }
+      void el;
+      return sp;
+    },
+    [dockScale],
+  );
   const applyScales = useCallback(() => {
     magnifyFrame.current = 0;
     const y = magnifyY.current;
-    const maxRadius = 64 * dockScale;
-    const maxScale = isOnWebpage ? 1.18 : 1.4;
+    const maxRadius = 96 * dockScale;
+    const maxScale = isOnWebpage ? 1.32 : 1.8;
     // offsetTop is relative to the items' offset parent: one rect read per frame.
     const first = Object.values(itemRefs.current).find((el): el is HTMLDivElement => !!el);
     const parent = (first?.offsetParent as HTMLElement | null) ?? null;
@@ -231,12 +254,17 @@ export const RightPinsDock: React.FC<RightPinsDockProps> = ({
       if (y !== null) {
         const center = top + el.offsetTop + el.offsetHeight / 2;
         const dist = Math.abs(y - center);
-        scale = dist < maxRadius ? 1 + (maxScale - 1) * Math.pow(Math.cos((dist / maxRadius) * (Math.PI / 2)), 1.5) : 1;
+        scale = dist < maxRadius ? 1 + (maxScale - 1) * Math.pow(Math.cos((dist / maxRadius) * (Math.PI / 2)), 1.6) : 1;
       }
-      el.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(3)})`;
-      el.style.zIndex = scale === 1 ? '' : String(Math.round(scale * 10));
+      springFor(id, el).set(scale);
     }
-  }, [pins, isOnWebpage, dockScale]);
+  }, [pins, isOnWebpage, dockScale, springFor]);
+  useEffect(
+    () => () => {
+      for (const sp of Object.values(springs.current)) sp.stop();
+    },
+    [],
+  );
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
       magnifyY.current = e.clientY;
@@ -296,15 +324,6 @@ export const RightPinsDock: React.FC<RightPinsDockProps> = ({
     savePins(updated);
   };
 
-  const getFaviconUrl = (url: string) => {
-    try {
-      const hostname = new URL(url).hostname;
-      return `https://www.google.com/s2/favicons?domain=${hostname}&sz=64`;
-    } catch {
-      return '';
-    }
-  };
-
   return (
     <>
       {isOnWebpage && (
@@ -346,7 +365,6 @@ export const RightPinsDock: React.FC<RightPinsDockProps> = ({
       >
         <div className="vertical-pins-dock-track">
           {pins.map((pin) => {
-            const favicon = getFaviconUrl(pin.url);
             const isItemHovered = hoveredPinId === pin.id;
 
             return (
@@ -362,18 +380,7 @@ export const RightPinsDock: React.FC<RightPinsDockProps> = ({
                 title={pin.title}
               >
                                 <div className="pin-dock-icon-capsule">
-                  {favicon ? (
-                    <img
-                      src={favicon}
-                      alt={pin.title}
-                      className="pin-dock-favicon"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <Globe size={16} className="pin-dock-fallback-icon" />
-                  )}
+                  <SiteIcon url={pin.url} name={pin.title} size={20} className="pin-dock-favicon" fallbackSrc={pin.icon} />
 
                   {/* Remove pill button when hovered */}
                   {isItemHovered && (

@@ -94,9 +94,16 @@ html.sidebar-covering .floating-top-chrome-capsule.on-webpage::before {
   transition: clip-path var(--absorb-in), background-color 200ms ease, border-color 200ms ease;
 }
 
-/* The old behaviour slid the controls to the right of the sidebar. */
+.floating-top-chrome-capsule .macos-window-controls-cluster {
+  transition: transform var(--absorb-out);
+}
+
+/* Move the absorbed controls down inside the floating sidebar's toolbar row
+   so they sit cleanly clear of its top border (horizontally, traffic lights
+   already keep them clear of the top-left corner). */
 html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluster {
-  transform: none;
+  transform: translate3d(0, 10px, 0);
+  transition: transform var(--absorb-in);
 }
 
 /* ---- Absorption: the space pill folds to its icon ---------------------- */
@@ -160,6 +167,7 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .floating-top-chrome-capsule .macos-window-controls-cluster,
   .floating-top-chrome-capsule .macos-window-controls-cluster > *,
   .floating-top-chrome-capsule .macos-tabs-toggle-pill,
   .floating-top-chrome-capsule.on-webpage::before {

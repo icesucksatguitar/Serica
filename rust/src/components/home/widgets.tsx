@@ -15,13 +15,13 @@ import {
   Moon,
   StickyNote,
   Sun,
-  Target,
+  Download,
+  Hourglass,
 } from 'lucide-react';
 import type { WidgetItem, WidgetKind, WidgetSize } from '../../shared/settings';
-import type { GithubContributions, HistoryEntry, WeatherNow } from '../../types';
+import type { DownloadItem, GithubContributions, HistoryEntry, WeatherNow } from '../../types';
+import { useDownloads } from '../../hooks/useDownloads';
 import { APP_WIDGETS, appIcon, appQueryUrl, appWidget } from './apps';
-import type { FocusStats } from '../../adapter/tauriBridge';
-import { fmtDuration, focusError, formatRemaining, remainingNow, useFocusView, useTicker } from '../../hooks/useFocus';
 
 // ---------------------------------------------------------------------------
 // Catalog
@@ -48,15 +48,6 @@ export const GithubMark: React.FC<{ size?: number }> = ({ size = 14 }) => (
 );
 
 const BUILTIN: Record<string, WidgetMeta> = {
-  focus: {
-    name: 'Focus',
-    description: 'Start Focus Mode, or see how long it has left',
-    sizes: ['s', 'm'],
-    defaultSize: 's',
-    defaultConfig: () => ({ minutes: 25, listId: '' }),
-    icon: <Target size={18} />,
-    configurable: true,
-  },
   weather: {
     name: 'Weather',
     description: 'Conditions in a city you choose',
@@ -102,6 +93,24 @@ const BUILTIN: Record<string, WidgetMeta> = {
     icon: <LayoutGrid size={18} />,
     configurable: true,
   },
+  countdown: {
+    name: 'Countdown',
+    description: 'Days left until a date you pick',
+    sizes: ['s', 'w'],
+    defaultSize: 's',
+    defaultConfig: () => ({ label: '', date: '' }),
+    icon: <Hourglass size={18} />,
+    configurable: true,
+  },
+  downloads: {
+    name: 'Downloads',
+    description: 'Your latest files, one click to open',
+    sizes: ['s', 'w'],
+    defaultSize: 'w',
+    defaultConfig: () => ({}),
+    icon: <Download size={18} />,
+    configurable: false,
+  },
   github: {
     name: 'GitHub contributions',
     description: 'A contribution calendar and totals',
@@ -129,7 +138,7 @@ export function widgetMeta(kind: WidgetKind): WidgetMeta | undefined {
   return BUILTIN[kind];
 }
 
-export const BUILTIN_KINDS: WidgetKind[] = ['focus', 'weather', 'worldclock', 'calendar', 'notes', 'topsites', 'github'];
+export const BUILTIN_KINDS: WidgetKind[] = ['weather', 'worldclock', 'calendar', 'countdown', 'notes', 'topsites', 'downloads', 'github'];
 export const APP_KINDS: WidgetKind[] = APP_WIDGETS.map((a) => `app:${a.id}` as WidgetKind);
 
 // ---------------------------------------------------------------------------
@@ -601,71 +610,80 @@ const WorldClockWidget: React.FC<{ ctx: WidgetContext; hour12: boolean }> = ({ c
   );
 };
 
-// ---------------------------------------------------------------------------
-// Focus
 
-const FocusWidget: React.FC<{ ctx: WidgetContext }> = ({ ctx }) => {
-  const view = useFocusView();
-  const [error, setError] = useState<string | null>(null);
-  const active = view?.active[0];
-  useTicker(!!active && active.remainingMs !== null);
-  const minutes = num(ctx.item.config.minutes) ?? 25;
-  const listId = str(ctx.item.config.listId);
-  const list = view?.blocks.find((b) => b.id === listId) ?? view?.blocks[0];
-  // Today's focused time, refreshed when a list starts or ends.
-  const [today, setToday] = useState(0);
-  useEffect(() => {
-    void window.serica?.focusStats?.('day').then((s: FocusStats) => s && setToday(s.totals.focusMs));
-  }, [view]);
-  if (active) {
-    const name = view?.blocks.find((b) => b.id === active.blockId)?.name ?? 'Focus';
-    const left = remainingNow(active.remainingMs);
-    const total = active.totalMs ?? null;
-    const p = total && left !== null ? 1 - left / total : null;
+// ---------------------------------------------------------------------------
+// Countdown
+
+/** Whole days from today to `iso` (YYYY-MM-DD), by local calendar days. */
+export function daysUntil(iso: string, now: Date): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  const target = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+}
+
+const CountdownWidget: React.FC<{ ctx: WidgetContext }> = ({ ctx }) => {
+  const now = useMinuteTick();
+  const date = str(ctx.item.config.date);
+  const label = str(ctx.item.config.label);
+  const days = date ? daysUntil(date, now) : null;
+  if (days === null) {
     return (
-      <div className={`w-body focusw on ${ctx.item.size}`}>
+      <div className={`w-body countdown ${ctx.item.size}`}>
         <div className="w-head">
-          <Target size={14} />
-          <span className="w-title">{name}</span>
-          {active.locked && <span className="w-meta">Locked</span>}
+          <Hourglass size={14} />
+          <span className="w-title">Countdown</span>
         </div>
-        <span className="w-big tnum">{formatRemaining(left)}</span>
-        {p !== null && (
-          <div className="focusw-bar" aria-hidden="true">
-            <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, p))})` }} />
-          </div>
-        )}
-        <div className="w-foot">
-          <span className="w-muted">{active.source === 'schedule' ? 'Scheduled' : 'left'}</span>
-        </div>
+        <button type="button" className="w-link" disabled={ctx.editing} onClick={ctx.edit}>
+          Pick a date
+        </button>
       </div>
     );
   }
+  const when = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   return (
-    <div className={`w-body focusw ${ctx.item.size}`}>
+    <div className={`w-body countdown ${ctx.item.size}`}>
       <div className="w-head">
-        <Target size={14} />
-        <span className="w-title">Focus</span>
-        {today >= 60_000 && <span className="w-meta tnum" title="Focused today">{fmtDuration(today)} today</span>}
+        <Hourglass size={14} />
+        <span className="w-title">{label || 'Countdown'}</span>
       </div>
-      {list ? (
-        <>
-          <span className="w-muted">{list.name}</span>
-          <button
-            type="button"
-            className="btn btn-primary focusw-start"
-            disabled={ctx.editing}
-            onClick={() => {
-              setError(null);
-              window.serica?.focusStart?.(list.id, minutes, false).catch((e: unknown) => setError(focusError(e)));
-            }}
-          >
-            Focus for {minutes} min
-          </button>
-          {error && <span className="w-error">{error}</span>}
-        </>
+      <span className="w-big tnum">{days === 0 ? 'Today' : Math.abs(days).toLocaleString()}</span>
+      <div className="w-foot">
+        <span>{days === 0 ? when : days > 0 ? (days === 1 ? 'day to go' : 'days to go') : days === -1 ? 'day ago' : 'days ago'}</span>
+        {days !== 0 && <span className="w-muted">{when}</span>}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Downloads
+
+const DownloadsWidget: React.FC<{ ctx: WidgetContext }> = ({ ctx }) => {
+  const downloads = useDownloads();
+  const done = downloads
+    .filter((d: DownloadItem) => d.state === 'completed' && d.fileExists)
+    .sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt))
+    .slice(0, ctx.item.size === 's' ? 2 : 3);
+  return (
+    <div className={`w-body downloadsw ${ctx.item.size}`}>
+      <div className="w-head">
+        <Download size={14} />
+        <span className="w-title">Downloads</span>
+      </div>
+      {done.length === 0 ? (
+        <span className="w-muted">Files you download show up here.</span>
       ) : (
-        <span className="w-muted">Make a Focus list in Settings › Focus first.</span>
+        <ul className="downloadsw-list">
+          {done.map((d) => (
+            <li key={d.id}>
+              <button type="button" disabled={ctx.editing} title={d.path} onClick={() => void window.serica?.downloadAction?.(d.id, 'open')}>
+                <span className="downloadsw-name">{d.filename}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -737,8 +755,10 @@ export const WidgetView: React.FC<{ ctx: WidgetContext; hour12: boolean }> = ({ 
       return <TopSitesWidget ctx={ctx} />;
     case 'worldclock':
       return <WorldClockWidget ctx={ctx} hour12={hour12} />;
-    case 'focus':
-      return <FocusWidget ctx={ctx} />;
+    case 'countdown':
+      return <CountdownWidget ctx={ctx} />;
+    case 'downloads':
+      return <DownloadsWidget ctx={ctx} />;
     default:
       return appWidget(ctx.item.kind) ? <AppWidget ctx={ctx} /> : null;
   }

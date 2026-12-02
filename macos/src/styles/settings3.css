@@ -1,0 +1,654 @@
+/* ==========================================================================
+   Settings, refined. Loads after settings2.css.
+   - One focused column (660px) so labels and controls stay close.
+   - A translucent header that stays put while the page scrolls under it.
+   - Rows without icons; dividers inset to the text column.
+   - Multi-way choices as segmented tracks with a sliding pill.
+   - Light/dark and the tab layout as small drawings to pick from.
+   ========================================================================== */
+
+.settings2 {
+  --s2-col: 660px;
+  --s2-head-h: 60px;
+}
+
+/* ---- Navigation ------------------------------------------------------- */
+
+.s2-nav-title {
+  padding: 2px 10px 4px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ui-fg);
+}
+.s2-pages {
+  gap: 2px;
+}
+.s2-page {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  transition: color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.s2-page:active {
+  transform: scale(0.98);
+}
+.s2-page.on {
+  color: var(--ui-fg);
+  font-weight: 600;
+}
+.s2-page.on::before {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ui-fg) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 7%, transparent);
+}
+.s2-page.on svg {
+  color: var(--ui-fg);
+}
+
+/* ---- Sticky translucent header ---------------------------------------- */
+
+.s2-main {
+  position: relative;
+}
+.s2-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: var(--s2-head-h);
+  padding: 0 18px 0 32px;
+  background: color-mix(in srgb, var(--ui-bg) 74%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+.s2-main.scrolled .s2-head {
+  box-shadow: 0 1px 0 var(--hairline);
+}
+.s2-head h2 {
+  flex: 1;
+  max-width: var(--s2-col);
+  margin: 0 auto;
+}
+.s2-scroll {
+  padding: calc(var(--s2-head-h) - 6px) 32px 48px;
+  scroll-padding-top: calc(var(--s2-head-h) + 12px);
+}
+.s2-page-body,
+.s2-results,
+.s2-scroll > .s2-empty {
+  max-width: var(--s2-col);
+  margin: 0 auto;
+}
+
+/* ---- Groups and rows -------------------------------------------------- */
+
+.s2-group {
+  margin-top: 24px;
+}
+.s2-group:first-child {
+  margin-top: 10px;
+}
+.s2-group-title {
+  gap: 7px;
+  margin: 0 0 8px;
+  padding-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.003em;
+  text-transform: none;
+  color: var(--ui-fg-muted);
+}
+.s2-group-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-fg-faint);
+}
+.s2-card {
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.s2-row {
+  min-height: 54px;
+  padding: 12px 16px;
+  gap: 16px;
+}
+/* Dividers run along the text column, not to the card's edges. */
+.s2-row + .s2-row,
+.s2-card > * + .s2-row,
+.s2-card > [data-setting-id] + [data-setting-id] {
+  border-top: 0;
+}
+.s2-card > * + .s2-row::before,
+.s2-card > * + [data-setting-id]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: var(--hairline);
+}
+.s2-row.wide > .s2-row-control {
+  padding-left: 0;
+}
+.s2-row.flush {
+  padding: 12px;
+}
+.s2-row-icon {
+  display: none;
+}
+.s2-row-title {
+  font-weight: 500;
+}
+.s2-row-detail {
+  color: var(--ui-fg-muted);
+}
+.s2-note {
+  margin: 8px 4px 0;
+  line-height: 1.45;
+}
+
+/* Neutral switches: the ink colour, not green. */
+.settings-switch.on,
+.settings-switch.settings-switch.on {
+  background: var(--ui-fg);
+  border-color: var(--ui-fg);
+}
+.settings-switch.on .settings-switch-thumb {
+  background: var(--ui-bg);
+}
+.settings-switch-thumb {
+  transition: transform var(--dur-snap) var(--spring-snap), background-color var(--dur-fast) var(--ease-out);
+}
+
+/* ---- Segmented track with a sliding pill ------------------------------ */
+
+.seg.seg2 {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ui-fg) 7%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1), inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 4%, transparent);
+}
+.seg.seg2 > button {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-fg-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.seg.seg2 > button:hover:not(:disabled) {
+  color: var(--ui-fg);
+}
+.seg.seg2 > button.on,
+.seg.seg2 > button[aria-checked='true'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-fg);
+}
+.seg.seg2 > button:disabled {
+  opacity: 0.4;
+}
+.seg2-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--n));
+  border-radius: 7px;
+  background: var(--ui-surface);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ui-fg) 14%, transparent), 0 1px 3px rgba(0, 0, 0, 0.16);
+  transform: translate3d(calc(var(--i) * 100%), 0, 0);
+  transition: transform var(--dur-snap) var(--spring-snap);
+}
+[data-theme='light'] .seg2-pill {
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* ---- Picture cards (light/dark, tab layout) ---------------------------- */
+
+.s2-cards {
+  display: grid;
+  /* Always three columns, so two cards are the same size as three. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.s2-pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: default;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.s2-pcard:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+.s2-pcard:active {
+  transform: scale(0.97);
+}
+.s2-pcard.on {
+  color: var(--ui-fg);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ui-fg) 60%, transparent);
+}
+.s2-pcard-label {
+  padding-left: 2px;
+  text-align: left;
+}
+.s2-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.s2-art .ma-frame {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ui-fg) 14%, transparent);
+}
+.s2-art .ma-ground.light { fill: #ecebe8; }
+.s2-art .ma-side.light { fill: #f8f7f5; }
+.s2-art .ma-page.light { fill: #fbfbfa; }
+.s2-art .ma-line.light { fill: #3a3b40; }
+.s2-art .ma-ground.dark { fill: #17181b; }
+.s2-art .ma-side.dark { fill: #222328; }
+.s2-art .ma-page.dark { fill: #1c1d21; }
+.s2-art .ma-line.dark { fill: #d4d5da; }
+.s2-art .ma-line.faint { opacity: 0.35; }
+.s2-art .la-ground { fill: color-mix(in srgb, var(--ui-fg) 4%, transparent); }
+.s2-art .la-panel,
+.s2-art .la-tool,
+.s2-art .la-tab { fill: color-mix(in srgb, var(--ui-fg) 9%, transparent); }
+.s2-art .la-page { fill: color-mix(in srgb, var(--ui-fg) 5%, transparent); stroke: color-mix(in srgb, var(--ui-fg) 10%, transparent); }
+.s2-art .la-row { fill: color-mix(in srgb, var(--ui-fg) 22%, transparent); }
+.s2-art .la-on { fill: color-mix(in srgb, var(--ui-fg) 45%, transparent); }
+.s2-pcard.on .s2-art .la-on { fill: var(--ui-fg); }
+
+/* ---- Theme Studio banner ---------------------------------------------- */
+
+.s2-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ui-fg);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.s2-banner:hover {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.s2-banner:active {
+  transform: scale(0.99);
+}
+.s2-banner-swatch {
+  display: flex;
+  flex: none;
+}
+.s2-banner-swatch span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--card), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.s2-banner-swatch span + span {
+  margin-left: -8px;
+}
+.s2-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.s2-banner-go {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--ui-fg);
+  color: var(--ui-bg);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* ---- Widgets manager -------------------------------------------------- */
+
+.wm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.wm-meter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wm-meter > span:not(.wm-meter-text) {
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ui-fg) 12%, transparent);
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+.wm-meter > span.used {
+  background: var(--ui-fg);
+}
+.wm-meter-text {
+  margin-left: 8px;
+  color: var(--ui-fg-muted);
+  font-size: 12.5px;
+}
+.wm-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.wm-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 10px 8px 12px;
+  animation: s2-page-in var(--dur-base) var(--ease-out) both;
+}
+.wm-item + .wm-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--hairline);
+}
+.wm-item.off {
+  opacity: 0.55;
+}
+.wm-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-fg) 6%, transparent);
+  color: var(--ui-fg-muted);
+}
+.wm-icon svg,
+.wm-icon img {
+  width: 16px;
+  height: 16px;
+}
+.wm-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 500;
+}
+.wm-off {
+  color: var(--ui-fg-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+.wm-actions {
+  display: flex;
+  gap: 2px;
+}
+.wm-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.wm-btn:hover:not(:disabled) {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
+.wm-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.wm-btn:disabled {
+  opacity: 0.3;
+}
+.wm-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wm-add-label {
+  color: var(--ui-fg-muted);
+  font-size: 12.5px;
+}
+.wm-add-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-fg) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--ui-fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: default;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+.wm-chip:hover {
+  background: color-mix(in srgb, var(--ui-fg) 9%, transparent);
+}
+.wm-chip:active {
+  transform: scale(0.97);
+}
+.wm-chip-icon {
+  display: grid;
+  place-items: center;
+  color: var(--ui-fg-muted);
+}
+.wm-chip-icon svg,
+.wm-chip-icon img {
+  width: 14px;
+  height: 14px;
+}
+.wm-chip-plus {
+  color: var(--ui-fg-faint);
+}
+
+/* Staggered entrance for a page's groups. */
+.s2-page-body > * {
+  animation: s2-page-in 420ms var(--spring-glide) both;
+}
+.s2-page-body > :nth-child(2) { animation-delay: 30ms; }
+.s2-page-body > :nth-child(3) { animation-delay: 60ms; }
+.s2-page-body > :nth-child(4) { animation-delay: 90ms; }
+.s2-page-body > :nth-child(5) { animation-delay: 120ms; }
+.s2-page-body > :nth-child(n + 6) { animation-delay: 150ms; }
+.s2-page-body {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg2-pill {
+    transition: none;
+  }
+}
+
+/* The new-tab background preview: the greeting and the search circle. */
+.hbg-preview .hbg-greet,
+.hbg-preview .hbg-search {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: currentColor;
+  opacity: 0.85;
+}
+.hbg-preview .hbg-greet {
+  top: 42%;
+  width: 46%;
+  height: 8px;
+  border-radius: 4px;
+}
+.hbg-preview .hbg-search {
+  top: calc(42% + 18px);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  opacity: 0.35;
+}
+.hbg-preview {
+  color: #f4f4f5;
+}
+
+/* Small hints that must still read at AA. */
+.s2-find kbd,
+.guide-count {
+  color: var(--ui-fg-muted);
+}
+.s2-note {
+  color: var(--ui-fg-muted);
+}
+
+/* Segmented controls in a row share one width, so the size pickers line up
+   (each option is a column of the same width). Wide controls (e.g. search
+   engines) stay inside the card and shrink columns evenly when crowded. */
+.s2-row-control > .seg.seg2 {
+  grid-auto-columns: minmax(72px, 1fr);
+}
+.s2-row.wide > .s2-row-control > .seg.seg2 {
+  max-width: 100%;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.s2-row.wide > .s2-row-control > .seg.seg2 > button {
+  padding: 0 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Settings, rebuilt look: a larger sheet, navigation with icon tiles and a
+   solid pill for the page you are on, a larger title, and pages that switch
+   with a short fade instead of a cascade.
+   ========================================================================== */
+.settings2 {
+  width: min(1080px, calc(100vw - 48px));
+  height: min(760px, calc(100vh - 48px));
+  grid-template-columns: 248px minmax(0, 1fr);
+  border-radius: 18px;
+}
+.s2-nav {
+  gap: 12px;
+  padding: 20px 12px;
+}
+.s2-page {
+  gap: 12px;
+  padding: 0 8px;
+}
+.s2-page > svg {
+  box-sizing: content-box;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 5px;
+  border-radius: 7px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.s2-page.on::before {
+  background: var(--ui-fg);
+  box-shadow: none;
+  opacity: 1;
+}
+.s2-page.on {
+  color: var(--ui-bg);
+}
+.s2-page.on > svg {
+  color: var(--ui-bg);
+  background: color-mix(in srgb, var(--ui-bg) 16%, transparent);
+  box-shadow: none;
+}
+.settings2 {
+  --s2-head-h: 72px;
+}
+.s2-head h2 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+/* Content always starts below the header, never under it. */
+.s2-scroll {
+  padding-top: calc(var(--s2-head-h) + 4px);
+}
+.s2-page-body {
+  animation: s2-fade 140ms ease-out both;
+}
+.s2-page-body > * {
+  animation: none;
+}
+@keyframes s2-fade {
+  from {
+    opacity: 0;
+  }
+}
+.s2-about .s2-group:first-child {
+  margin-top: 4px;
+}

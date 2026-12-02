@@ -106,7 +106,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClos
       const shown = await window.serica?.openExtensionPopup?.(x.id, dark).catch(() => false);
       if (shown) return;
     }
-    void window.serica?.openExtensionPage?.(x.id, page);
+    void window.serica?.openExtensionPage?.(x.id, page === 'popup' && !x.popup ? 'panel' : page);
   };
 
   if (!isOpen) return null;
@@ -197,7 +197,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClos
                   </div>
                   {x.description && <div className="extension-desc">{x.description}</div>}
                   <div className="extension-actions">
-                    {x.popup && (
+                    {(x.popup || x.panel) && (
                       <button type="button" className="history-clear-chip" disabled={!x.enabled} onClick={() => openPage(x, 'popup')}>
                         Open
                       </button>

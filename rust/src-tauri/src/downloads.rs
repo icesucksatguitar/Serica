@@ -201,6 +201,11 @@ impl Downloads {
     }
 
     /// Records a state change; persists and returns the updated item.
+    /// Whether anything is downloading or paused.
+    pub fn any_active(&self) -> bool {
+        self.items.lock().iter().any(|i| i.is_active())
+    }
+
     pub fn set_state(&self, id: &str, f: impl FnOnce(&mut DownloadItem)) -> Option<DownloadItem> {
         let item = {
             let mut items = self.items.lock();
@@ -429,6 +434,34 @@ pub mod native {
             &mut token,
         )?;
         Ok(())
+    }
+
+    /// Brings stored items in line with their live operations, in case a
+    /// StateChanged event was missed (seen with very short downloads, and with
+    /// some servers that close without a final length): an item can otherwise
+    /// stay "in progress" after the file is done. UI thread only.
+    pub fn reconcile(app: &Shared) {
+        let live: Vec<(String, ICoreWebView2DownloadOperation)> = OPS.with(|ops| ops.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+        for (id, op) in live {
+            let Some(stored) = app.downloads.get(&id) else { continue };
+            let (state, error, can_resume) = unsafe { read_state(&op) };
+            let mut got = 0i64;
+            let _ = unsafe { op.BytesReceived(&mut got) };
+            if state == stored.state && got == stored.received_bytes {
+                continue;
+            }
+            if let Some(item) = app.downloads.set_state(&id, |it| {
+                it.state = state;
+                it.error = error;
+                it.can_resume = can_resume;
+                it.received_bytes = got;
+            }) {
+                if !item.is_active() && !item.can_resume {
+                    OPS.with(|ops| ops.borrow_mut().remove(&id));
+                }
+                emit(app, &item);
+            }
+        }
     }
 
     /// Pause / resume / cancel a live download. UI thread only.

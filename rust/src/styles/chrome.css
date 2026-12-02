@@ -94,9 +94,15 @@ html.sidebar-covering .floating-top-chrome-capsule.on-webpage::before {
   transition: clip-path var(--absorb-in), background-color 200ms ease, border-color 200ms ease;
 }
 
-/* The old behaviour slid the controls to the right of the sidebar. */
+.floating-top-chrome-capsule .macos-window-controls-cluster {
+  transition: transform var(--absorb-out);
+}
+
+/* Move the absorbed controls down and slightly right inside the floating sidebar's
+   toolbar row so they sit cleanly clear of its top border and rounded corner. */
 html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluster {
-  transform: none;
+  transform: translate3d(4px, 10px, 0);
+  transition: transform var(--absorb-in);
 }
 
 /* ---- Absorption: the space pill folds to its icon ---------------------- */
@@ -160,6 +166,7 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .floating-top-chrome-capsule .macos-window-controls-cluster,
   .floating-top-chrome-capsule .macos-window-controls-cluster > *,
   .floating-top-chrome-capsule .macos-tabs-toggle-pill,
   .floating-top-chrome-capsule.on-webpage::before {
@@ -189,7 +196,9 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
    is what Zen uses. */
 
 .nsb.nsb {
-  font-family: 'Segoe UI Variable Text', 'Segoe UI', var(--font-ui);
+  /* San Francisco wherever the system has it (the interface font); on
+     Windows without it, Segoe UI, which is hinted and stays crisp here. */
+  font-family: 'SF Pro Text', -apple-system, 'Segoe UI Variable Text', 'Segoe UI', var(--font-ui);
   font-feature-settings: normal;
   letter-spacing: 0;
 }

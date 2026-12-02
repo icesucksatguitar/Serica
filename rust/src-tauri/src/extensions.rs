@@ -54,6 +54,9 @@ pub struct ExtensionRecord {
     pub icon: Option<String>,
     #[serde(default)]
     pub popup: Option<String>,
+    /// Side panel page (`chrome.sidePanel`) when there is no popup.
+    #[serde(default)]
+    pub panel: Option<String>,
     #[serde(default)]
     pub options: Option<String>,
     #[serde(default)]
@@ -69,6 +72,7 @@ impl ExtensionRecord {
     pub fn page_url(&self, page: &str) -> Option<String> {
         let rel = match page {
             "popup" => self.popup.as_deref()?,
+            "panel" => self.panel.as_deref()?,
             "options" => self.options.as_deref()?,
             _ => return None,
         };
@@ -257,11 +261,27 @@ impl Extensions {
             read_json(&dir.join("extensions.json")).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
         let ext = Self { dir, registry: Mutex::new(registry), synced: Mutex::new(HashSet::new()), installing: Mutex::new(HashSet::new()) };
         ext.cleanup_orphans();
+        // Records saved before side panels were read.
+        let filled = {
+            let mut reg = ext.registry.lock();
+            let mut filled = false;
+            for r in reg.iter_mut().filter(|r| r.popup.is_none() && r.panel.is_none()) {
+                let dir = ext.dir.join(&r.id);
+                if let Ok(m) = read_manifest(&dir) {
+                    r.panel = side_panel_page(&dir, &m);
+                    filled |= r.panel.is_some();
+                }
+            }
+            filled
+        };
+        if filled {
+            ext.save();
+        }
         // Before any page loads the extensions (the engine reads the
         // manifests from disk when it starts).
         for rec in ext.list() {
-            if let Some(popup) = &rec.popup {
-                allow_popup_in_pages(&ext.path_of(&rec.id), popup);
+            if let Some(page) = rec.popup.as_ref().or(rec.panel.as_ref()) {
+                allow_popup_in_pages(&ext.path_of(&rec.id), page);
             }
         }
         ext
@@ -471,8 +491,8 @@ fn unpack(dir: &Path, id: &str, crx: &[u8]) -> Result<ExtensionRecord, String> {
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&staging, &target).map_err(|e| format!("could not install extension files: {e}"))?;
     let rec = record_from_manifest(&target, id, &manifest);
-    if let Some(popup) = &rec.popup {
-        allow_popup_in_pages(&target, popup);
+    if let Some(page) = rec.popup.as_ref().or(rec.panel.as_ref()) {
+        allow_popup_in_pages(&target, page);
     }
     Ok(rec)
 }
@@ -578,7 +598,9 @@ pub const POPUP_FRAME_SCRIPT: &str = r#"(() => {
 /// JS (run in the page) that shows `url`, an extension popup, in the page's
 /// top right corner: closes on a click outside it, Esc, or `window.close()`.
 /// `dark`: the browser's look, for the frame's edge before the popup paints.
-pub fn popup_open_js(ext_id: &str, url: &str, dark: bool) -> String {
+/// `panel`: a side panel instead, docked full height on the right; it stays
+/// open while the page is used and closes from the menu (toggle) or a tab switch.
+pub fn popup_open_js(ext_id: &str, url: &str, dark: bool, panel: bool) -> String {
     let id = serde_json::to_string(ext_id).unwrap_or_default();
     let url = serde_json::to_string(url).unwrap_or_default();
     format!(
@@ -587,7 +609,8 @@ pub fn popup_open_js(ext_id: &str, url: &str, dark: bool) -> String {
   if (prev) {{ const same = prev.id === {id}; prev.close(); if (same) return 'toggled'; }}
   const report = (open) => {{ try {{ window.chrome.webview.postMessage(JSON.stringify({{ __serica: 1, t: 'ext-popup', id: {id}, open }})); }} catch (e) {{}} }};
   const host = document.createElement('serica-ext-popup');
-  host.style.cssText = 'all:initial;position:fixed;top:8px;right:8px;z-index:2147483647;display:block;';
+  const panel = {panel};
+  host.style.cssText = 'all:initial;position:fixed;top:8px;right:8px;z-index:2147483647;display:block;' + (panel ? 'bottom:8px;' : '');
   const root = host.attachShadow({{ mode: 'closed' }});
   const style = document.createElement('style');
   style.textContent = ':host{{all:initial}}' +
@@ -596,10 +619,12 @@ pub fn popup_open_js(ext_id: &str, url: &str, dark: bool) -> String {
     'box-shadow:0 0 0 1px {edge},0 12px 40px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.16);' +
     'opacity:0;transform:translateY(-4px) scale(.98);transform-origin:top right;transition:opacity .14s ease-out,transform .16s cubic-bezier(.2,.8,.2,1)}}' +
     '.f.on{{opacity:1;transform:none}}' +
+    '.f.p{{width:min(400px,calc(100vw - 16px));height:100%;max-height:none;transform:translateX(8px);transform-origin:right}}' +
     '@media (prefers-reduced-motion:reduce){{.f{{transition:none}}}}';
   const frame = document.createElement('iframe');
-  frame.className = 'f';
-  frame.name = 'serica-ext-popup';
+  frame.className = panel ? 'f p' : 'f';
+  // The panel is not sized to its content (POPUP_FRAME_SCRIPT gates on this name).
+  frame.name = panel ? 'serica-ext-panel' : 'serica-ext-popup';
   frame.setAttribute('allow', 'clipboard-read; clipboard-write');
   frame.src = {url};
   root.append(style, frame);
@@ -607,15 +632,15 @@ pub fn popup_open_js(ext_id: &str, url: &str, dark: bool) -> String {
   const show = () => {{ if (shown) return; shown = true; requestAnimationFrame(() => frame.classList.add('on')); }};
   const onMsg = (e) => {{
     if (e.source !== frame.contentWindow || !e.data || e.data.__sericaExtPopup !== 1) return;
-    if (e.data.t === 'size') {{
+    if (e.data.t === 'size' && !panel) {{
       const w = Math.min(800, Math.max(25, +e.data.w || 0)), h = Math.min(600, Math.max(25, +e.data.h || 0));
       frame.style.width = w + 'px';
       frame.style.height = h + 'px';
       show();
     }} else if (e.data.t === 'close') close();
   }};
-  const onDown = (e) => {{ if (!e.composedPath().includes(host)) close(); }};
-  const onKey = (e) => {{ if (e.key === 'Escape') close(); }};
+  const onDown = (e) => {{ if (!panel && !e.composedPath().includes(host)) close(); }};
+  const onKey = (e) => {{ if (e.key === 'Escape' && !panel) close(); }};
   const onHide = () => {{ if (document.hidden) close(); }};
   const close = () => {{
     if (window.__sericaExtPopupHost !== api) return;
@@ -640,12 +665,30 @@ pub fn popup_open_js(ext_id: &str, url: &str, dark: bool) -> String {
   report(true);
   return 'open';
 }})()"#,
+        panel = panel,
         edge = if dark { "rgba(255,255,255,.14)" } else { "rgba(0,0,0,.10)" },
     )
 }
 
 /// JS that closes a popup shown by `popup_open_js`, if any.
 pub const POPUP_CLOSE_JS: &str = "window.__sericaExtPopupHost && window.__sericaExtPopupHost.close()";
+
+/// The side panel page of an extension without a popup: `side_panel.default_path`,
+/// or, for one that sets its panel at runtime (`chrome.sidePanel.setOptions`,
+/// e.g. Claude), a conventionally named page in its root.
+fn side_panel_page(dir: &Path, m: &serde_json::Value) -> Option<String> {
+    if let Some(p) = m["side_panel"]["default_path"].as_str().filter(|p| !p.is_empty()) {
+        return Some(p.to_string());
+    }
+    let uses_panel = m["permissions"].as_array().is_some_and(|a| a.iter().any(|v| v.as_str() == Some("sidePanel")));
+    if !uses_panel {
+        return None;
+    }
+    ["sidepanel.html", "side_panel.html", "side-panel.html", "sidebar.html", "panel.html"]
+        .into_iter()
+        .find(|f| dir.join(f).is_file())
+        .map(str::to_string)
+}
 
 fn record_from_manifest(dir: &Path, id: &str, m: &serde_json::Value) -> ExtensionRecord {
     let s = |v: &serde_json::Value| v.as_str().map(|x| localize(dir, m, x));
@@ -666,6 +709,7 @@ fn record_from_manifest(dir: &Path, id: &str, m: &serde_json::Value) -> Extensio
         enabled: true,
         icon: icon_data_url(dir, m),
         popup: popup.map(str::to_string),
+        panel: if popup.is_none() { side_panel_page(dir, m) } else { None },
         options: options.map(str::to_string),
         permissions,
         source: "webstore".into(),

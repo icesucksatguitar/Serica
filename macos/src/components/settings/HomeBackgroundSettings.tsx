@@ -77,13 +77,13 @@ export const HomeBackgroundSettings: React.FC<{ value: HomeBackground; onChange:
           : { background: 'var(--theme-bg-canvas)' };
 
   return (
-    <div className="hbg" data-setting-id="home.background">
+    <div className="hbg" data-setting-id="appearance.newtab.background">
       <div className="hbg-top">
         <div className="hbg-preview" style={preview} aria-hidden="true">
           {bg.mode === 'image' && bg.image.dim > 0 && <span className="hbg-dim" style={{ opacity: bg.image.dim }} />}
-          <span className="hbg-clock tnum">10:24</span>
-          <span className="hbg-w a" />
-          <span className="hbg-w b" />
+          {/* The new tab in miniature: the greeting and the search circle. */}
+          <span className="hbg-greet" />
+          <span className="hbg-search" />
         </div>
         <div className="hbg-modes" role="radiogroup" aria-label="Background">
           {MODES.map((m) => (

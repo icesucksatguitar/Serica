@@ -14,7 +14,7 @@ export const Group: React.FC<{ title: string; icon?: LucideIcon; children: React
 );
 
 /**
- * One setting: icon, title, one short line, and its control on the right
+ * One setting: title, one short line, and its control on the right
  * (or below, for wide controls). `id` lets "Find a setting" jump to it.
  */
 export const Row: React.FC<{
@@ -25,13 +25,9 @@ export const Row: React.FC<{
   children?: React.ReactNode;
   wide?: boolean;
   disabled?: boolean;
-}> = ({ id, icon: Icon, title, detail, children, wide, disabled }) => (
+}> = ({ id, title, detail, children, wide, disabled }) => (
+  // Rows carry no icon of their own: the group's heading icon gives the context.
   <div className={`s2-row${wide ? ' wide' : ''}${disabled ? ' disabled' : ''}`} data-setting-id={id}>
-    {Icon && (
-      <span className="s2-row-icon" aria-hidden="true">
-        <Icon size={15} />
-      </span>
-    )}
     <div className="s2-row-text">
       <span className="s2-row-title">{title}</span>
       {detail && <span className="s2-row-detail">{detail}</span>}
@@ -43,9 +39,7 @@ export const Row: React.FC<{
 export type SettingsPage =
   | 'general'
   | 'appearance'
-  | 'home'
   | 'tabs'
-  | 'focus'
   | 'spaces'
   | 'passwords'
   | 'privacy'
@@ -69,9 +63,11 @@ export const SETTINGS_INDEX: IndexEntry[] = [
   { id: 'general.default', page: 'general', group: 'Your browser', title: 'Default browser', detail: 'Open links from other apps in Serica', words: ['default', 'macos', 'links', 'mail'] },
   { id: 'general.import', page: 'general', group: 'Your browser', title: 'Bring things over', detail: 'Bookmarks, history, passwords and profiles from another browser', words: ['import', 'chrome', 'edge', 'firefox', 'brave', 'arc', 'migrate', 'bookmarks', 'history'] },
   { id: 'general.search', page: 'general', group: 'Searching', title: 'Search engine', detail: 'For searches typed in the address bar', words: ['google', 'duckduckgo', 'bing', 'brave', 'kagi', 'perplexity', 'ecosia'] },
-  { id: 'general.downloads', page: 'general', group: 'Downloads', title: 'Downloads folder', detail: 'Where downloaded files go', words: ['download', 'folder'] },
   { id: 'general.setup', page: 'general', group: 'Your browser', title: 'Run setup again', detail: 'The welcome screen, from the start', words: ['setup', 'welcome', 'onboarding'] },
 
+  { id: 'appearance.newtab', page: 'appearance', group: 'Window', title: 'New tab (⌘T)', detail: 'A floating address bar, or a real tab with the new tab page', words: ['new tab', 'floating', 'homescreen', 'home', 'page'] },
+  { id: 'appearance.newtab.background', page: 'appearance', group: 'New tab', title: 'New tab background', detail: 'Colour, gradient, your picture, or Serica Special', words: ['wallpaper', 'image', 'picture', 'gradient', 'colour', 'color', 'special', 'art', 'slideshow', 'home'] },
+  { id: 'appearance.newtab.widgets', page: 'appearance', group: 'New tab', title: 'Widgets', detail: 'Up to four on the new tab; wide ones take two places', words: ['widgets', 'weather', 'notes', 'calendar', 'countdown', 'downloads', 'home'] },
   { id: 'appearance.theme', page: 'appearance', group: 'Light and dark', title: 'Appearance', detail: 'Light, dark, or match macOS, for this space', words: ['dark', 'light', 'mode', 'theme'] },
   { id: 'appearance.studio', page: 'appearance', group: 'Light and dark', title: 'Theme Studio', detail: 'Colours for each space', words: ['colour', 'color', 'palette', 'theme'] },
   { id: 'appearance.layout', page: 'appearance', group: 'Window', title: 'Tabs', detail: 'Down the side, or across the top', words: ['sidebar', 'top tabs', 'layout'] },
@@ -81,20 +77,13 @@ export const SETTINGS_INDEX: IndexEntry[] = [
   { id: 'appearance.dock', page: 'appearance', group: 'Window', title: 'Website dock', detail: 'One-click sites on the right edge', words: ['dock', 'pins'] },
   { id: 'appearance.textsize', page: 'appearance', group: 'Text and sizes', title: 'Text size', detail: 'The interface and newly opened pages', words: ['zoom', 'font', 'scale'] },
   { id: 'appearance.sizes', page: 'appearance', group: 'Text and sizes', title: 'Sizes', detail: 'Sidebar, dock and widgets, each on its own', words: ['scale', 'size'] },
-  { id: 'appearance.toolsmenu', page: 'appearance', group: 'Top bar menu', title: 'Tools in the menu', detail: 'Which tools the ⋯ menu shows', words: ['menu', 'tools', 'history', 'downloads', 'vpn'] },
 
-  { id: 'home.background', page: 'home', group: 'Background', title: 'New tab background', detail: 'Colour, gradient, your picture, or Serica Special', words: ['wallpaper', 'image', 'picture', 'gradient', 'colour', 'color', 'special', 'art', 'slideshow'] },
-  { id: 'home.clock', page: 'home', group: 'Clock', title: 'Clock', detail: '24-hour time and seconds', words: ['clock', 'time', '24', 'seconds'] },
-  { id: 'home.clock.greeting', page: 'home', group: 'Clock', title: 'Greeting', detail: 'Good morning, good evening, with your name', words: ['greeting', 'hello', 'good morning', 'name', 'welcome'] },
-  { id: 'home.widgets', page: 'home', group: 'Widgets', title: 'Widgets', detail: 'Add, move and resize from the new tab', words: ['widgets', 'weather', 'notes', 'calendar'] },
 
   { id: 'tabs.memory', page: 'tabs', group: 'Memory', title: 'Memory saver', detail: 'Frees memory from background tabs you haven’t used for a while', words: ['sleep', 'ram', 'memory', 'hibernate'] },
   { id: 'tabs.archive', page: 'tabs', group: 'Closing and archiving', title: 'Archive Today tabs after', detail: 'Inactive Today tabs move to the archive', words: ['archive', 'close'] },
   { id: 'tabs.pip', page: 'tabs', group: 'Video and documents', title: 'Video mini player', detail: 'Keep watching in a floating window when you switch tabs', words: ['picture in picture', 'pip', 'video'] },
   { id: 'tabs.pdf', page: 'tabs', group: 'Video and documents', title: 'Dark PDFs', detail: 'In dark mode, PDFs have dark pages and light text', words: ['pdf', 'dark'] },
 
-  { id: 'focus.lists', page: 'focus', group: 'Focus lists', title: 'Focus Mode', detail: 'Block distracting sites for a while', words: ['block', 'blocker', 'cold turkey', 'productivity', 'focus', 'distraction', 'schedule', 'lock'] },
-  { id: 'focus.stats', page: 'focus', group: 'Focus', title: 'Focus statistics', detail: 'Time focused, blocked attempts, streaks, time on sites', words: ['stats', 'statistics', 'usage', 'screen time', 'report', 'streak', 'history', 'time spent', 'export', 'csv', 'cold turkey'] },
 
   { id: 'spaces.profiles', page: 'spaces', group: 'Spaces and profiles', title: 'Profiles and spaces', detail: 'Separate sign-ins and sets of tabs', words: ['profile', 'space', 'workspace'] },
 

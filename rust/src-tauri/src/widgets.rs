@@ -195,3 +195,54 @@ mod tests {
         assert!(!valid_github_user(""));
     }
 }
+
+/// A site's icon for the dock and pinned apps, as a `data:` URL. Fetched
+/// once and kept on disk (`favicons/<host>.png`), so icons survive restarts
+/// and network trouble; a failed fetch is retried at most once an hour.
+pub async fn site_icon(data_dir: std::path::PathBuf, host: &str) -> Result<String, String> {
+    use base64::Engine as _;
+    let host = host.trim().trim_start_matches("www.").to_ascii_lowercase();
+    if host.is_empty() || host.len() > 253 || !host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return Err("bad-host".into());
+    }
+    let dir = data_dir.join("favicons");
+    let file = dir.join(format!("{host}.png"));
+    let miss = dir.join(format!("{host}.miss"));
+    let encode = |bytes: &[u8]| {
+        let mime = if bytes.starts_with(b"\x89PNG") {
+            "image/png"
+        } else if bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml") {
+            "image/svg+xml"
+        } else if bytes.starts_with(b"\xff\xd8") {
+            "image/jpeg"
+        } else {
+            "image/x-icon"
+        };
+        format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+    };
+    if let Ok(bytes) = std::fs::read(&file) {
+        if !bytes.is_empty() {
+            return Ok(encode(&bytes));
+        }
+    }
+    let recent_miss = std::fs::metadata(&miss).and_then(|m| m.modified()).map(|t| t.elapsed().map(|e| e.as_secs() < 3600).unwrap_or(false)).unwrap_or(false);
+    if recent_miss {
+        return Err("no-icon".into());
+    }
+    let res = client()
+        .get("https://www.google.com/s2/favicons")
+        .query(&[("domain", host.as_str()), ("sz", "64")])
+        .send()
+        .await
+        .map_err(|_| "offline".to_string())?;
+    let ok = res.status().is_success() && res.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("image/"));
+    let bytes = res.bytes().await.map_err(|_| "offline".to_string())?;
+    let _ = std::fs::create_dir_all(&dir);
+    if !ok || bytes.len() < 64 {
+        let _ = std::fs::write(&miss, b"");
+        return Err("no-icon".into());
+    }
+    let _ = std::fs::write(&file, &bytes);
+    let _ = std::fs::remove_file(&miss);
+    Ok(encode(&bytes))
+}

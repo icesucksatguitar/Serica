@@ -1,4 +1,4 @@
-// Arc-style sidebar layout model. Pure: no Electron or Node imports, so the
+// Sidebar layout model. Pure: no Electron or Node imports, so the
 // renderer can import it too. Every operation takes a `ProfilesFile` and
 // returns a new one; inputs are never mutated.
 //

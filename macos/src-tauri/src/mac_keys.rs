@@ -79,6 +79,7 @@ pub fn shortcut_for(k: Key) -> Option<Shortcut> {
         return match c {
             't' => Some(Shortcut::ReopenTab),
             'n' => Some(Shortcut::NewPrivateTab),
+            'a' => Some(Shortcut::Ask),
             'r' => Some(Shortcut::HardReload),
             'j' => Some(Shortcut::Downloads),
             'h' => Some(Shortcut::Home),
@@ -153,6 +154,8 @@ mod tests {
         assert!(matches!(k(0x03, "f", CMD), Some(Shortcut::Find)));
         assert!(matches!(k(0x10, "y", CMD), Some(Shortcut::History)));
         assert!(matches!(k(0x04, "h", CMD), Some(Shortcut::History)));
+        assert!(matches!(k(0x00, "a", CMD | SHIFT), Some(Shortcut::Ask)));
+        assert!(k(0x00, "a", CMD).is_none(), "Cmd+A stays select-all");
         assert!(matches!(k(0x26, "j", CMD), Some(Shortcut::Downloads)));
         assert!(matches!(k(0x26, "j", CMD | SHIFT), Some(Shortcut::Downloads)));
         assert!(matches!(k(0x2B, ",", CMD), Some(Shortcut::Settings)));

@@ -21,6 +21,13 @@ interface BrowserViewportProps {
   onMediaStateChange?: (state: ActiveMediaState | null) => void;
   mediaCommand?: { action: string; tabId?: string; value?: number; timestamp: number } | null;
   userName?: string;
+  /** The new tab's magnifier search (sidebar layout). */
+  homeSearch?: boolean;
+  /** New tabs are real tabs (Settings › New tab page): the search starts open. */
+  homeSearchBox?: boolean;
+  searchEngine?: import('../shared/settings').SearchEngineId;
+  /** Trackers blocked, for the new tab. */
+  shieldsBlocked?: number;
   onTopHover?: (isHovering: boolean) => void;
   onFullscreenChange?: (isFullscreen: boolean) => void;
   /** Page color of the active tab for the top bar tint (theme-color meta). */
@@ -211,6 +218,10 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   onMediaStateChange,
   mediaCommand,
   userName,
+  homeSearch = true,
+  shieldsBlocked,
+  homeSearchBox,
+  searchEngine,
   onFullscreenChange,
   onPageColor,
   insetLeft = 0,
@@ -839,6 +850,10 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           uiScale={uiScale}
           dockVisible={dockVisible}
           userName={userName}
+          searchTrigger={homeSearch}
+          shieldsBlocked={shieldsBlocked}
+          searchBox={homeSearchBox}
+          searchEngine={searchEngine}
         />
       )}
     </div>

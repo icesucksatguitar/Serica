@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, ShieldAlert, X, EyeOff, Lock, Zap, Database, Globe, RotateCcw } from 'lucide-react';
+import { ShieldCheck, ShieldAlert, X, EyeOff, Lock, Database, Globe, RotateCcw } from 'lucide-react';
 import { ShieldStats, BlockedTrackerItem } from '../types';
 
 interface ShieldModalProps {
@@ -44,7 +44,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
   onToggleSiteWhitelist,
   onResetStats,
 }) => {
-  // Filter-list status of the Brave adblock engine in the Rust backend.
+  // Filter-list status of the Shields engine in the Rust backend.
   const [engineInfo, setEngineInfo] = useState<{ engine: string; lists: string[]; updating: boolean } | null>(null);
   useEffect(() => {
     if (!isOpen) return;
@@ -57,7 +57,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
   const siteProtected = enabled && !siteWhitelisted;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay shield-overlay" onClick={onClose}>
       <div className="modal-content-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title">
@@ -86,11 +86,11 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
         }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: '13.5px' }}>
-              {enabled ? 'Brave-level Protections Active' : 'Protections paused'}
+              {enabled ? 'Serica Shields is on' : 'Serica Shields is paused'}
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
               {enabled
-                  ? 'Blocking ads, trackers and fingerprinting scripts with EasyList, EasyPrivacy and uBlock filters'
+                  ? 'Ads, trackers and fingerprinting scripts are blocked on every site'
                   : 'Trackers and ads are not being blocked'}
             </div>
           </div>
@@ -209,23 +209,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
               <div style={{ fontSize: '16px', fontWeight: 700 }}>
                 {engineInfo?.updating ? 'Updating' : engineInfo?.engine === 'full' ? `${engineInfo.lists.length} lists` : 'Built-in'}
               </div>
-              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Brave adblock engine</div>
-            </div>
-          </div>
-
-          <div style={{
-            backgroundColor: 'var(--bg-input)',
-            borderRadius: 'var(--radius-sm)',
-            padding: '10px',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-          }}>
-            <Zap size={16} style={{ color: 'var(--zen-blue)' }} />
-            <div>
-              <div style={{ fontSize: '16px', fontWeight: 700 }}>Active</div>
-              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Memory saver</div>
+              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Filter lists</div>
             </div>
           </div>
         </div>

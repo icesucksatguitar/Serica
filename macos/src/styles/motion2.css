@@ -1,0 +1,135 @@
+/* ==========================================================================
+   Motion pass. Loads last.
+   Springs come from shared/motion.ts (--spring-*, --dur-*): snap for small
+   controls, glide for things that travel, lift for things that rise to the
+   pointer. Only transform and opacity animate; every clickable surface
+   presses in to 0.97 and answers hover with a faint light.
+   ========================================================================== */
+
+/* Dock icons are driven per frame by springs (RightPinsDock): a CSS
+   transition on top would add lag to every frame. */
+.pin-dock-item,
+.pin-dock-item.pin-dock-item {
+  transition: none;
+}
+
+/* Sidebar: it slides on the compositor (transform only, its own layer) and
+   its contents are contained, so opening it mid-scroll never makes the rest
+   of the window lay out or repaint. The swipe track moves the same way. */
+.nsb {
+  transition-property: transform, opacity;
+}
+.nsb.autohide {
+  contain: layout style paint;
+  backface-visibility: hidden;
+}
+.nsb-track {
+  will-change: transform;
+}
+
+/* ---- Press and hover, everywhere ---------------------------------------
+   Every clickable surface presses in slightly, and answers hover with a
+   faint light from above. Specific components that set their own keep it. */
+/* Zero specificity: any component's own transform (positioning, its own
+   press) wins over this default. */
+:where(button:active:not(:disabled), [role='button']:active, .nsb-tab:active:not(.dragging), .nsb-fav:active) {
+  transform: scale(0.97);
+}
+:where(.minimal-icon-btn, .minimal-pill-btn, .site-nav-btn, .nsb-icon-btn, .btn) {
+  transition-property: transform, background-color, color, opacity, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+:where(.minimal-icon-btn, .minimal-pill-btn, .site-nav-btn, .nsb-icon-btn, .btn, .nsb-tab, .nsb-fav):hover:not(:disabled) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-fg) 7%, transparent);
+}
+
+/* Magnetic lift: toolbar buttons rise a touch toward the pointer and settle on a spring. */
+:where(.minimal-icon-btn, .site-nav-btn, .ttab-app, .topbar-ask) {
+  transition: transform var(--dur-lift) var(--spring-lift), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+:where(.minimal-icon-btn:hover:not(:disabled), .site-nav-btn:hover:not(:disabled), .topbar-ask:hover) {
+  transform: translate3d(0, -0.5px, 0) scale(1.04);
+}
+
+/* Menus and popovers open from where they were asked for. */
+:where(.nsb-menu, .app-context-menu) {
+  animation: menu-pop var(--dur-snap) var(--spring-snap) both;
+}
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Sidebar tabs: new ones grow in; the list makes room on a spring. */
+.nsb-tab {
+  animation: nsb-tab-in var(--dur-glide) var(--spring-glide) both;
+}
+@keyframes nsb-tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-6px, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.nsb-menu, .app-context-menu),
+  .nsb-tab {
+    animation: none;
+  }
+  :where(.minimal-icon-btn:hover, .site-nav-btn:hover, .topbar-ask:hover) {
+    transform: none;
+  }
+}
+
+/* Browser surfaces in the palette: selected text and the caret. */
+::selection {
+  background: color-mix(in srgb, var(--ui-fg, #ececee) 22%, transparent);
+  color: inherit;
+}
+input,
+textarea {
+  caret-color: var(--ui-fg, currentColor);
+}
+
+/* ---- Panels and modals: one quick, smooth curve ---------------------------
+   Every sheet (Settings, extensions, history, downloads, Shields) enters on
+   the same short ease-out and leaves faster than it came. No spring, and no
+   blur of the whole window behind it: a full-window backdrop blur has to be
+   recomputed every frame of the entrance, which is what made them stutter. */
+:root {
+  --panel-enter: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  --panel-exit: 140ms cubic-bezier(0.4, 0, 1, 1);
+}
+.modal-overlay,
+.settings2-overlay,
+.history-modal-overlay {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgba(8, 8, 10, 0.36);
+}
+[data-theme='light'] :is(.modal-overlay, .settings2-overlay, .history-modal-overlay) {
+  background-color: rgba(20, 20, 26, 0.16);
+}
+.presence :is(.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet) {
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform var(--panel-enter);
+  will-change: auto;
+}
+@starting-style {
+  .presence :is(.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet) {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+.presence[data-state='closed'] :is(.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet) {
+  opacity: 0;
+  transform: scale(0.985);
+  transition: opacity var(--panel-exit), transform var(--panel-exit);
+}
+.presence[data-cover='wait'] :is(.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet) {
+  opacity: 0;
+  transform: scale(0.98);
+  transition: none;
+}

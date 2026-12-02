@@ -10,14 +10,13 @@ mod detached;
 mod downloads;
 mod extensions;
 mod files;
-mod focus;
-mod focus_stats;
 mod history;
 mod importer;
 mod local_ai;
 mod mcp;
 mod mcp_http;
 mod model;
+mod onboarding;
 mod perf;
 mod previews;
 mod settings;
@@ -88,7 +87,9 @@ pub fn run() {
             if let Some(shared) = app.try_state::<app::Shared>() {
                 files::open_args(&shared, argv.into_iter().skip(1));
             }
-            if let Some(w) = app.get_webview_window("main") {
+            // During first-run setup the browser window isn't shown yet.
+            let label = if onboarding::active() { onboarding::LABEL } else { "main" };
+            if let Some(w) = app.get_webview_window(label) {
                 let _ = w.show();
                 let _ = w.unminimize();
                 let _ = w.set_focus();
@@ -114,7 +115,6 @@ pub fn run() {
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("com.serica.browser"));
             if let Some(window) = app.get_webview_window("main") {
-                window_state::attach(&window, data_dir.join("window.json"));
                 // Tabs in windows of their own close with the main window
                 // (otherwise Serica would keep running for them).
                 let h = app.handle().clone();
@@ -126,7 +126,17 @@ pub fn run() {
                     }
                 });
             }
-            let shared = app::App::new(app.handle().clone(), data_dir);
+            let shared = app::App::new(app.handle().clone(), data_dir.clone());
+            // First run: setup opens in a window of its own and the browser
+            // window waits, hidden, until it is finished.
+            let window_file = data_dir.join("window.json");
+            let setup = onboarding::needed(&shared) && onboarding::open(app.handle(), window_file.clone()).map_err(|e| tracing::warn!("setup window: {e}")).is_ok();
+            if !setup {
+                if let Some(window) = app.get_webview_window("main") {
+                    window_state::attach(&window, window_file);
+                }
+                onboarding::mark_attached();
+            }
             #[cfg(windows)]
             edge_watch::start(shared.clone());
             let scale = shared.settings().text_scale;
@@ -153,6 +163,7 @@ pub fn run() {
             commands::widget_github,
             commands::widget_geocode,
             commands::widget_weather,
+            commands::site_icon,
             commands::get_pdf_dark_tab,
             commands::set_pdf_dark_tab,
             commands::create_tab,
@@ -263,26 +274,20 @@ pub fn run() {
             commands::get_update_status,
             commands::check_for_update,
             commands::install_update,
-            focus::focus_get,
-            focus::focus_save_block,
-            focus::focus_delete_block,
-            focus::focus_start,
-            focus::focus_stop,
-            focus::focus_challenge,
-            focus::focus_check,
-            focus_stats::focus_stats,
             local_ai::local_ai_scan,
             local_ai::local_ai_chat,
             local_ai::local_ai_stop,
-            focus_stats::focus_stats_tracking,
-            focus_stats::focus_stats_clear,
-            focus_stats::focus_stats_export,
             backgrounds::pick_background_image,
             default_browser::default_browser_status,
             default_browser::make_default_browser,
             browser_import::import_sources,
             browser_import::import_from_browser,
             browser_import::import_passwords_file,
+            onboarding::onboarding_open,
+            onboarding::onboarding_ready,
+            onboarding::onboarding_active,
+            onboarding::onboarding_finish,
+            onboarding::onboarding_window,
         ])
         .build(context)
         .expect("error while building serica browser");
@@ -292,8 +297,6 @@ pub fn run() {
             if let Some(shared) = handle.try_state::<app::Shared>() {
                 shared.notify(app::Notice::Quit);
                 shared.save_now();
-                shared.focus.save(true);
-                shared.focus_stats.save(true);
                 tabhost::TabHost::close_all(&shared);
             }
             // Last: on Windows this starts the installer and exits.

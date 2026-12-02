@@ -262,9 +262,6 @@
 }
 
 /* No colored bar: the fill marks the current tab. */
-.nsb-tab.active::before {
-  content: none;
-}
 
 .nsb-tab-favicon,
 .nsb-tab .nsb-favicon {

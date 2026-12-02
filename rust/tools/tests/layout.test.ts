@@ -114,9 +114,11 @@ test('home background is validated', () => {
   assert.equal(sp.homeBackground.special.seconds, 15);
 });
 
-test('setup and tour flags', () => {
+test('setup, tour, and glass defaults', () => {
   assert.equal(normalizeSettings({}).setupVersion, 0);
   assert.equal(normalizeSettings({ setupVersion: 2, tourDone: true }).tourDone, true);
+  assert.equal(normalizeSettings({}).glassPanels, false);
+  assert.equal(normalizeSettings({ glassPanels: true }).glassPanels, true);
 });
 
 console.log(`\n${passed} passed`);

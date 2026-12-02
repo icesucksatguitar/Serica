@@ -9,6 +9,9 @@ export interface SpaceGlowSettings {
   size: number;
 }
 
+/** Lowest surface opacity a theme may ask for: below this, text over busy pages gets hard to read. */
+export const MIN_SURFACE_OPACITY = 0.55;
+
 export const DEFAULT_SPACE_GLOW: Readonly<SpaceGlowSettings> = Object.freeze({
   style: 'theme',
   color: '#F59E0B',
@@ -29,6 +32,8 @@ export interface SpaceTheme {
   grain: number;
   mode: SpaceThemeMode;
   glow?: SpaceGlowSettings;
+  /** How solid the sidebar, menus and panels are, 0.55 (see-through) to 1 (opaque). Unset: the default for the mode. */
+  opacity?: number;
 }
 
 export type SpaceThemesMap = Record<string, SpaceTheme>;
@@ -133,7 +138,7 @@ export function hueSatToWheelPos(hue: number, saturation: number): { x: number; 
   };
 }
 
-export function normalizeHex(raw: unknown, fallback = '#1F7A53'): string {
+export function normalizeHex(raw: unknown, fallback = '#5C6470'): string {
   if (typeof raw !== 'string') return fallback;
   const trimmed = raw.trim().replace(/^#/, '');
   if (/^[0-9a-fA-F]{3}$/.test(trimmed)) {
@@ -276,7 +281,7 @@ export function mixHex(bgHex: string, fgHex: string, alpha: number): string {
 }
 
 function makePoint(color: string, x?: number, y?: number): SpaceThemePoint {
-  const hex = normalizeHex(color, '#1F7A53');
+  const hex = normalizeHex(color, '#5C6470');
   if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) {
     const pos = clampWheelPos(x, y);
     return { color: hex, x: pos.x, y: pos.y };
@@ -286,6 +291,18 @@ function makePoint(color: string, x?: number, y?: number): SpaceThemePoint {
 }
 
 export const SPACE_THEME_PRESETS: SpaceThemePreset[] = [
+  {
+    id: 'graphite',
+    name: 'Graphite',
+    description: 'Neutral greys with no tint',
+    theme: {
+      points: [makePoint('#2A2C31'), makePoint('#3A3D44'), makePoint('#1E1F23')],
+      intensity: 0.4,
+      grain: 0.12,
+      mode: 'dark',
+      glow: { style: 'off', color: '#9AA0AA', intensity: 0.3, speed: 0.4, size: 0.5 },
+    },
+  },
   {
     id: 'evergreen-mist',
     name: 'Evergreen Mist',
@@ -406,13 +423,13 @@ export const SPACE_THEME_PRESETS: SpaceThemePreset[] = [
 ];
 
 export const DEFAULT_SPACE_THEME: SpaceTheme = cloneSpaceTheme(
-  (SPACE_THEME_PRESETS.find((p) => p.id === 'obsidian-mono') ?? SPACE_THEME_PRESETS[0]).theme,
+  (SPACE_THEME_PRESETS.find((p) => p.id === 'graphite') ?? SPACE_THEME_PRESETS[0]).theme,
 );
 
 const SPACE_DEFAULT_PRESET_MAP: Record<string, string> = {
-  'space-study': 'obsidian-mono',
-  'space-work': 'cobalt-dusk',
-  'space-leisure': 'aurora-violet',
+  'space-study': 'graphite',
+  'space-work': 'graphite',
+  'space-leisure': 'graphite',
 };
 
 export function validateAndClampSpaceGlow(
@@ -459,6 +476,7 @@ export function cloneSpaceTheme(theme: SpaceTheme): SpaceTheme {
     grain: theme.grain,
     mode: theme.mode,
     glow: validateAndClampSpaceGlow(theme.glow, DEFAULT_SPACE_GLOW),
+    ...(theme.opacity !== undefined ? { opacity: theme.opacity } : {}),
   };
 }
 
@@ -505,12 +523,16 @@ export function validateAndClampSpaceTheme(raw: unknown, fallback: SpaceTheme = 
     validPoints.push({ ...fbPoint });
   }
 
+  const opacity =
+    typeof obj.opacity === 'number' && Number.isFinite(obj.opacity) ? Math.max(MIN_SURFACE_OPACITY, Math.min(1, obj.opacity)) : undefined;
+
   return {
     points: validPoints,
     intensity,
     grain,
     mode,
     glow,
+    ...(opacity !== undefined ? { opacity } : {}),
   };
 }
 
@@ -546,7 +568,7 @@ export function migrateLegacyThemeSettings(rawSettings: Record<string, unknown>)
       return cloneSpaceTheme(preset.theme);
     }
 
-    const obs = SPACE_THEME_PRESETS.find((p) => p.id === 'obsidian-mono')!;
+    const obs = SPACE_THEME_PRESETS.find((p) => p.id === 'graphite')!;
     return cloneSpaceTheme(obs.theme);
   }
 
@@ -562,16 +584,8 @@ export function getDefaultSpaceTheme(spaceId: string, rawSettings?: Record<strin
   if (rawSettings && (rawSettings.theme === 'light' || rawSettings.customTheme !== undefined)) {
     return migrateLegacyThemeSettings(rawSettings);
   }
-  let presetId = SPACE_DEFAULT_PRESET_MAP[spaceId];
-  if (!presetId) {
-    // Give custom Spaces distinct default aesthetics deterministically instead of collapsing all of them to one preset.
-    let hash = 0;
-    for (let i = 0; i < spaceId.length; i++) {
-      hash = (hash * 31 + spaceId.charCodeAt(i)) >>> 0;
-    }
-    const preset = SPACE_THEME_PRESETS[hash % SPACE_THEME_PRESETS.length] || SPACE_THEME_PRESETS[0];
-    return cloneSpaceTheme(preset.theme);
-  }
+  // Every new space starts neutral; colour is something people choose.
+  const presetId = SPACE_DEFAULT_PRESET_MAP[spaceId] ?? 'graphite';
   const preset = SPACE_THEME_PRESETS.find((p) => p.id === presetId) || SPACE_THEME_PRESETS[0];
   return cloneSpaceTheme(preset.theme);
 }
@@ -661,30 +675,43 @@ export function computeThemePalette(rawTheme: SpaceTheme, osDark: boolean): Them
   const effectiveMode = resolveEffectiveMode(theme.mode, osDark);
   const { glowC1, glowC2, glowC3, glowC4, glow } = computeGlowStops(theme, effectiveMode);
 
-  const c1 = theme.points[0].color;
-  const c2 = theme.points[1].color;
+  // Points are toned to the mode before they tint anything: a theme made
+  // for dark mode switched to light (or the reverse) keeps its hues but not
+  // its lightness, which would otherwise turn the ground a muddy mid-grey.
+  const dark = effectiveMode === 'dark';
+  const toned = (hex: string) => {
+    const { h, s, l } = hexToHsl(hex);
+    return dark ? hslToHex(h, Math.min(s, 50), Math.min(l, 28)) : hslToHex(h, Math.min(s, 64), Math.max(l, 84));
+  };
+  const c1 = toned(theme.points[0].color);
+  const c2 = toned(theme.points[1].color);
   const hasThirdPoint = theme.points.length >= 3;
-  const c3 = hasThirdPoint ? theme.points[2].color : mixHex(c1, c2, 0.5);
+  const c3 = hasThirdPoint ? toned(theme.points[2].color) : mixHex(c1, c2, 0.5);
 
-  const baseBg = effectiveMode === 'dark' ? '#070908' : '#F7F5F0';
+  // Neutral grounds. Dark is a cool-neutral ink, light is a warm off-white:
+  // never pure white, so large surfaces stay easy on the eyes. Neither has a
+  // hue of its own; colour comes only from the space's points.
+  const baseBg = dark ? '#0E0F11' : '#F1F0ED';
   const avgPoint = hasThirdPoint
     ? mixHex(mixHex(c1, c2, 0.5), c3, 0.34)
     : mixHex(c1, c2, 0.5);
 
-  // Backdrop blooms scale smoothly with intensity so gradient shows richly without harsh clipping
-  const backdropAlpha = 0.22 + theme.intensity * 0.72;
+  // Light grounds take much less of the tint: a pale wash reads as colour,
+  // a strong one as a dirty page.
+  const tintScale = dark ? 1 : 0.55;
+  const backdropAlpha = (0.22 + theme.intensity * 0.72) * tintScale;
   const backdropC1 = mixHex(baseBg, c1, backdropAlpha);
   const backdropC2 = mixHex(baseBg, c2, backdropAlpha * 0.94);
   const backdropC3 = mixHex(baseBg, c3, backdropAlpha * 0.9);
-  const bgAverage = mixHex(baseBg, avgPoint, 0.1 + theme.intensity * 0.64);
+  const bgAverage = mixHex(baseBg, avgPoint, (0.1 + theme.intensity * 0.64) * tintScale);
 
   const samples = [bgAverage, backdropC1, backdropC2];
   if (hasThirdPoint) {
     samples.push(backdropC3);
   }
 
-  const lightFg = '#F8FAF9';
-  const darkFg = '#101412';
+  const lightFg = '#ECECEE';
+  const darkFg = '#1D1D1F';
 
   const worstContrast = (fgHex: string) =>
     samples.reduce((min, bg) => Math.min(min, contrastRatio(fgHex, bg)), Infinity);
@@ -696,31 +723,32 @@ export function computeThemePalette(rawTheme: SpaceTheme, osDark: boolean): Them
   const preferDarkInk = darkWorst >= lightWorst;
   const fg = preferDarkInk ? darkFg : lightFg;
 
-  // Muted text also satisfies >= 4.5:1 against the solid surface and blended backdrop
-  let fgMuted = preferDarkInk ? '#3F4A45' : '#C7D0CC';
+  // Muted text keeps >= 4.5:1 against the ground and the surfaces.
+  let fgMuted = preferDarkInk ? '#55565C' : '#A3A4AA';
   if (worstContrast(fgMuted) < 4.5) {
     fgMuted = mixHex(fg, avgPoint, 0.14);
     if (worstContrast(fgMuted) < 4.5) {
       fgMuted = fg;
     }
   }
-  const fgFaint = mixHex(fg, avgPoint, 0.36);
+  const fgFaint = preferDarkInk ? mixHex(fg, bgAverage, 0.5) : mixHex(fg, bgAverage, 0.52);
 
-  // Surface backing matches text polarity so overlays/pills/cards remain legible on any gradient
-  const surfaceBase = preferDarkInk ? mixHex('#FFFFFF', avgPoint, 0.08) : mixHex('#0A0D0C', avgPoint, 0.16);
-  const surfaceAlpha = preferDarkInk ? 0.82 : 0.72;
+  // Surfaces step up from the ground by a few points of lightness. In light
+  // mode the raised surface is an off-white a step above the ground, not #fff.
+  const surfaceBase = preferDarkInk ? mixHex('#FAF9F7', avgPoint, 0.05) : mixHex('#131417', avgPoint, 0.12);
+  const surfaceAlpha = theme.opacity ?? (preferDarkInk ? 0.84 : 0.74);
   const surface = rgbaString(surfaceBase, surfaceAlpha);
-  const surfaceSolid = preferDarkInk ? mixHex('#FDFCFA', avgPoint, 0.06) : mixHex('#101413', avgPoint, 0.14);
-  const surfaceHover = preferDarkInk ? rgbaString(surfaceBase, 0.92) : mixHex('#181E1C', avgPoint, 0.18);
+  const surfaceSolid = preferDarkInk ? mixHex('#F8F7F5', avgPoint, 0.05) : mixHex('#17181B', avgPoint, 0.1);
+  const surfaceHover = preferDarkInk ? mixHex('#ECEBE8', avgPoint, 0.06) : mixHex('#1F2024', avgPoint, 0.14);
 
   const bgApp = bgAverage;
-  const bgSidebar = rgbaString(surfaceSolid, preferDarkInk ? 0.88 : 0.86);
+  const bgSidebar = rgbaString(surfaceSolid, theme.opacity ?? (preferDarkInk ? 0.9 : 0.86));
   const bgCard = surfaceSolid;
-  const bgInput = preferDarkInk ? 'rgba(16, 20, 18, 0.07)' : 'rgba(255, 255, 255, 0.08)';
+  const bgInput = preferDarkInk ? 'rgba(29, 29, 31, 0.055)' : 'rgba(255, 255, 255, 0.07)';
 
-  const border = preferDarkInk ? 'rgba(16, 20, 18, 0.12)' : 'rgba(255, 255, 255, 0.13)';
-  const borderStrong = preferDarkInk ? 'rgba(16, 20, 18, 0.22)' : 'rgba(255, 255, 255, 0.22)';
-  const borderSubtle = preferDarkInk ? 'rgba(16, 20, 18, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  const border = preferDarkInk ? 'rgba(29, 29, 31, 0.11)' : 'rgba(255, 255, 255, 0.1)';
+  const borderStrong = preferDarkInk ? 'rgba(29, 29, 31, 0.2)' : 'rgba(255, 255, 255, 0.18)';
+  const borderSubtle = preferDarkInk ? 'rgba(29, 29, 31, 0.07)' : 'rgba(255, 255, 255, 0.06)';
 
   // Derive accent from primary gradient point while guaranteeing readability on surfaceSolid
   let accent = c1;

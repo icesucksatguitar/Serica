@@ -365,6 +365,16 @@ impl BrowserSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_flags_survive_a_patch_and_a_reload() {
+        let mut s = BrowserSettings::from_value(json!({}));
+        s.apply_patch(&json!({ "setupVersion": 3, "onboardingCompleted": true, "tabLayout": "top" }));
+        assert_eq!(s.extra.get("setupVersion"), Some(&json!(3)));
+        let saved = serde_json::to_value(&s).unwrap();
+        let back = BrowserSettings::from_value(saved);
+        assert_eq!(back.extra.get("setupVersion"), Some(&json!(3)));
+    }
     use serde_json::json;
 
     #[test]

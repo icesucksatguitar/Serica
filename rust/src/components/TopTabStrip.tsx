@@ -1,5 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Plus, X } from 'lucide-react';
+import {
+  Bot,
+  ChevronDown,
+  Download,
+  EyeOff,
+  Globe,
+  History,
+  Layers,
+  Paintbrush,
+  Palette,
+  Plus,
+  Puzzle,
+  Search,
+  Settings,
+  Shield,
+  X,
+} from 'lucide-react';
 import type { BrowserAppState, MoveOp } from '../types';
 import {
   buildSidebarView,
@@ -15,6 +31,7 @@ import { useElementHole, useViewportOverlay } from '../hooks/useViewportOverlay'
 import { addSettledBlurListener } from '../utils/settledBlur';
 import { TabPreviewCard } from './TabPreviewCard';
 import { MENU_ICONS, MENU_LABELS, PlacementMark, SpaceIcon, runPageMenuAction } from './Sidebar';
+import { favoriteActivation } from '../utils/sidebarModel';
 
 /** The tab commands the strip's right-click menu issues (names match `useBrowser()`). */
 export interface TopTabActions {
@@ -23,6 +40,7 @@ export interface TopTabActions {
   addFavorite: (tabId: string) => unknown;
   duplicateTab: (id: string, spaceId?: string) => unknown;
   moveTab: (op: MoveOp) => unknown;
+  createTab: (url?: string, spaceId?: string) => unknown;
 }
 
 const MENU_WIDTH = 210;
@@ -46,6 +64,10 @@ interface TopTabStripProps {
   onNewTab: () => void;
   /** Right-click menu commands (same menu as the sidebar's tabs). */
   actions: TopTabActions;
+  /** Opens tab search (the command bar). */
+  onSearchTabs: () => void;
+  /** The window's minimize / maximize / close, on the same row as the tabs. */
+  windowControls?: React.ReactNode;
 }
 
 const Favicon: React.FC<{ src?: string }> = ({ src }) => {
@@ -65,12 +87,54 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
   onSelectSpace,
   onNewTab,
   actions,
+  onSearchTabs,
+  windowControls,
 }) => {
   const view = useMemo(() => buildSidebarView(state), [state]);
   const preview = useHoverPreview(false);
   // The preview card hangs over the native page; freeze the page while it shows.
   useViewportOverlay(Boolean(preview.state));
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const emit = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
+
+  // --- The avatar's menu: tab search, the browser's places and tools, spaces --
+  const [switcher, setSwitcher] = useState<{ x: number; y: number } | null>(null);
+  const [switcherEl, setSwitcherEl] = useState<HTMLDivElement | null>(null);
+  const switcherReady = useElementHole('top-tab-switcher', switcher ? switcherEl : null);
+  const avatarRef = useRef<HTMLButtonElement>(null);
+  // Keyboard: focus moves into the menu once it shows, the arrow keys walk
+  // its items, and Escape closes it and gives focus back to the avatar.
+  useEffect(() => {
+    if (!switcher || !switcherReady || !switcherEl) return;
+    switcherEl.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
+  }, [switcher, switcherReady, switcherEl]);
+  useEffect(() => {
+    if (!switcher) return;
+    const close = () => setSwitcher(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        close();
+        avatarRef.current?.focus();
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = Array.from(switcherEl?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+      if (!items.length) return;
+      e.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+      items[next].focus();
+    };
+    window.addEventListener('mousedown', close);
+    const removeBlur = addSettledBlurListener(close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      removeBlur();
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [switcher, switcherEl]);
 
   // --- Right-click menu (same actions as the sidebar's) ------------------------
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -275,6 +339,64 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
     return out.length === list.length ? out : list;
   };
 
+  /** A pinned app in the pill: icon only, no close button, like a dock. */
+  const renderApp = (item: SidebarItemRef) => {
+    const isFav = item.kind === 'favorite';
+    const tabId = isFav ? item.tab?.id : item.id;
+    const active = !!tabId && tabId === state.activeTabId;
+    const open = !!item.tab && !item.tab.unloaded;
+    const props = isFav ? null : preview.itemProps(item, 'below');
+    return (
+      <button
+        key={item.id}
+        type="button"
+        data-ttab-id={item.id}
+        className={`ttab-app${active ? ' active' : ''}${open ? ' open' : ''}`}
+        title={item.title}
+        aria-label={item.title || 'Pinned site'}
+        aria-pressed={active}
+        onPointerMove={isFav ? undefined : onTabPointerMove}
+        onPointerUp={isFav ? undefined : endTabDrag}
+        onPointerCancel={isFav ? undefined : endTabDrag}
+        {...(props ?? {})}
+        onPointerDown={(e) => {
+          props?.onPointerDown();
+          if (!isFav) onTabPointerDown(e, item, 'pinned');
+        }}
+        onClick={() => {
+          if (suppressClick.current) return;
+          if (isFav && item.favorite) {
+            const t = favoriteActivation(item.favorite, state.tabs, state.activeSpaceId);
+            if (t.type === 'select') onSelectTab(t.tabId);
+            else void actions.createTab(t.url, t.spaceId);
+          } else onSelectTab(item.id);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!isFav) openMenu(item, e.clientX, e.clientY);
+        }}
+      >
+        <Favicon src={item.favicon ?? item.tab?.favicon} />
+      </button>
+    );
+  };
+
+  // Closing plays a short exit (the tab folds down and fades) before the tab
+  // is really closed, so it leaves instead of vanishing.
+  const [closing, setClosing] = useState<Set<string>>(() => new Set());
+  const closeWithExit = (id: string) => {
+    if (closing.has(id)) return;
+    setClosing((c) => new Set(c).add(id));
+    window.setTimeout(() => {
+      onCloseTab(id);
+      setClosing((c) => {
+        const n = new Set(c);
+        n.delete(id);
+        return n;
+      });
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150);
+  };
+
   const renderTab = (item: SidebarItemRef, pinned: boolean) => {
     const active = item.id === state.activeTabId;
     const place = tabPlacement(item.id, state);
@@ -288,20 +410,26 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
         role="tab"
         aria-selected={active}
         tabIndex={0}
-        className={`ttab${pinned ? ' pinned' : ''}${active ? ' active' : ''}${partner ? ' split-partner' : ''}`}
+        className={`ttab${pinned ? ' pinned' : ''}${active ? ' active' : ''}${partner ? ' split-partner' : ''}${closing.has(item.id) ? ' closing' : ''}`}
         title={pinned ? item.title : undefined}
         onPointerMove={onTabPointerMove}
         onPointerUp={endTabDrag}
         onPointerCancel={endTabDrag}
         onClick={() => {
           if (suppressClick.current) return;
+          // The address bar lives off the row: clicking the tab you are on
+          // opens it, floating in the middle of the window.
+          if (active) {
+            window.dispatchEvent(new CustomEvent('serica:open-command-bar'));
+            return;
+          }
           onSelectTab(item.id);
         }}
         onAuxClick={(e) => {
           if (e.button === 1 && !pinned) {
             e.preventDefault();
             preview.hide();
-            onCloseTab(item.id);
+            closeWithExit(item.id);
           }
         }}
         onKeyDown={(e) => {
@@ -335,7 +463,7 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
             onClick={(e) => {
               e.stopPropagation();
               preview.hide();
-              onCloseTab(item.id);
+              closeWithExit(item.id);
             }}
           >
             <X size={12} />
@@ -353,26 +481,34 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
         role="tablist"
         aria-label="Tabs"
       >
-        <div className="ttab-spaces" role="group" aria-label="Spaces">
-          {view.spaceOrder.map((space) => {
-            const active = space.id === state.activeSpaceId;
-            return (
-              <button
-                key={space.id}
-                type="button"
-                className={`ttab-space${active ? ' active' : ''}`}
-                title={space.name}
-                aria-label={`Space ${space.name}`}
-                aria-pressed={active}
-                onClick={() => !active && onSelectSpace(space.id)}
-              >
-                <SpaceIcon space={space} size={13} />
-                {active && <span className="ttab-space-name">{space.name}</span>}
-              </button>
-            );
-          })}
+        <div className="ttab-who">
+          <button
+            ref={avatarRef}
+            type="button"
+            className="ttab-avatar"
+            title={view.activeSpace ? `${view.activeSpace.name}: switch spaces` : 'Spaces'}
+            aria-label="Spaces and tab search"
+            aria-haspopup="menu"
+            aria-expanded={!!switcher}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setSwitcher((v) => (v ? null : { x: r.left, y: r.bottom + 6 }));
+            }}
+          >
+            <span className="ttab-avatar-disc" style={{ '--space-color': view.activeSpace?.color } as React.CSSProperties}>
+              {view.activeSpace && <SpaceIcon space={view.activeSpace} size={13} />}
+            </span>
+            <ChevronDown size={13} strokeWidth={2.2} className="ttab-chevron" aria-hidden="true" />
+          </button>
         </div>
-        <div className="ttab-divider" aria-hidden="true" />
+        {(view.favorites.length > 0 || view.pinned.length > 0) && (
+          <div className="ttab-apps" role="group" aria-label="Pinned sites">
+            {view.favorites.map(renderApp)}
+            {view.favorites.length > 0 && view.pinned.length > 0 && <span className="ttab-apps-gap" aria-hidden="true" />}
+            {ordered('pinned', view.pinned).map(renderApp)}
+          </div>
+        )}
         <div
           className="ttab-scroll"
           ref={scrollRef}
@@ -380,14 +516,102 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
             if (scrollRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current.scrollLeft += e.deltaY;
           }}
         >
-          {ordered('pinned', view.pinned).map((item) => renderTab(item, true))}
-          {view.pinned.length > 0 && view.today.length > 0 && <div className="ttab-divider small" aria-hidden="true" />}
           {ordered('today', view.today).map((item) => renderTab(item, false))}
           <button type="button" className="ttab-new" onClick={onNewTab} title="New tab (Ctrl+T)" aria-label="New tab">
-            <Plus size={15} />
+            <Plus size={16} strokeWidth={2} />
           </button>
         </div>
+        <div className="ttab-drag" aria-hidden="true" />
+        {windowControls}
       </div>
+
+      {switcher && (
+        <div
+          ref={setSwitcherEl}
+          className="nsb-menu ttab-switcher"
+          role="menu"
+          style={{ left: switcher.x, top: switcher.y, width: 260, maxHeight: `calc(100vh - ${switcher.y + 12}px)`, overflowY: 'auto', visibility: switcherReady ? 'visible' : 'hidden' }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="nsb-menu-item"
+            onClick={() => {
+              setSwitcher(null);
+              onSearchTabs();
+            }}
+          >
+            <Search size={13} />
+            <span>Search tabs</span>
+            <kbd className="nsb-menu-kbd">Ctrl K</kbd>
+          </button>
+          {(
+            [
+              ['new', Plus, 'New tab', 'Ctrl T', onNewTab],
+              ['private', EyeOff, 'New private tab', 'Ctrl Shift N', () => void window.serica?.createPrivateTab?.()],
+              null,
+              ['history', History, 'History', 'Ctrl H', () => emit('serica:open-history')],
+              ['downloads', Download, 'Downloads', 'Ctrl J', () => emit('serica:open-downloads')],
+              ['extensions', Puzzle, 'Extensions', '', () => emit('serica:open-extensions')],
+              null,
+              ['ai', Bot, 'AI assistants', 'Ctrl Shift A', () => emit('serica:open-mcp', 'assistants')],
+              ['shields', Shield, 'Serica Shields', '', () => emit('serica:open-shields')],
+              ['theme', Palette, 'Theme Studio', '', () => emit('serica:open-theme-studio')],
+              ['appearance', Paintbrush, 'Appearance', '', () => emit('serica:open-settings', 'appearance')],
+              ['settings', Settings, 'Settings', 'Ctrl ,', () => emit('serica:open-settings')],
+            ] as const
+          ).map((item, k) =>
+            item === null ? (
+              <div key={`sep-${k}`} className="nsb-menu-sep" role="separator" />
+            ) : (
+              <button
+                key={item[0]}
+                type="button"
+                role="menuitem"
+                className="nsb-menu-item"
+                onClick={() => {
+                  setSwitcher(null);
+                  item[4]();
+                }}
+              >
+                {React.createElement(item[1], { size: 14 })}
+                <span>{item[2]}</span>
+                {item[3] && <kbd className="nsb-menu-kbd">{item[3]}</kbd>}
+              </button>
+            ),
+          )}
+          <div className="nsb-menu-sep" role="separator" />
+          <div className="nsb-menu-label">
+            <Layers size={12} aria-hidden="true" /> Spaces
+          </div>
+          {view.groups.map(({ profile, spaces }) => (
+            <React.Fragment key={profile.id}>
+              {profileCount > 1 && <div className="nsb-menu-label">{profile.name}</div>}
+              {spaces.map((sp) => {
+                const on = sp.id === state.activeSpaceId;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={on}
+                    className={`nsb-menu-item${on ? ' current' : ''}`}
+                    onClick={() => {
+                      setSwitcher(null);
+                      if (!on) onSelectSpace(sp.id);
+                    }}
+                  >
+                    <SpaceIcon space={sp} size={13} />
+                    <span>{sp.name}</span>
+                    {on && <span className="nsb-menu-dot" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
 
       {menu && (
         <div

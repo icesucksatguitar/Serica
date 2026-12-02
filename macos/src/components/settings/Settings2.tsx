@@ -53,7 +53,7 @@ import {
   type UiScale,
 } from '../../shared/settings';
 import type { BrowserSettings, TabState } from '../../types';
-import { TOOLS, normalizePinnedTools, type ToolActions } from '../../shared/tools';
+import { type ToolActions } from '../../shared/tools';
 import { Switch } from '../Switch';
 import { Segmented } from '../home/WidgetEditor';
 import { ProfilesSettings } from '../ProfilesSettings';
@@ -61,17 +61,15 @@ import { AboutSettings } from '../AboutSettings';
 import { CookieSettings } from '../CookieSettings';
 import { PERMISSION_COPY } from '../PermissionPrompt';
 import { Group, Row, searchSettings, SETTINGS_INDEX, type SettingsPage } from './parts';
-import { FocusSettings } from './FocusSettings';
 import { ImportPanel } from './ImportPanel';
 import { HomeBackgroundSettings } from './HomeBackgroundSettings';
 import { SPECIAL_ART } from '../Homescreen';
+import { LayoutCards, ModeCards, ThemeBanner, WidgetManager } from './AppearanceParts';
 
 const PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'General', icon: Gear },
   { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'home', label: 'New Tab', icon: ImageIcon },
   { id: 'tabs', label: 'Tabs', icon: AppWindow },
-  { id: 'focus', label: 'Focus', icon: Target },
   { id: 'spaces', label: 'Spaces & Profiles', icon: Layers },
   { id: 'passwords', label: 'Passwords', icon: KeyRound },
   { id: 'privacy', label: 'Privacy', icon: Shield },
@@ -294,6 +292,8 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
   const [query, setQuery] = useState('');
   const findRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // The header gets its hairline once content passes under it.
+  const [scrolled, setScrolled] = useState(false);
   const results = useMemo(() => searchSettings(query), [query]);
 
   useEffect(() => setPage(initialPage), [initialPage]);
@@ -345,7 +345,6 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
   const topTabs = settings.tabLayout === 'top';
   const uiScale: UiScale = settings.uiScale ?? DEFAULT_UI_SCALE;
   const widgets = settings.homeWidgets ?? DEFAULT_HOME_WIDGETS;
-  const pinnedTools = normalizePinnedTools(settings.pinnedTools);
   const current = PAGES.find((p) => p.id === page)!;
 
   const body = (() => {
@@ -365,15 +364,8 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
               </Row>
             </Group>
             <Group title="Searching" icon={Search}>
-              <Row id="general.search" icon={Search} title="Search engine" detail="For words typed in the address bar">
+              <Row id="general.search" icon={Search} title="Search engine" detail="For words typed in the address bar" wide>
                 <Segmented label="Search engine" value={settings.searchEngine} options={ENGINE_IDS.map((id) => ({ value: id, label: SEARCH_ENGINES[id].label }))} onChange={(searchEngine) => onUpdateSettings({ searchEngine })} />
-              </Row>
-            </Group>
-            <Group title="Downloads" icon={ArrowDownToLine}>
-              <Row id="general.downloads" icon={Download} title="Downloads folder" detail="Files go to your Downloads folder">
-                <button type="button" className="btn" onClick={() => void window.serica?.openDownloadsFolder?.()}>
-                  Open in Finder
-                </button>
               </Row>
             </Group>
           </>
@@ -381,39 +373,20 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
       case 'appearance':
         return (
           <>
-            <Group title="Light and dark" icon={Moon} note="Each space keeps its own appearance and colours.">
-              <Row id="appearance.theme" icon={Sun} title="Appearance" detail="For the space you’re in">
-                <Segmented
-                  label="Appearance"
-                  value={mode}
-                  options={[
-                    { value: 'light', label: 'Light' },
-                    { value: 'dark', label: 'Dark' },
-                    { value: 'auto', label: 'Match macOS' },
-                  ]}
-                  onChange={onSetMode}
-                />
-              </Row>
-              <Row id="appearance.studio" icon={Palette} title="Theme Studio" detail="Curated palettes, your own colour, and how strongly it shows">
-                <span className="s2-swatches" aria-hidden="true">
-                  <span style={{ background: 'var(--theme-backdrop-c1)' }} />
-                  <span style={{ background: 'var(--theme-backdrop-c2)' }} />
-                  <span style={{ background: 'var(--theme-surface-solid)' }} />
-                </span>
-                <button type="button" className="btn" onClick={() => { close(); onOpenThemeStudio(); }}>
-                  Open Theme Studio
-                </button>
-              </Row>
+            <Group title="Light and dark" icon={Moon} note="Each space keeps its own appearance and colours, so this applies to the space you’re in.">
+              <div className="s2-row wide flush" data-setting-id="appearance.theme">
+                <ModeCards value={mode} onChange={onSetMode} />
+              </div>
             </Group>
+            <ThemeBanner onOpen={() => { close(); onOpenThemeStudio(); }} />
             <Group title="Window" icon={Monitor}>
-              <Row id="appearance.layout" icon={topTabs ? PanelTop : PanelLeft} title="Tabs" detail="Down the side, or across the top">
-                <Segmented label="Tabs" value={topTabs ? 'top' : 'sidebar'} options={[{ value: 'sidebar', label: 'Sidebar' }, { value: 'top', label: 'Top' }]} onChange={(tabLayout) => onUpdateSettings({ tabLayout })} />
-              </Row>
+              <div className="s2-row wide flush" data-setting-id="appearance.layout">
+                <LayoutCards value={topTabs ? 'top' : 'sidebar'} onChange={(tabLayout) => onUpdateSettings({ tabLayout })} />
+              </div>
               <Row
                 id="appearance.newtab"
-                icon={Plus}
                 title="New tab (⌘T)"
-                detail={settings.newTabStyle === 'page' ? 'Opens a tab at once, with a search box on its page' : 'A floating address bar; the tab opens once you choose a page'}
+                detail={settings.newTabStyle === 'page' ? 'Opens a tab at once, with the search field ready on its page' : 'A floating address bar; the tab opens once you choose a page'}
               >
                 <Segmented
                   label="New tab"
@@ -422,21 +395,36 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
                   onChange={(newTabStyle) => onUpdateSettings({ newTabStyle })}
                 />
               </Row>
-              <Row id="appearance.topbar" icon={PanelTop} title="Top bar buttons" detail="Flat, or outlined">
+              <Row id="appearance.topbar" title="Top bar buttons" detail="Flat, or outlined">
                 <Segmented label="Top bar buttons" value={settings.topBarStyle === 'pill' ? 'pill' : 'flat'} options={[{ value: 'flat', label: 'Flat' }, { value: 'pill', label: 'Outlined' }]} onChange={(topBarStyle) => onUpdateSettings({ topBarStyle })} />
               </Row>
-              <Row id="appearance.glass" icon={Layers} title="Glass panels" detail="Settings, menus and panels show what is behind them, blurred">
-                <Switch checked={settings.glassPanels !== false} label="Glass panels" onChange={(glassPanels) => onUpdateSettings({ glassPanels })} />
+              {!topTabs && (
+                <Row id="appearance.autohide" title="Hide the top bar on websites" detail="It slides in when the pointer reaches the top edge">
+                  <Switch checked={settings.topBarAutoHide === true} label="Hide the top bar on websites" onChange={(topBarAutoHide) => onUpdateSettings({ topBarAutoHide })} />
+                </Row>
+              )}
+              <Row id="appearance.glass" title="Glass panels" detail="Settings, menus and panels show what is behind them, blurred">
+                <Switch checked={settings.glassPanels === true} label="Glass panels" onChange={(glassPanels) => onUpdateSettings({ glassPanels })} />
               </Row>
-              <Row id="appearance.autohide" icon={PanelTop} title="Hide the top bar on websites" detail="It slides in when the pointer reaches the top edge">
-                <Switch checked={settings.topBarAutoHide === true} label="Hide the top bar on websites" onChange={(topBarAutoHide) => onUpdateSettings({ topBarAutoHide })} />
-              </Row>
-              <Row id="appearance.dock" icon={LayoutGrid} title="Website dock" detail="One-click sites on the right edge; on websites it waits at the edge">
+              <Row id="appearance.dock" title="Website dock" detail="One-click sites on the right edge; on websites it waits at the edge">
                 <Switch checked={settings.rightPinsDockVisible} label="Website dock" onChange={(rightPinsDockVisible) => onUpdateSettings({ rightPinsDockVisible })} />
               </Row>
             </Group>
+            <Group title="New tab" icon={ImageIcon}>
+              <div className="s2-row wide" data-setting-id="appearance.newtab.background">
+                <HomeBackgroundSettings value={settings.homeBackground ?? DEFAULT_HOME_BACKGROUND} onChange={(homeBackground) => onUpdateSettings({ homeBackground })} />
+              </div>
+              <Row id="appearance.newtab.widgets" title="Widgets" detail="Up to four under the greeting. A wide one takes two places">
+                <Switch checked={widgets.enabled} label="Widgets on the new tab" onChange={(enabled) => onUpdateSettings({ homeWidgets: { ...widgets, enabled } })} />
+              </Row>
+              {widgets.enabled && (
+                <div className="s2-row wide">
+                  <WidgetManager widgets={widgets} onChange={(homeWidgets) => onUpdateSettings({ homeWidgets })} />
+                </div>
+              )}
+            </Group>
             <Group title="Text and sizes" icon={Type}>
-              <Row id="appearance.textsize" icon={Type} title="Text size" detail="The interface and newly opened pages">
+              <Row id="appearance.textsize" title="Text size" detail="The interface and newly opened pages">
                 <Segmented
                   label="Text size"
                   value={TEXT_SCALE_OPTIONS.find((o) => Math.abs((settings.textScale ?? 1) - o.value) < 0.001)?.value ?? 1}
@@ -448,57 +436,13 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
                 [
                   ['sidebar', 'Sidebar'],
                   ['dock', 'Website dock'],
-                  ['widgets', 'New-tab widgets'],
-                  ['hero', 'New-tab clock'],
+                  ['widgets', 'New tab widgets'],
                 ] as const
               ).map(([key, label]) => (
-                <Row key={key} id={key === 'sidebar' ? 'appearance.sizes' : `appearance.sizes.${key}`} icon={Gauge} title={label}>
+                <Row key={key} id={key === 'sidebar' ? 'appearance.sizes' : `appearance.sizes.${key}`} title={label}>
                   <Segmented label={`${label} size`} value={nearestScale(uiScale[key])} options={SCALES} onChange={(v) => onUpdateSettings({ uiScale: { ...uiScale, [key]: v } })} />
                 </Row>
               ))}
-            </Group>
-            <Group title="Top bar menu" icon={MousePointer2} note="The ⋯ menu always has light/dark and Settings.">
-              {TOOLS.map((tool) => {
-                const isPinned = pinnedTools.includes(tool.key);
-                return (
-                  <Row key={tool.key} id={tool.key === TOOLS[0].key ? 'appearance.toolsmenu' : `appearance.toolsmenu.${tool.key}`} icon={tool.icon} title={tool.name} detail={tool.hint}>
-                    <Switch checked={isPinned} label={`Show ${tool.name} in the menu`} onChange={(next) => onUpdateSettings({ pinnedTools: next ? [...pinnedTools, tool.key] : pinnedTools.filter((k) => k !== tool.key) })} />
-                  </Row>
-                );
-              })}
-            </Group>
-          </>
-        );
-      case 'home':
-        return (
-          <>
-            <Group title="Background" icon={ImageIcon}>
-              <div className="s2-row wide" data-setting-id="home.background">
-                <HomeBackgroundSettings value={settings.homeBackground ?? DEFAULT_HOME_BACKGROUND} onChange={(homeBackground) => onUpdateSettings({ homeBackground })} />
-              </div>
-            </Group>
-            <Group title="Clock" icon={Clock} note="The clock sits in a bottom corner of every new tab.">
-              <Row id="home.clock.greeting" icon={Clock} title="Greeting" detail="“Good evening” and your name, above the clock.">
-                <Switch checked={widgets.clock.greeting} label="Greeting" onChange={(greeting) => onUpdateSettings({ homeWidgets: { ...widgets, clock: { ...widgets.clock, greeting } } })} />
-              </Row>
-              <Row id="home.clock" icon={Clock} title="24-hour clock">
-                <Switch checked={!widgets.clock.hour12} label="24-hour clock" onChange={(on) => onUpdateSettings({ homeWidgets: { ...widgets, clock: { ...widgets.clock, hour12: !on } } })} />
-              </Row>
-              <Row id="home.clock.seconds" icon={Clock} title="Seconds">
-                <Switch checked={widgets.clock.seconds} label="Seconds" onChange={(seconds) => onUpdateSettings({ homeWidgets: { ...widgets, clock: { ...widgets.clock, seconds } } })} />
-              </Row>
-              <Row id="home.clock.side" icon={Clock} title="Corner">
-                <div className="seg" role="radiogroup" aria-label="Clock corner">
-                  {(['left', 'right'] as const).map((side) => (
-                    <button key={side} type="button" role="radio" aria-checked={widgets.clock.side === side} className={widgets.clock.side === side ? 'on' : ''} onClick={() => onUpdateSettings({ homeWidgets: { ...widgets, clock: { ...widgets.clock, side } } })}>
-                      {side === 'left' ? 'Bottom left' : 'Bottom right'}
-                    </button>
-                  ))}
-                </div>
-              </Row>
-            </Group>
-            <Group title="Widgets" icon={LayoutGrid}>
-              <Row id="home.widgets" icon={LayoutGrid} title={`${widgets.items.length || 'No'} widget${widgets.items.length === 1 ? '' : 's'}`} detail="On a new tab, press and hold a widget, or use Customize at the bottom right, to add, move, resize and set them up" />
             </Group>
           </>
         );
@@ -530,8 +474,6 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
             </Group>
           </>
         );
-      case 'focus':
-        return <FocusSettings />;
       case 'spaces':
         return (
           <div data-setting-id="spaces.profiles">
@@ -664,11 +606,11 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
       case 'about':
         return (
           <>
-            <div data-setting-id="about.version" className="s2-legacy">
+            <div className="s2-about">
               <AboutSettings active />
             </div>
             <Group title="Guides" icon={Info}>
-              <Row id="about.tour" icon={Info} title="Take the tour again" detail="The address bar, the sidebar, widgets, Theme Studio and Focus">
+              <Row id="about.tour" icon={Info} title="Take the tour again" detail="A short look at the new tab, the sidebar and the address bar">
                 <button type="button" className="btn" onClick={() => { close(); onStartTour(); }}>
                   Start the tour
                 </button>
@@ -676,7 +618,7 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
             </Group>
             <Group title="Credits" icon={ImageIcon}>
               <div className="s2-credits" data-setting-id="about.credits">
-                <p>Serica is open source (MIT). It uses Apple’s WebKit, Tauri, Brave’s adblock-rust engine with EasyList, EasyPrivacy and uBlock Origin’s lists, Inter by Rasmus Andersson (SIL Open Font License) and Lucide icons.</p>
+                <p>Serica is open source (MIT). Open-source parts it builds on, with thanks: Apple’s WebKit, Tauri, the adblock-rust filter engine (MPL 2.0) with the EasyList and EasyPrivacy filter lists (CC BY-SA 3.0), the Inter typeface (SIL Open Font License) and Lucide icons.</p>
                 <p>Serica Special re-paints three public-domain works in oil pastel:</p>
                 <ul>
                   {SPECIAL_ART.map((a) => (
@@ -720,14 +662,14 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
             ))}
           </nav>
         </aside>
-        <main className="s2-main">
+        <main className={`s2-main${scrolled ? ' scrolled' : ''}`}>
           <header className="s2-head">
             <h2>{query ? 'Find a setting' : current.label}</h2>
             <button type="button" className="btn btn-quiet btn-icon" aria-label="Close settings" title="Close (Esc)" onClick={close}>
               <X size={16} />
             </button>
           </header>
-          <div className="s2-scroll" ref={scrollRef}>
+          <div className="s2-scroll" ref={scrollRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}>
             {query ? (
               results.length ? (
                 <div className="s2-results" role="list">

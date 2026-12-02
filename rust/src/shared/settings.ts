@@ -77,6 +77,9 @@ export type TabLayout = 'sidebar' | 'top';
 /** Look of the top bar's controls: rounded bordered pills, or flat borderless buttons. */
 export type TopBarStyle = 'pill' | 'flat';
 
+/** Ctrl+T: the floating address bar, or a real tab at once showing the new tab page. */
+export type NewTabStyle = 'floating' | 'page';
+
 /** Text size: scales the interface and is the default zoom for new pages. */
 export const TEXT_SCALE_OPTIONS: readonly { value: number; label: string }[] = Object.freeze([
   { value: 0.9, label: 'Small' },
@@ -93,7 +96,7 @@ function normalizeTextScale(value: unknown): number {
 export interface BrowserSettings {
   adblockEnabled: boolean;
   zenSleepEnabled: boolean;
-  /** Minutes a background tab stays unused before Zen sleeps it. */
+  /** Minutes a background tab stays unused before it is put to sleep. */
   tabSleepMinutes: TabSleepMinutes;
   /** Pop a playing video into picture-in-picture when switching away from its tab. */
   autoPictureInPicture: boolean;
@@ -102,6 +105,7 @@ export interface BrowserSettings {
   /** Vertical sidebar with hover previews, or a horizontal strip of tabs under the top bar. */
   tabLayout: TabLayout;
   topBarStyle: TopBarStyle;
+  newTabStyle: NewTabStyle;
   /** On web pages, hide the top bar until the pointer reaches the top edge. */
   topBarAutoHide: boolean;
   /** Block cookies from sites other than the one in the address bar. */
@@ -146,7 +150,8 @@ export type WidgetKind =
   | 'calendar'
   | 'topsites'
   | 'worldclock'
-  | 'focus'
+  | 'countdown'
+  | 'downloads'
   | `app:${string}`;
 /** Grid sizes in cells (columns x rows): s 2x2, m 4x2, l 4x4, w 8x2. */
 export type WidgetSize = 's' | 'm' | 'l' | 'w';
@@ -174,6 +179,8 @@ export interface WidgetItem {
 
 /** The new-tab page: placed widgets, the clock, and widget data. */
 export interface HomeWidgets {
+  /** Widgets show on the new tab at all (Settings › Appearance › New tab). */
+  enabled: boolean;
   items: WidgetItem[];
   /** Text of each notes widget, by widget id. */
   notes: Record<string, string>;
@@ -184,6 +191,7 @@ export interface HomeWidgets {
 }
 
 export const DEFAULT_HOME_WIDGETS: Readonly<HomeWidgets> = Object.freeze({
+  enabled: false,
   items: [],
   notes: {},
   guideSeen: false,
@@ -191,7 +199,7 @@ export const DEFAULT_HOME_WIDGETS: Readonly<HomeWidgets> = Object.freeze({
 });
 
 const WIDGET_SIZES: readonly WidgetSize[] = ['s', 'm', 'l', 'w'];
-const KNOWN_KINDS = ['github', 'weather', 'notes', 'calendar', 'topsites', 'worldclock', 'focus'];
+const KNOWN_KINDS = ['github', 'weather', 'notes', 'calendar', 'topsites', 'worldclock', 'countdown', 'downloads'];
 
 export interface CellRect {
   x: number;
@@ -278,11 +286,52 @@ function normalizeHomeWidgets(raw: unknown): HomeWidgets {
   }
   const c = o.clock && typeof o.clock === 'object' ? o.clock : {};
   return {
+    // Off for new installs; people who already placed widgets keep seeing them.
+    enabled: typeof o.enabled === 'boolean' ? o.enabled : items.length > 0,
     items,
     notes,
     guideSeen: o.guideSeen === true,
     clock: { hour12: c.hour12 === true, seconds: c.seconds !== false, side: c.side === 'left' ? 'left' : 'right', greeting: c.greeting === true },
   };
+}
+
+/**
+ * The new tab shows widgets in one row of HOME_SLOTS slots: a standard
+ * widget takes one, a wide one two, so turning widgets wide leaves fewer of
+ * them and the page keeps its space.
+ */
+export const HOME_SLOTS = 4;
+
+/** Slots a widget of this size takes: small is standard, every other size is wide. */
+export function widgetSlots(size: WidgetSize): number {
+  return size === 's' ? 1 : 2;
+}
+
+/** The widgets that fit the row, in their saved order (row, then column), and the ones that don't. */
+export function homeRow(items: readonly WidgetItem[]): { shown: WidgetItem[]; hidden: WidgetItem[] } {
+  const ordered = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const shown: WidgetItem[] = [];
+  const hidden: WidgetItem[] = [];
+  let used = 0;
+  for (const it of ordered) {
+    const n = widgetSlots(it.size);
+    if (used + n <= HOME_SLOTS) {
+      shown.push(it);
+      used += n;
+    } else hidden.push(it);
+  }
+  return { shown, hidden };
+}
+
+/** Slots left in the row. */
+export function freeSlots(items: readonly WidgetItem[]): number {
+  return HOME_SLOTS - homeRow(items).shown.reduce((n, it) => n + widgetSlots(it.size), 0);
+}
+
+/** Rewrites saved positions to follow `ids` (the row order set in Settings). */
+export function withOrder(items: readonly WidgetItem[], ids: readonly string[]): WidgetItem[] {
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  return items.map((it) => ({ ...it, x: (pos.get(it.id) ?? ids.length) * 2, y: 0 }));
 }
 
 /** What fills the new-tab page behind the widgets. */
@@ -305,7 +354,7 @@ export interface HomeBackground {
 
 export const DEFAULT_HOME_BACKGROUND: Readonly<HomeBackground> = Object.freeze({
   mode: 'theme' as HomeBackgroundMode,
-  solid: '#1E2A26',
+  solid: '#1F2024',
   gradient: {
     type: 'linear' as const,
     angle: 160,
@@ -402,6 +451,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   pdfDarkMode: true,
   tabLayout: 'sidebar' as TabLayout,
   topBarStyle: 'flat' as TopBarStyle,
+  newTabStyle: 'floating' as NewTabStyle,
   topBarAutoHide: false,
   blockThirdPartyCookies: false,
   clearCookiesOnExit: false,
@@ -419,12 +469,13 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   homeBackground: DEFAULT_HOME_BACKGROUND,
   setupVersion: 0,
   tourDone: false,
-  glassPanels: true,
+  glassPanels: false,
   uiScale: DEFAULT_UI_SCALE,
 });
 
 /** The setup screen this build shows to anyone who hasn't completed it. */
-export const SETUP_VERSION = 2;
+/** Matches SETUP_VERSION in src-tauri/src/onboarding.rs. */
+export const SETUP_VERSION = 3;
 
 function isArchiveIntervalHours(value: unknown): value is ArchiveIntervalHours {
   return (ARCHIVE_INTERVAL_OPTIONS as readonly unknown[]).includes(value);
@@ -539,6 +590,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
       typeof source.pdfDarkMode === 'boolean' ? source.pdfDarkMode : DEFAULT_SETTINGS.pdfDarkMode,
     tabLayout: source.tabLayout === 'top' ? 'top' : 'sidebar',
     topBarStyle: source.topBarStyle === 'pill' ? 'pill' : 'flat',
+    newTabStyle: source.newTabStyle === 'page' ? 'page' : 'floating',
     topBarAutoHide:
       typeof source.topBarAutoHide === 'boolean' ? source.topBarAutoHide : DEFAULT_SETTINGS.topBarAutoHide,
     blockThirdPartyCookies: source.blockThirdPartyCookies === true,
@@ -563,7 +615,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     homeBackground: normalizeHomeBackground(source.homeBackground),
     setupVersion: typeof source.setupVersion === 'number' && Number.isFinite(source.setupVersion) ? Math.max(0, Math.floor(source.setupVersion)) : 0,
     tourDone: source.tourDone === true,
-    glassPanels: source.glassPanels !== false,
+    glassPanels: source.glassPanels === true,
     uiScale: normalizeUiScale(source.uiScale),
   };
 }

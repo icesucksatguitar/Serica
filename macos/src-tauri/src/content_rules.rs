@@ -23,23 +23,20 @@ use std::rc::Rc;
 
 /// Identifiers of Shields' compiled lists start with this.
 pub const SHIELDS_PREFIX: &str = "serica-shields";
+/// Focus Mode (removed) compiled its own list under this prefix; old ones are pruned at start.
 const FOCUS_PREFIX: &str = "serica-focus";
 
 struct Controller {
     ucc: Weak<WKUserContentController>,
     /// Shields' lists are on it (its page's site is not allowed).
     shields: Cell<bool>,
-    /// The assistant drawer: Focus Mode only.
-    focus_only: bool,
 }
 
 thread_local! {
     static SHIELDS: RefCell<Vec<Retained<WKContentRuleList>>> = const { RefCell::new(Vec::new()) };
-    static FOCUS: RefCell<Option<Retained<WKContentRuleList>>> = const { RefCell::new(None) };
     static CONTROLLERS: RefCell<Vec<Controller>> = const { RefCell::new(Vec::new()) };
     /// Shields switched on in Settings.
     static ENABLED: Cell<bool> = const { Cell::new(true) };
-    static FOCUS_SEQ: Cell<u64> = const { Cell::new(0) };
 }
 
 fn store() -> Retained<WKContentRuleListStore> {
@@ -66,15 +63,8 @@ pub fn attach(ucc: &WKUserContentController) {
         if on {
             SHIELDS.with(|s| s.borrow().iter().for_each(|l| ucc.addContentRuleList(l)));
         }
-        FOCUS.with(|f| f.borrow().as_ref().map(|l| ucc.addContentRuleList(l)));
     }
-    CONTROLLERS.with(|c| c.borrow_mut().push(Controller { ucc: Weak::from(ucc), shields: Cell::new(on), focus_only: false }));
-}
-
-/// The assistant drawer's controller: Focus Mode's list only.
-pub fn attach_focus_only(ucc: &WKUserContentController) {
-    unsafe { FOCUS.with(|f| f.borrow().as_ref().map(|l| ucc.addContentRuleList(l))) };
-    CONTROLLERS.with(|c| c.borrow_mut().push(Controller { ucc: Weak::from(ucc), shields: Cell::new(false), focus_only: true }));
+    CONTROLLERS.with(|c| c.borrow_mut().push(Controller { ucc: Weak::from(ucc), shields: Cell::new(on) }));
 }
 
 /// Shields on or off for the page a tab is about to load (off on sites the
@@ -84,7 +74,7 @@ pub fn set_tab_shields(ucc: &WKUserContentController, active: bool) {
     CONTROLLERS.with(|c| {
         let c = c.borrow();
         let Some(x) = c.iter().find(|x| x.ucc.load().is_some_and(|u| std::ptr::eq(&*u, ucc))) else { return };
-        if x.focus_only || x.shields.get() == want {
+        if x.shields.get() == want {
             return;
         }
         x.shields.set(want);
@@ -110,7 +100,7 @@ pub fn set_enabled(handle: &tauri::AppHandle, on: bool) {
             return;
         }
         live_controllers(|u, x| {
-            if x.focus_only || x.shields.get() == on {
+            if x.shields.get() == on {
                 return;
             }
             x.shields.set(on);
@@ -286,46 +276,6 @@ pub fn rebuild(app: &Shared) {
         .ok();
 }
 
-/// Focus Mode's rules changed: its list follows (or goes).
-pub fn update_focus(app: &Shared) {
-    let rules = app.focus.snapshot().map(|c| c.content_rules()).unwrap_or_default();
-    post_main(&app.handle, move || {
-        let seq = FOCUS_SEQ.with(|s| {
-            s.set(s.get() + 1);
-            s.get()
-        });
-        let apply = move |list: Option<Retained<WKContentRuleList>>| {
-            // A newer change already won.
-            if FOCUS_SEQ.with(|s| s.get()) != seq {
-                return;
-            }
-            let old = FOCUS.with(|f| std::mem::replace(&mut *f.borrow_mut(), list.clone()));
-            live_controllers(|u, _| unsafe {
-                if let Some(o) = &old {
-                    u.removeContentRuleList(o);
-                }
-                if let Some(n) = &list {
-                    u.addContentRuleList(n);
-                }
-            });
-        };
-        if rules.is_empty() {
-            apply(None);
-            prune(FOCUS_PREFIX, Vec::new());
-            return;
-        }
-        let src = serde_json::to_string(&rules).unwrap_or_else(|_| "[]".into());
-        use sha2::Digest;
-        let hash: String = sha2::Sha256::digest(src.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
-        let id = format!("{FOCUS_PREFIX}-{hash}");
-        let keep = vec![id.clone()];
-        compile(vec![id], vec![src], move |lists| {
-            apply(lists.into_iter().next());
-            prune(FOCUS_PREFIX, keep);
-        });
-    });
-}
-
 /// At start: the hooks, then the lists from the cache (or compiled now).
 pub fn start(app: &Shared) {
     let a = app.clone();
@@ -333,7 +283,8 @@ pub fn start(app: &Shared) {
     let on = app.shields.enabled();
     post_main(&app.handle, move || ENABLED.with(|e| e.set(on)));
     rebuild(app);
-    update_focus(app);
+    // Lists Focus Mode left in WebKit's store before it was removed.
+    post_main(&app.handle, || prune(FOCUS_PREFIX, Vec::new()));
 }
 
 /// A blocked request's kind, from its URL (WebKit doesn't say), for the

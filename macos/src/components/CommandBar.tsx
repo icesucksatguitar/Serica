@@ -8,6 +8,8 @@ interface CommandBarProps {
   spaces: Space[];
   onClose: () => void;
   onNavigate: (url: string) => void;
+  /** Opened from the address (⌘L, or the current tab): the page's address, selected. */
+  initialQuery?: string;
   onSelectTab: (id: string) => void;
   onCreateTab: (url?: string) => void;
   onToggleShields: () => void;
@@ -93,6 +95,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   spaces,
   onClose,
   onNavigate,
+  initialQuery,
   onSelectTab,
   onCreateTab,
   onToggleShields,
@@ -162,10 +165,14 @@ export const CommandBar: React.FC<CommandBarProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setQuery('');
+      setQuery(initialQuery ?? '');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 30);
+      setTimeout(() => {
+        inputRef.current?.focus();
+        if (initialQuery) inputRef.current?.select();
+      }, 30);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   useEffect(() => {
