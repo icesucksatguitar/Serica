@@ -341,9 +341,6 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
                   <Switch checked={settings.topBarAutoHide === true} label="Hide the top bar on websites" onChange={(topBarAutoHide) => onUpdateSettings({ topBarAutoHide })} />
                 </Row>
               )}
-              <Row id="appearance.glass" title="Glass panels" detail="Settings, menus and panels show what is behind them, blurred">
-                <Switch checked={settings.glassPanels === true} label="Glass panels" onChange={(glassPanels) => onUpdateSettings({ glassPanels })} />
-              </Row>
               <Row id="appearance.dock" title="Website dock" detail="One-click sites on the right edge; on websites it waits at the edge">
                 <Switch checked={settings.rightPinsDockVisible} label="Website dock" onChange={(rightPinsDockVisible) => onUpdateSettings({ rightPinsDockVisible })} />
               </Row>

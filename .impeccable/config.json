@@ -1,0 +1,36 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "rust/src/styles/toptabs.css",
+          "macos/src/styles/toptabs.css"
+        ],
+        "createdAt": "2026-12-01T20:37:37.809Z",
+        "reason": "Claude: L242 is the 1px hairline separator between resting top tabs (Chrome-style tab dividers), not an accent bar"
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "var(--spring-glide)",
+        "createdAt": "2026-12-02T01:53:29.580Z",
+        "reason": "Claude: prompt.md requires spring-physics animation with rebounds; overshoot capped at 12% by tools/tests/motion.test.ts"
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "var(--spring-snap)",
+        "createdAt": "2026-12-02T01:53:29.713Z",
+        "reason": "Claude: prompt.md requires spring-physics animation with rebounds; overshoot capped at 12% by tools/tests/motion.test.ts"
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "var(--spring-lift)",
+        "createdAt": "2026-12-02T01:53:29.854Z",
+        "reason": "Claude: prompt.md requires spring-physics animation with rebounds; overshoot capped at 12% by tools/tests/motion.test.ts"
+      }
+    ]
+  }
+}

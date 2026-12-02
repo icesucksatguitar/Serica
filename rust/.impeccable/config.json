@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/styles/toptabs.css"
+        ],
+        "createdAt": "2026-12-02T06:52:31.344Z",
+        "reason": "Claude triage: toptabs.css L245 is the existing 1px separator between resting top tabs (pre-dates this session), not an accent bar on a rounded box"
+      }
+    ]
+  }
+}

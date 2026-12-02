@@ -1,5 +1,6 @@
 import { SpaceEditor } from './SpaceEditor';
 import { SidebarLibrary } from './SidebarLibrary';
+import { isFreshTab, noteTabs } from '../utils/freshTabs';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
@@ -320,8 +321,6 @@ const clampMenu = (x: number, y: number, width = MENU_WIDTH, height = 300) => ({
 const MENU_WIDTH = 210;
 /** Gap between the floating sidebar and the window's edges. */
 const SIDEBAR_INSET = 8;
-/** Width of the sidebar while the Library is open. */
-const LIBRARY_WIDTH = 400;
 
 const SIDEBAR_GUIDE: GuideStep[] = [
   {
@@ -377,9 +376,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // --- Sidebar Resizing (R12.11) -------------------------------------------
   const [isResizing, setIsResizing] = useState(false);
   const startXRef = useRef(0);
-  // The Library opens inside the sidebar, which widens to give its list room.
+  // The Library opens inside the sidebar at its own width. It used to widen
+  // the sidebar, which moved the page's cut-out mid-animation and showed a
+  // black bar and stale page pieces beside it.
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const effWidth = libraryOpen ? Math.max(sidebarWidth ?? 240, LIBRARY_WIDTH) : sidebarWidth ?? 240;
+  const effWidth = sidebarWidth ?? 240;
   const startWidthRef = useRef(sidebarWidth ?? 240);
 
   const handleResizeStart = (e: React.MouseEvent) => {
@@ -437,6 +438,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // Drag and drop (R17): renders the optimistic layout while dragging/committing.
   const drag = useSidebarDrag(state, actions.moveTab);
   const view = useMemo(() => buildSidebarView(drag.displayState), [drag.displayState]);
+  noteTabs(state.tabs.map((t) => t.id));
   const { activeSpaceId, activeTabId } = state;
 
   // --- Auto-hide (R12.4) -----------------------------------------------------
@@ -1102,7 +1104,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     // The other half of the split on screen is on screen too: lit like the active row.
     const partner = !active && !!place.split?.onScreen;
     // Sleeping tabs look like any other: memory is freed in the background.
-    const cls = `nsb-tab ${active ? 'active' : ''} ${partner ? 'split-partner' : ''} ${item.tab?.unloaded ? 'unloaded' : ''}`;
+    const cls = `nsb-tab ${active ? 'active' : ''} ${partner ? 'split-partner' : ''} ${item.tab?.unloaded ? 'unloaded' : ''}${isFreshTab(item.tab?.id) ? ' is-new' : ''}`;
     const content = (
       <>
         <span className="nsb-tab-favicon">
@@ -1593,7 +1595,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         </div>
         {/* The foot: the Library, the space dots, and a new space. */}
         <div className="nsb-foot">
-          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Library: downloads, history, media, spaces, AI and extensions" aria-label="Library" aria-pressed={libraryOpen} onClick={() => setLibraryOpen((o) => !o)}>
+          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Library: pinned, downloads, history, media, spaces, AI and extensions" aria-label="Library" aria-pressed={libraryOpen} onClick={() => setLibraryOpen((o) => !o)}>
             <Library size={16} strokeWidth={1.8} />
           </button>
           {dotSlots.length > 1 ? (
@@ -1617,6 +1619,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             spaces={view.spaceOrder}
             tabs={state.tabs}
             activeSpaceId={activeSpaceId}
+            activeTab={state.tabs.find((t) => t.id === state.activeTabId)}
             onClose={() => setLibraryOpen(false)}
             onSelectTab={(id) => actions.selectTab(id)}
             onSelectSpace={(id) => {

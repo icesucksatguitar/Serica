@@ -214,8 +214,11 @@
   font-weight: 400;
   opacity: 1;
   cursor: default;
-  animation: ttab-open var(--dur-glide) var(--spring-glide) both;
   transition: color var(--dur-fast) var(--ease-out);
+}
+/* Only a tab just opened grows in; one that re-mounts stays put. */
+.arc-app-shell.top-tabs-mode .ttab.is-new {
+  animation: ttab-open var(--dur-glide) var(--spring-glide) both;
 }
 /* Hover: a soft rounded wash inset from the tab's edges. */
 .arc-app-shell.top-tabs-mode .ttab:not(.active)::before {
@@ -497,4 +500,46 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+/* ---- Pins in the space menu --------------------------------------------
+   Each pinned page or file is a menu row; its × (shown on hover) unpins it. */
+.ttab-pin-row {
+  position: relative;
+}
+.ttab-pin-row > .nsb-menu-item {
+  width: 100%;
+  padding-right: 30px;
+}
+.ttab-pin-row > .nsb-menu-item .ttab-favicon,
+.ttab-pin-row > .nsb-menu-item .ttab-favicon-fallback {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ttab-pin-remove {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  opacity: 0;
+  transform: translate3d(0, -50%, 0);
+  cursor: default;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.ttab-pin-row:hover > .ttab-pin-remove,
+.ttab-pin-remove:focus-visible {
+  opacity: 1;
+}
+.ttab-pin-remove:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
 }

@@ -416,3 +416,8 @@
     animation-name: home-fade;
   }
 }
+
+/* After the first new tab of a session, the page is simply there. */
+:root[data-home-seen] :is(.home-greeting, .home-search, .home-widget, .home-widget .w-body, .home-date, .home-shields, .home-art-credit, .wgrid2-cells span, .wboard-bar2) {
+  animation: none;
+}

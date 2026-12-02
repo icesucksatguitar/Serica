@@ -59,7 +59,6 @@ import './styles/settings2.css';
 import './styles/ai.css';
 import './styles/setup.css';
 import './styles/window-controls.css';
-import './styles/glass.css';
 import './styles/motion.css';
 import './styles/toptabs.css';
 import './styles/home3.css';
@@ -275,10 +274,6 @@ export function App() {
     document.documentElement.setAttribute('data-reduced-effects', isReducedEffects ? 'on' : 'off');
   }, [isReducedEffects]);
 
-  // Glass panels: off by default; enabled when switched on and effects aren't reduced.
-  useEffect(() => {
-    document.documentElement.setAttribute('data-glass', settings.glassPanels === true && !isReducedEffects ? 'on' : 'off');
-  }, [settings.glassPanels, isReducedEffects]);
 
   // Active webpage detection: on web pages, the viewport is pulled down below the top bar
   // so window controls, tabs, and site navigation controls never collide.
@@ -988,9 +983,19 @@ const handleVpnCheckIp = useCallback(async () => {
 }, []);
 
 // The controls panel stands in for the video; hide it while the video has its own PiP window.
+// Only real listening or watching counts: a muted or silent clip (GitHub's
+// and many sites' looping background videos), or a short loop, never brings
+// it up. The tab has to be playing sound right now, too.
+const mediaTabAudible = Boolean(activeMediaState && state.tabs.find((t) => t.id === activeMediaState.tabId)?.hasActiveMedia);
+const mediaIsReal =
+  !!activeMediaState &&
+  activeMediaState.volume > 0 &&
+  (activeMediaState.duration === 0 || activeMediaState.duration >= 30);
 const shouldShowMiniPlayer =
   activeMediaState &&
   activeMediaState.isPlaying &&
+  mediaTabAudible &&
+  mediaIsReal &&
   !activeMediaState.inPip &&
   activeMediaState.tabId !== state.activeTabId;
 

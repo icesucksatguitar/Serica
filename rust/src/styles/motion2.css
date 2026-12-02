@@ -63,8 +63,12 @@
   }
 }
 
-/* Sidebar tabs: new ones grow in; the list makes room on a spring. */
+/* Sidebar tabs: only a tab just opened grows in. Rows that re-mount (the
+   sidebar sliding back, a space switch) stay put instead of replaying it. */
 .nsb-tab {
+  animation: none;
+}
+.nsb-tab.is-new {
   animation: nsb-tab-in var(--dur-glide) var(--spring-glide) both;
 }
 @keyframes nsb-tab-in {
@@ -132,4 +136,16 @@ textarea {
   opacity: 0;
   transform: scale(0.98);
   transition: none;
+}
+
+/* ---- Solid panels ----------------------------------------------------------
+   Panels never blur what is behind them. Their fills are opaque already, so a
+   backdrop blur only cost work on every frame of the entrance and flickered
+   as the page behind was swapped for its snapshot. */
+:is(.mcp-drawer, .s2-head, .nsb-preview, .settings2, .sheet, .modal-content-card, .command-bar-card-wrapper, .nsb-menu, .theme-popover-card, .whats-new) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.s2-head {
+  background: var(--ui-bg);
 }
