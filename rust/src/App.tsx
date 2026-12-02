@@ -4,7 +4,8 @@ import { useProfiles } from './hooks/useProfiles';
 import { Sidebar } from './components/Sidebar';
 import { buildSidebarView } from './utils/sidebarModel';
 import { selectSpaceByIndex } from './shared/layout';
-import { FloatingUrlPill } from './components/FloatingUrlPill';
+import { FloatingUrlPill, type FloatingUrlPillProps } from './components/FloatingUrlPill';
+import { SiteControls, type SiteControlsProps, type SiteControlsVariant } from './components/SiteControls';
 import { BrowserViewport } from './components/BrowserViewport';
 import { RightPinsDock, type PinnedSite } from './components/RightPinsDock';
 import { TopTabStrip } from './components/TopTabStrip';
@@ -1104,6 +1105,11 @@ const endTopBarPeek = useCallback(() => {
 useEffect(() => {
   if (!topBarHidden) setTopBarPeek(false);
 }, [topBarHidden]);
+// Site controls live in exactly one host (computeLayout). With the top bar
+// hidden and no sidebar to carry them ('floating'), a peeked top bar shows
+// them, and Ctrl+L opens the address field as always.
+const topBarHostsControls =
+  layout.siteControlsHost === 'topbar' || layout.siteControlsHost === 'slim-topbar' || (layout.siteControlsHost === 'floating' && topBarShown);
 // Where the page starts (computeLayout: below the bar, or the 8px frame when hidden).
 const contentTop = isHtmlFullscreen ? 0 : layout.chromeTop;
 const sidebarWidth = layoutState.sidebar.width;
@@ -1256,6 +1262,28 @@ const shellStyle = {
   '--app-content-top': `${contentTop}px`,
 } as React.CSSProperties;
 
+const urlPillProps: FloatingUrlPillProps = {
+  url: activeTab?.url,
+  isLoading: activeTab?.isLoading,
+  zoomFactor: activeTab?.zoomFactor,
+  defaultZoom: settings.textScale,
+  onClick: () => setIsCommandBarOpen(true),
+  onResetZoom: () => window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'reset' })),
+  onOpenFind: () => dispatchSiteAction('open-find'),
+  tabId: activeTab?.id,
+  pdfDarkKey: `${isDarkMode}-${settings.pdfDarkMode}`,
+  isPrivate: activeTab?.private === true,
+};
+const siteControlsProps = (variant: SiteControlsVariant): SiteControlsProps => ({
+  variant,
+  canGoBack: Boolean(activeTab?.canGoBack),
+  canGoForward: Boolean(activeTab?.canGoForward),
+  isLoading: Boolean(activeTab?.isLoading),
+  onPage: isWebpage,
+  onAction: (action) => dispatchSiteAction(action),
+  url: urlPillProps,
+});
+
 // Minimize, maximize and close: on the tab row in top-tabs mode, at the end
 // of the top bar otherwise.
 const windowControls = (
@@ -1318,6 +1346,7 @@ return (
         onUpdateSidebarWidth={setSidebarWidth}
         onUpdateSidebarState={updateSidebarSettings}
         scale={settings.uiScale?.sidebar ?? 1}
+        siteControls={layout.siteControlsHost === 'sidebar' ? <SiteControls {...siteControlsProps('sidebar')} /> : undefined}
       />
     )}
 
@@ -1355,53 +1384,8 @@ return (
         </button>
         )}
 
-        {/* Compact Site Navigation Controls */}
-        <div className="site-nav-controls" role="group" aria-label="Site controls">
-          <button
-            type="button"
-            className="site-nav-btn"
-            onClick={() => dispatchSiteAction('back')}
-            disabled={!isWebpage || !activeTab?.canGoBack}
-            title="Back (Alt+Left / Two-finger Swipe Left)"
-            aria-label="Go Back"
-          >
-            <ArrowLeft size={14} strokeWidth={2.1} />
-          </button>
-          <button
-            type="button"
-            className="site-nav-btn"
-            onClick={() => dispatchSiteAction('forward')}
-            disabled={!isWebpage || !activeTab?.canGoForward}
-            title="Forward (Alt+Right / Two-finger Swipe Right)"
-            aria-label="Go Forward"
-          >
-            <ArrowRight size={14} strokeWidth={2.1} />
-          </button>
-          <button
-            type="button"
-            className="site-nav-btn"
-            onClick={() => dispatchSiteAction(activeTab?.isLoading ? 'stop' : 'reload')}
-            disabled={!isWebpage}
-            title={activeTab?.isLoading ? 'Stop Loading (Esc)' : 'Reload Page (Ctrl+R)'}
-            aria-label={activeTab?.isLoading ? 'Stop Loading' : 'Reload Page'}
-          >
-            {activeTab?.isLoading ? (
-              <X size={14} strokeWidth={2.2} />
-            ) : (
-              <RotateCw size={13.5} strokeWidth={2.1} />
-            )}
-          </button>
-          <button
-            type="button"
-            className="site-nav-btn"
-            onClick={() => dispatchSiteAction('home')}
-            disabled={!isWebpage}
-            title="Homescreen (Alt+Home)"
-            aria-label="Home"
-          >
-            <Home size={13.5} strokeWidth={2.1} />
-          </button>
-        </div>
+        {/* Site controls: here only when the layout makes the top bar their host. */}
+        {topBarHostsControls && <SiteControls {...siteControlsProps(topBarMode === 'slim' ? 'slim' : 'topbar')} />}
         {/* Top tabs have their own + beside the tabs. */}
         {!topTabs && (
           <button
@@ -1416,19 +1400,8 @@ return (
         )}
       </aside>
 
-      {/* Top Center Floating URL Pill */}
-      <FloatingUrlPill
-        url={activeTab?.url}
-        isLoading={activeTab?.isLoading}
-        zoomFactor={activeTab?.zoomFactor}
-        defaultZoom={settings.textScale}
-        onClick={() => setIsCommandBarOpen(true)}
-        onResetZoom={() => window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'reset' }))}
-        onOpenFind={() => dispatchSiteAction('open-find')}
-        tabId={activeTab?.id}
-        pdfDarkKey={`${isDarkMode}-${settings.pdfDarkMode}`}
-        isPrivate={activeTab?.private === true}
-      />
+      {/* The address, centred: with the other site controls in the top bar. */}
+      {topBarHostsControls ? <FloatingUrlPill {...urlPillProps} /> : <div className="top-floating-url-spacer" />}
 
       {/* Top right: status pills and the browser menu, then the window controls */}
       <div className="minimal-top-right-cluster">

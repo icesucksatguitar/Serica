@@ -158,6 +158,8 @@ export interface SidebarProps {
   scale?: number;
   /** Called with whether the sidebar is on screen (auto-hide mode). */
   onShownChange?: (shown: boolean) => void;
+  /** Site controls, when the layout makes the sidebar their host (top bar hidden). */
+  siteControls?: React.ReactNode;
 }
 
 // ---------------------------------------------------------------------------
@@ -381,6 +383,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   livePage = false,
   scale = 1,
   onShownChange,
+  siteControls,
 }) => {
   // --- Sidebar Resizing (R12.11) -------------------------------------------
   const [isResizing, setIsResizing] = useState(false);
@@ -1418,6 +1421,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         {/* The toolbar row: the top bar's left controls rest here while the
             sidebar is open (see chrome.css, "absorption"). */}
         {autoHide && <div className="nsb-chrome-row" aria-hidden="true" />}
+        {siteControls && <div className="nsb-site-controls">{siteControls}</div>}
         {/* Active space: name, icon and color (R13.6) */}
         <div className="nsb-header">
           {activeSpace && (

@@ -12,11 +12,11 @@ Branch `overhaul` (from 0.5.9, `2f9cf4c`). Commits so far:
 
 Done: Item 8 (store, machine, pure layout, single bounds owner, dev invariants, 10k fuzz test, persistence before first paint) and Item 1 (sidebar never over a live page; capture probe clean, see SIDEBAR_ARTIFACTS.md "After").
 
+Also done: Item 5 (`9794a4d`: modes, Settings → Appearance → Top bar, right-click menu on the bar, Ctrl+Shift+B, persistence tests) and Item 4 (`SiteControls.tsx`: one component; `layout.siteControlsHost` picks the top bar, slim bar or sidebar; FLIP move and focus carried between hosts; with the bar hidden and no sidebar, a peeked bar or Ctrl+L shows them).
+
 Still to do in Phase 3:
-1. **Item 5, the rest.** The modes exist in the store, settings (`topBarMode`) and the shortcut. Left: the slim look (32px, 24px buttons, centred read-only domain + path at 12px `--text-secondary` that turns into the editable field on click or Ctrl+L): CSS on `.floating-top-chrome-capsule.topbar-mode-slim`. Then the 3-way control in Settings → Appearance (`Settings2.tsx:345` still has the old "Hide the top bar on websites" switch bound to `topBarAutoHide`), the top bar's right-click menu, and a test for persistence across restart.
-2. **Item 4.** One `<SiteControls variant>` component; its host comes from `layout.siteControlsHost` (`computeLayout.ts`). Today the controls are inline in App.tsx's `.macos-window-controls-cluster` and "absorbed" into the sidebar row by CSS (`sidebar-covering`). Add the sidebar variant (28px nav buttons above a 32px URL field) and the `floating` host (Ctrl+L field when the top bar is hidden and the sidebar closed), with a FLIP move between hosts and focus/caret carried over.
-3. **macOS port** (`macos/`): not started for any phase. `clip_mac.rs` and the overlay sidebar are still there.
-4. Cleanup: Sidebar.tsx has dead constants and helpers from the hole code (`SLIDE_IN_MS`, `FRESH_VIDEO_CAPTURE`, `nextFrames`, `sleepMs`, the `.nsb-snap` CSS). Run `tsc --noUnusedLocals` on it.
+1. **macOS port** (`macos/`): not started for any phase. `clip_mac.rs` and the overlay sidebar are still there.
+2. Cleanup: Sidebar.tsx has dead constants and helpers from the hole code (`SLIDE_IN_MS`, `FRESH_VIDEO_CAPTURE`, `nextFrames`, `sleepMs`, the `.nsb-snap` CSS). Run `tsc --noUnusedLocals` on it.
 
 ## Then
 

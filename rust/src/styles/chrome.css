@@ -626,3 +626,42 @@ body.split-dropping .nsb-drag-ghost {
 .floating-top-chrome-capsule.topbar-mode-slim .top-floating-url-pill:hover {
   background: var(--bg-hover);
 }
+
+/* ---- Site controls (brief item 4) ------------------------------------------
+   One component; computeLayout picks the host. In the top bar the buttons sit
+   in the left cluster and the address in the centre. In the sidebar (top bar
+   hidden) they sit at its top: 28px buttons above a full-width 32px address. */
+.site-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.top-floating-url-spacer {
+  flex: 1 1 auto;
+}
+.nsb-site-controls {
+  padding: 0 var(--space-2) var(--space-2);
+}
+.site-controls-sidebar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1-5);
+}
+.site-controls-sidebar .site-nav-controls {
+  display: flex;
+  gap: var(--space-1);
+}
+.site-controls-sidebar .site-nav-btn {
+  width: var(--hit-icon);
+  height: var(--hit-icon);
+  border-radius: var(--radius-md);
+}
+.site-controls-sidebar .top-floating-url-pill {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 32px;
+  justify-content: flex-start;
+  font-size: var(--text-12);
+  border-radius: var(--radius-md);
+}
