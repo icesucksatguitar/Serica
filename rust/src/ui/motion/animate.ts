@@ -11,6 +11,7 @@ export interface AnimateOptions {
   durationMs?: number;
   ease?: EasingToken;
   easing?: string;
+  delayMs?: number;
   fill?: FillMode;
   /** How reduced motion behaves: `'fade'` clamps to <= 100ms opacity-only; `'instant'` completes in 0ms. */
   reduce?: 'fade' | 'instant';
@@ -70,7 +71,15 @@ export function animate(
   const reduced = reduceMotion();
   const baseMs = opts.durationMs ?? duration[opts.token ?? 'fast'];
   const ms = reduced ? (opts.reduce === 'instant' || opts.token === 'instant' ? 0 : Math.min(100, baseMs)) : baseMs;
-  const curve = opts.easing ?? easing[opts.ease ?? 'out'];
+  const rawCurve = opts.easing ?? easing[opts.ease ?? 'out'];
+  const curve =
+    rawCurve === 'var(--ease-out)'
+      ? easing.out
+      : rawCurve === 'var(--ease-in)'
+        ? easing.in
+        : rawCurve === 'var(--ease-inout)'
+          ? easing.inout
+          : rawCurve;
 
   const prev = activeAnimations.get(el);
   let interrupted = false;
@@ -102,8 +111,9 @@ export function animate(
 
   const anim = (el as HTMLElement).animate(frames, {
     duration: ms,
+    delay: reduced ? 0 : opts.delayMs ?? 0,
     easing: curve,
-    fill: opts.fill ?? 'none',
+    fill: opts.fill ?? (opts.delayMs && !reduced ? 'backwards' : 'none'),
   });
   activeAnimations.set(el, anim);
 

@@ -40,30 +40,28 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import {
   ARCHIVE_INTERVAL_OPTIONS,
-  DEFAULT_HOME_BACKGROUND,
-  DEFAULT_HOME_WIDGETS,
+  DEFAULT_SEARCH_QOL,
   DEFAULT_UI_SCALE,
   SEARCH_ENGINES,
   TAB_SLEEP_OPTIONS,
   TEXT_SCALE_OPTIONS,
   type ArchiveIntervalHours,
   type SearchEngineId,
+  type SearchQolSettings,
   type TabSleepMinutes,
   type UiScale,
 } from '../../shared/settings';
 import type { BrowserSettings, TabState } from '../../types';
 import { type ToolActions } from '../../shared/tools';
 import { Switch } from '../Switch';
-import { Segmented } from '../home/WidgetEditor';
+import { Segmented } from '../Segmented';
 import { ProfilesSettings } from '../ProfilesSettings';
 import { AboutSettings } from '../AboutSettings';
 import { CookieSettings } from '../CookieSettings';
 import { PERMISSION_COPY } from '../PermissionPrompt';
 import { Group, Row, searchSettings, SETTINGS_INDEX, type SettingsPage } from './parts';
 import { ImportPanel } from './ImportPanel';
-import { HomeBackgroundSettings } from './HomeBackgroundSettings';
-import { SPECIAL_ART } from '../Homescreen';
-import { LayoutCards, ModeCards, ThemeBanner, WidgetManager } from './AppearanceParts';
+import { LayoutCards, ModeCards, ThemeBanner } from './AppearanceParts';
 
 const PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'General', icon: Gear },
@@ -282,7 +280,7 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
   };
   const topTabs = settings.tabLayout === 'top';
   const uiScale: UiScale = settings.uiScale ?? DEFAULT_UI_SCALE;
-  const widgets = settings.homeWidgets ?? DEFAULT_HOME_WIDGETS;
+  const searchQol: SearchQolSettings = settings.searchBarQol ?? DEFAULT_SEARCH_QOL;
   const current = PAGES.find((p) => p.id === page)!;
 
   const body = (() => {
@@ -359,21 +357,34 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
                 <Switch checked={settings.rightPinsDockVisible} label="Website dock" onChange={(rightPinsDockVisible) => onUpdateSettings({ rightPinsDockVisible })} />
               </Row>
             </Group>
-            <Group title="New tab" icon={ImageIcon}>
-              <div className="s2-row wide" data-setting-id="appearance.newtab.background">
-                <HomeBackgroundSettings value={settings.homeBackground ?? DEFAULT_HOME_BACKGROUND} onChange={(homeBackground) => onUpdateSettings({ homeBackground })} />
-              </div>
+            <Group title="New tab & search helpers" icon={ImageIcon}>
               <Row id="appearance.newtab.greeting" title="Greeting" detail="Show the time-of-day greeting headline above the search bar">
                 <Switch checked={settings.homeGreeting !== false} label="Show homepage greeting" onChange={(homeGreeting) => onUpdateSettings({ homeGreeting })} />
               </Row>
-              <Row id="appearance.newtab.widgets" title="Widgets" detail="Up to four under the greeting. A wide one takes two places">
-                <Switch checked={widgets.enabled} label="Widgets on the new tab" onChange={(enabled) => onUpdateSettings({ homeWidgets: { ...widgets, enabled } })} />
+              <Row id="search.qol.recentlyClosed" title="Recently closed" detail="Show up to three recently closed tabs when the new-tab bar is empty and focused">
+                <Switch checked={searchQol.recentlyClosed} label="Recently closed" onChange={(recentlyClosed) => onUpdateSettings({ searchBarQol: { ...searchQol, recentlyClosed } })} />
               </Row>
-              {widgets.enabled && (
-                <div className="s2-row wide">
-                  <WidgetManager widgets={widgets} onChange={(homeWidgets) => onUpdateSettings({ homeWidgets })} />
-                </div>
-              )}
+              <Row id="search.qol.clipboardUrl" title="Clipboard URL" detail="Offer a copied link when focusing the new-tab bar (last two minutes)">
+                <Switch checked={searchQol.clipboardUrl} label="Clipboard URL" onChange={(clipboardUrl) => onUpdateSettings({ searchBarQol: { ...searchQol, clipboardUrl } })} />
+              </Row>
+              <Row id="search.qol.inlineAnswers" title="Inline answers" detail="Compute math, unit conversions, and time zones locally as you type">
+                <Switch checked={searchQol.inlineAnswers} label="Inline answers" onChange={(inlineAnswers) => onUpdateSettings({ searchBarQol: { ...searchQol, inlineAnswers } })} />
+              </Row>
+              <Row id="search.qol.tabSearch" title="Tab search (@)" detail="Type @ in the new-tab bar to search open tabs across windows">
+                <Switch checked={searchQol.tabSearch} label="Tab search (@)" onChange={(tabSearch) => onUpdateSettings({ searchBarQol: { ...searchQol, tabSearch } })} />
+              </Row>
+              <Row id="search.qol.commands" title="Command palette (>)" detail="Type > in the new-tab bar to run browser commands with keyboard">
+                <Switch checked={searchQol.commands} label="Command palette (>)" onChange={(commands) => onUpdateSettings({ searchBarQol: { ...searchQol, commands } })} />
+              </Row>
+              <Row id="search.qol.siteShortcuts" title="Site search shortcuts" detail="Type yt or a domain then Tab to search directly inside that site">
+                <Switch checked={searchQol.siteShortcuts} label="Site search shortcuts" onChange={(siteShortcuts) => onUpdateSettings({ searchBarQol: { ...searchQol, siteShortcuts } })} />
+              </Row>
+              <Row id="search.qol.typoFix" title="Typo correction" detail="Suggest fixes like google.com for common domain typos">
+                <Switch checked={searchQol.typoFix} label="Typo correction" onChange={(typoFix) => onUpdateSettings({ searchBarQol: { ...searchQol, typoFix } })} />
+              </Row>
+              <Row id="search.qol.scratchNotes" title="Scratch pad (note:)" detail="Type note: to jot down local plain-text notes from the new-tab bar">
+                <Switch checked={searchQol.scratchNotes} label="Scratch pad (note:)" onChange={(scratchNotes) => onUpdateSettings({ searchBarQol: { ...searchQol, scratchNotes } })} />
+              </Row>
             </Group>
             <Group title="Text and sizes" icon={Type}>
               <Row id="appearance.textsize" title="Text size" detail="The interface and newly opened pages">
@@ -575,15 +586,7 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
             </Group>
             <Group title="Credits" icon={ImageIcon}>
               <div className="s2-credits" data-setting-id="about.credits">
-                <p>Serica is proprietary software (all rights reserved). It uses Microsoft WebView2, Tauri, Brave’s adblock-rust engine with EasyList, EasyPrivacy and uBlock Origin’s lists, Inter by Rasmus Andersson (SIL Open Font License) and Lucide icons.</p>
-                <p>Serica Special re-paints three public-domain works in oil pastel:</p>
-                <ul>
-                  {SPECIAL_ART.map((a) => (
-                    <li key={a.src}>
-                      {a.title}, <span className="wed-hint">{a.after}</span>
-                    </li>
-                  ))}
-                </ul>
+                <p>Serica is proprietary software (all rights reserved). It uses Microsoft WebView2, Tauri, Brave’s adblock-rust engine with EasyList, EasyPrivacy and uBlock Origin’s lists, Geist &amp; Geist Mono (SIL Open Font License) and Lucide icons.</p>
                 <button type="button" className="btn btn-quiet" onClick={() => void window.serica?.openExternalUrl?.('https://github.com/icesucksatguitar/Serica')}>
                   <ExternalLink size={13} aria-hidden="true" /> Source code
                 </button>

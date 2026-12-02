@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Bot, Cpu, ExternalLink, FileText, Play, RefreshCw, Sparkles, Square, X } from 'lucide-react';
 import type { LocalAiChunk, LocalAiScan } from '../adapter/tauriBridge';
-import { appIcon } from './home/apps';
+import { appIcon } from '../shared/appIcons';
 import { McpConnectCard } from './McpConnectCard';
 import { TabState } from '../types';
 

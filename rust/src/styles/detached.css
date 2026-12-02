@@ -42,7 +42,7 @@ body,
   background: var(--dwin-bg);
   color: var(--dwin-fg);
   border-bottom: 1px solid var(--dwin-line);
-  font: 500 12px/1 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  font: 500 12px/1 'Geist', 'Segoe UI Variable Text', system-ui, sans-serif;
   user-select: none;
 }
 

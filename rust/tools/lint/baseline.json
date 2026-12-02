@@ -3,24 +3,12 @@
     "colours": 7,
     "layout": 0
   },
-  "src/components/home/apps.ts": {
-    "colours": 10,
-    "layout": 0
-  },
-  "src/components/home/widgets.tsx": {
-    "colours": 4,
-    "layout": 0
-  },
   "src/components/LiquidMetalCanvas.tsx": {
     "colours": 5,
     "layout": 0
   },
   "src/components/SericaLogo.tsx": {
     "colours": 4,
-    "layout": 0
-  },
-  "src/components/settings/HomeBackgroundSettings.tsx": {
-    "colours": 27,
     "layout": 0
   },
   "src/components/ShieldModal.tsx": {
@@ -81,14 +69,6 @@
   },
   "src/styles/foundation.css": {
     "colours": 11,
-    "layout": 0
-  },
-  "src/styles/home.css": {
-    "colours": 33,
-    "layout": 0
-  },
-  "src/styles/home3.css": {
-    "colours": 2,
     "layout": 0
   },
   "src/styles/motion2.css": {

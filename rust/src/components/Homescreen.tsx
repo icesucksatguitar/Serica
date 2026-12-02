@@ -1,554 +1,1038 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, History, Search, Shield } from 'lucide-react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  DEFAULT_HOME_BACKGROUND,
-  DEFAULT_HOME_WIDGETS,
-  DEFAULT_UI_SCALE,
-  SEARCH_ENGINES,
-  buildSearchUrl,
-  homeBackgroundCss,
-  homeRow,
-  type HomeBackground,
-  type HomeWidgets,
-  type SearchEngineId,
-  type UiScale,
-  type WidgetSize,
-} from '../shared/settings';
-import type { HistoryEntry, TabState } from '../types';
-import { rankUrlSuggestions, resolveAddressInput } from '../utils/urlAutocomplete';
-import { WidgetView, widgetMeta } from './home/widgets';
-import { hexLuminance } from '../shared/spaceTheme';
+  Clock,
+  Clipboard,
+  Command as CommandIcon,
+  CornerDownLeft,
+  FileText,
+  Globe,
+  Layers,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
+import { animate } from '../ui/motion';
+import { reduceMotion } from '../ui/tokens';
+import type {
+  CustomSearchShortcut,
+  HistoryEntry,
+  SearchEngineId,
+  SearchQolSettings,
+  Space,
+  TabState,
+} from '../types';
+import { DEFAULT_SEARCH_QOL, buildSearchUrl, SEARCH_ENGINES } from '../shared/settings';
+import {
+  buildMiniCalendar,
+  buildSiteShortcutUrl,
+  evaluateMath,
+  evaluateTimezoneQuery,
+  evaluateUnitConversion,
+  extractClipboardUrl,
+  filterTabsForSearch,
+  findSiteShortcut,
+  findTypoDomainSuggestion,
+  formatDateLine,
+  formatScratchNotesExport,
+  fuzzyMatchCommands,
+  getGreetingText,
+  loadScratchNotes,
+  msUntilNextGreetingBoundary,
+  normalizeDirectNavigation,
+  parseNoteQuery,
+  persistScratchNotes,
+  type ScratchNote,
+  type SericaCommandDef,
+  type SiteShortcut,
+} from '../utils/homeQol';
+import { rankUrlSuggestions } from '../utils/urlAutocomplete';
 
-interface HomescreenProps {
-  onNavigate: (url: string) => void;
-  onOpenCommandBar?: () => void;
-  tabs?: TabState[];
-  widgets?: HomeWidgets;
-  onUpdateWidgets?: (next: HomeWidgets) => void;
-  background?: HomeBackground;
-  uiScale?: UiScale;
-  /** The website dock is on the right edge: keep widgets clear of it. */
-  dockVisible?: boolean;
-  /** The name the greeting uses. */
-  userName?: string;
-  /** Toggle greeting visibility (Settings › Appearance › New tab). */
+export interface HomescreenProps {
+  tabId?: string;
+  userName?: string | null;
+  searchEngine: SearchEngineId;
   showGreeting?: boolean;
-  /** Visible canvas insets so the greeting sits dead-center between chrome margins. */
-  insetLeft?: number;
-  insetRight?: number;
-  insetTop?: number;
-  insetBottom?: number;
-  /** The magnifier that opens into a search field (sidebar layout; top tabs have the address bar). */
-  searchTrigger?: boolean;
-  /** Trackers Serica Shields has blocked, shown at the bottom centre. */
-  shieldsBlocked?: number;
-  /**
-   * The new tab is a real tab (macOS: Settings › New tab › New tab page):
-   * the search field starts open and focused, and what is typed loads here.
-   */
-  searchBox?: boolean;
-  searchEngine?: SearchEngineId;
+  searchQol?: SearchQolSettings;
+  customShortcuts?: CustomSearchShortcut[];
+  searchTrigger?: boolean | number;
+  tabs: TabState[];
+  spaces: Space[];
+  closedTabs?: TabState[];
+  detachedTabs?: string[];
+  insetLeft: number;
+  insetRight: number;
+  insetTop: number;
+  insetBottom: number;
+  onNavigate: (url: string) => void;
+  onOpenNewTab?: (url: string) => void;
+  onSelectTab?: (tabId: string) => void;
+  onRunCommand?: (id: SericaCommandDef['id']) => void;
+  onReopenClosedEntry?: (tabId: string) => void;
+  onDismissClosedEntry?: (tabId: string) => void;
+  onReopenAllClosed?: () => void;
 }
 
-/** The bundled Serica Special artworks (oil-pastel re-paintings of 1789-1794 scenes). */
-export const SPECIAL_ART = [
-  { src: '/artworks/serica-special-1.avif', thumb: '/artworks/serica-special-1-thumb.webp', title: 'Prise de la Bastille', after: 'after Jean-Pierre Houël, 1789' },
-  { src: '/artworks/serica-special-2.avif', thumb: '/artworks/serica-special-2-thumb.webp', title: 'La Bastille, premiers jours de sa démolition', after: 'after Hubert Robert, 1789' },
-  { src: '/artworks/serica-special-3.avif', thumb: '/artworks/serica-special-3-thumb.webp', title: 'Fête de l’Être suprême', after: 'after Pierre-Antoine Demachy, 1794' },
-];
-
-const BG_URL = (file: string) => `http://sericabg.localhost/${encodeURIComponent(file)}`;
-
-/** Whether text on this background should be light. */
-function wantsLightInk(bg: HomeBackground, themeDark: boolean): boolean {
-  if (bg.mode === 'image' || bg.mode === 'special') return true;
-  if (bg.mode === 'solid') return hexLuminance(bg.solid) < 0.42;
-  if (bg.mode === 'gradient') {
-    const avg = bg.gradient.stops.reduce((a, s) => a + hexLuminance(s.color), 0) / bg.gradient.stops.length;
-    return avg < 0.5;
-  }
-  return themeDark;
-}
-
-/**
- * Serica Special: the three artworks, each held for `seconds`, cross-fading
- * into the next. The next image is decoded before the fade starts; nothing
- * runs while the window is hidden.
- */
-const SpecialSlideshow: React.FC<{ seconds: number }> = ({ seconds }) => {
-  const [index, setIndex] = useState(() => {
-    try {
-      const n = (Number(localStorage.getItem('serica_special_index')) + 1) % SPECIAL_ART.length;
-      localStorage.setItem('serica_special_index', String(n));
-      return Number.isFinite(n) ? n : 0;
-    } catch {
-      return 0;
+type SuggestionRow =
+  | {
+      id: string;
+      kind: 'clipboard';
+      primary: string;
+      secondary: string;
+      url: string;
     }
-  });
-  // Two layers: the one shown, and the next fading in over it.
-  const [layers, setLayers] = useState<{ a: number; b: number; top: 'a' | 'b' }>({ a: index, b: (index + 1) % SPECIAL_ART.length, top: 'a' });
+  | {
+      id: string;
+      kind: 'closed';
+      tab: TabState;
+      primary: string;
+      secondary: string;
+    }
+  | {
+      id: string;
+      kind: 'answer';
+      primary: string;
+      secondary: string;
+      copyValue: string;
+    }
+  | {
+      id: string;
+      kind: 'typo';
+      primary: string;
+      secondary: string;
+      url: string;
+    }
+  | {
+      id: string;
+      kind: 'tab';
+      tab: TabState;
+      primary: string;
+      secondary: string;
+    }
+  | {
+      id: string;
+      kind: 'command';
+      command: SericaCommandDef;
+      primary: string;
+      secondary?: string;
+    }
+  | {
+      id: string;
+      kind: 'note-save';
+      text: string;
+      primary: string;
+      secondary: string;
+    }
+  | {
+      id: string;
+      kind: 'note-item';
+      note: ScratchNote;
+      primary: string;
+      secondary: string;
+    }
+  | {
+      id: string;
+      kind: 'note-export';
+      primary: string;
+      secondary: string;
+    }
+  | {
+      id: string;
+      kind: 'site-search';
+      shortcut: SiteShortcut;
+      searchQuery: string;
+      primary: string;
+      secondary: string;
+      url: string;
+    }
+  | {
+      id: string;
+      kind: 'history' | 'search';
+      primary: string;
+      secondary?: string;
+      url: string;
+    };
+
+const CLIPBOARD_TTL_MS = 120_000;
+
+function writeClipboardText(text: string): void {
+  if (navigator.clipboard?.writeText) {
+    void navigator.clipboard.writeText(text).catch(() => {});
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', 'true');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+  } finally {
+    ta.remove();
+  }
+}
+
+function downloadScratchNotes(notes: readonly ScratchNote[]): void {
+  const body = formatScratchNotesExport(notes);
+  if (!body) return;
+  const blob = new Blob([body + '\n'], { type: 'text/plain;charset=utf-8' });
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = `serica-notes-${new Date().toISOString().slice(0, 10)}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 2500);
+}
+
+function formatHostLabel(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '') || url;
+  } catch {
+    return url;
+  }
+}
+
+export const Homescreen: React.FC<HomescreenProps> = ({
+  tabId,
+  userName,
+  searchEngine,
+  showGreeting = true,
+  searchQol = DEFAULT_SEARCH_QOL,
+  customShortcuts,
+  searchTrigger,
+  tabs,
+  spaces,
+  closedTabs = [],
+  detachedTabs = [],
+  insetLeft,
+  insetRight,
+  insetTop,
+  insetBottom,
+  onNavigate,
+  onOpenNewTab,
+  onSelectTab,
+  onRunCommand,
+  onReopenClosedEntry,
+  onDismissClosedEntry,
+  onReopenAllClosed,
+}) => {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const greetingRef = useRef<HTMLHeadingElement>(null);
+  const barWrapRef = useRef<HTMLDivElement>(null);
+  const dateRef = useRef<HTMLDivElement>(null);
+  const listboxId = useId();
+  const prevTabIdRef = useRef<string | undefined>(tabId);
+  const userInteractedRef = useRef(false);
+
+  const [query, setQuery] = useState('');
+  const [activeSiteChip, setActiveSiteChip] = useState<SiteShortcut | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isFocused, setIsFocused] = useState(false);
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
+  const [notes, setNotes] = useState<ScratchNote[]>(() => loadScratchNotes());
+
+  const [clipboardOffer, setClipboardOffer] = useState<{ url: string; label: string; expiresAt: number } | null>(null);
+  const dismissedClipboardRef = useRef<string | null>(null);
+  const seenClipboardRef = useRef<{ url: string; firstSeenAt: number } | null>(null);
+
+  const [historyHosts, setHistoryHosts] = useState<string[]>([]);
+  const [historyMatches, setHistoryMatches] = useState<HistoryEntry[]>([]);
+
+  const [now, setNow] = useState(() => new Date());
+  const [greetingText, setGreetingText] = useState(() => getGreetingText(new Date(), userName));
+  const [calendarOpen, setCalendarOpen] = useState(false);
+
+  // Subtle staggered fade-up entrance on mount via WAAPI motion layer.
+  useLayoutEffect(() => {
+    const rm = reduceMotion();
+    const g = greetingRef.current;
+    const b = barWrapRef.current;
+    const d = dateRef.current;
+    if (g) {
+      animate(
+        g,
+        rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0px)' }],
+        { durationMs: rm ? 100 : 320, ease: 'out' }
+      );
+    }
+    if (b) {
+      animate(
+        b,
+        rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0px)' }],
+        { durationMs: rm ? 100 : 320, delayMs: rm ? 0 : 40, ease: 'out' }
+      );
+    }
+    if (d) {
+      animate(d, [{ opacity: 0 }, { opacity: 1 }], { durationMs: rm ? 80 : 200, delayMs: rm ? 0 : 80, ease: 'out' });
+    }
+  }, []);
+
+  // Ensure sub-50ms focus when new tab opens or searchTrigger fires; preserve input across optimistic -> real newtab handoff.
+  useLayoutEffect(() => {
+    const prev = prevTabIdRef.current;
+    prevTabIdRef.current = tabId;
+    const isSamePendingHandoff = Boolean(prev?.startsWith('__pending_newtab_') && tabId && !tabId.startsWith('__pending_newtab_'));
+    if (prev !== undefined && prev !== tabId && !isSamePendingHandoff) {
+      setQuery('');
+      setActiveSiteChip(null);
+      setDropdownOpen(false);
+      setSelectedIndex(0);
+      userInteractedRef.current = false;
+    }
+    const el = inputRef.current;
+    if (el && document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+    }
+  }, [tabId, searchTrigger]);
+
+  // Minute-boundary clock update with zero layout shift + boundary greeting crossfade.
   useEffect(() => {
-    let alive = true;
     let timer = 0;
-    const next = () => {
-      if (!alive) return;
-      if (document.hidden) {
-        timer = window.setTimeout(next, 2000);
+    const armMinute = () => {
+      const d = new Date();
+      const msToNextMin = (60 - d.getSeconds()) * 1000 - d.getMilliseconds() + 50;
+      timer = window.setTimeout(() => {
+        setNow(new Date());
+        armMinute();
+      }, Math.max(250, msToNextMin));
+    };
+    armMinute();
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    let boundaryTimer = 0;
+    const schedule = () => {
+      const current = new Date();
+      const nextText = getGreetingText(current, userName);
+      setGreetingText((prev) => {
+        if (prev !== nextText && greetingRef.current) {
+          animate(greetingRef.current, [{ opacity: 0 }, { opacity: 1 }], { durationMs: 200, ease: 'out' });
+        }
+        return nextText;
+      });
+      boundaryTimer = window.setTimeout(schedule, msUntilNextGreetingBoundary(current));
+    };
+    schedule();
+    return () => window.clearTimeout(boundaryTimer);
+  }, [userName]);
+
+  // Preload history domains once after mount for typo-safe domain preference without keystroke delay.
+  useEffect(() => {
+    let active = true;
+    const loadHosts = async () => {
+      try {
+        const entries = await window.serica?.getHistory?.({ limit: 80 });
+        if (!active || !entries) return;
+        const hosts: string[] = [];
+        const seen = new Set<string>();
+        for (const e of entries) {
+          try {
+            const h = new URL(e.url).hostname.replace(/^www\./, '').toLowerCase();
+            if (h && !seen.has(h)) {
+              seen.add(h);
+              hosts.push(h);
+            }
+          } catch {
+            // ignore non-http URLs
+          }
+        }
+        setHistoryHosts(hosts);
+      } catch {
+        // ignore if history API unavailable
+      }
+    };
+    void loadHosts();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch matching history suggestions lazily when typing regular queries (never blocks keystroke!).
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed || activeSiteChip || trimmed.startsWith('@') || trimmed.startsWith('>') || /^note:/i.test(trimmed)) {
+      setHistoryMatches([]);
+      return;
+    }
+    let alive = true;
+    const handle = window.setTimeout(async () => {
+      try {
+        const res = await window.serica?.historySuggest?.(trimmed, 6);
+        if (alive && Array.isArray(res)) {
+          setHistoryMatches(res);
+        }
+      } catch {
+        if (alive) setHistoryMatches([]);
+      }
+    }, 30);
+    return () => {
+      alive = false;
+      window.clearTimeout(handle);
+    };
+  }, [query, activeSiteChip]);
+
+  // Clipboard URL check runs STRICTLY on explicit bar interaction / focus (never background polling).
+  const checkClipboardOnInteraction = useCallback(async () => {
+    if (!searchQol.clipboardUrl) {
+      setClipboardOffer(null);
+      return;
+    }
+    try {
+      const offer = await window.serica?.readClipboardOffer?.();
+      const rawText = offer?.text ?? (await window.serica?.readClipboardText?.());
+      const parsed = extractClipboardUrl(rawText);
+      if (!parsed || parsed.url === dismissedClipboardRef.current) {
+        setClipboardOffer(null);
         return;
       }
-      const n = (index + 1) % SPECIAL_ART.length;
-      const img = new Image();
-      img.src = SPECIAL_ART[n].src;
-      void img
-        .decode()
-        .catch(() => undefined)
-        .then(() => {
-          if (!alive) return;
-          setLayers((l) => (l.top === 'a' ? { ...l, b: n, top: 'b' } : { ...l, a: n, top: 'a' }));
-          setIndex(n);
-        });
-    };
-    timer = window.setTimeout(next, seconds * 1000);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [index, seconds]);
-  const art = SPECIAL_ART[index];
-  return (
-    <>
-      <img className={`home-art${layers.top === 'a' ? ' on' : ''}`} src={SPECIAL_ART[layers.a].src} alt="" draggable={false} decoding="async" />
-      <img className={`home-art${layers.top === 'b' ? ' on' : ''}`} src={SPECIAL_ART[layers.b].src} alt="" draggable={false} decoding="async" />
-      <div className="home-art-credit" key={index}>
-        <span>{art.title}</span>
-        <span className="home-art-after">{art.after} · oil pastel</span>
-      </div>
-    </>
-  );
-};
+      if (typeof offer?.ageMs === 'number' && offer.ageMs > CLIPBOARD_TTL_MS) {
+        setClipboardOffer(null);
+        return;
+      }
+      const ts = Date.now();
+      if (!seenClipboardRef.current || seenClipboardRef.current.url !== parsed.url) {
+        seenClipboardRef.current = { url: parsed.url, firstSeenAt: ts };
+      }
+      const elapsedSinceSeen = ts - seenClipboardRef.current.firstSeenAt;
+      if (elapsedSinceSeen > CLIPBOARD_TTL_MS) {
+        setClipboardOffer(null);
+        return;
+      }
+      setClipboardOffer({
+        url: parsed.url,
+        label: parsed.label,
+        expiresAt:
+          typeof offer?.ageMs === 'number'
+            ? ts + Math.max(0, CLIPBOARD_TTL_MS - offer.ageMs)
+            : seenClipboardRef.current.firstSeenAt + CLIPBOARD_TTL_MS,
+      });
+    } catch {
+      // Respect OS permission prompt denial / unavailability silently.
+    }
+  }, [searchQol.clipboardUrl]);
 
-/** What fills the page behind the widgets (Settings › Home). */
-export const HomeBackdrop: React.FC<{ bg: HomeBackground }> = ({ bg }) => {
-  const css = homeBackgroundCss(bg);
-  if (bg.mode === 'theme') return null;
-  return (
-    <div className={`home-bg mode-${bg.mode}`} aria-hidden="true">
-      {css && <div className="home-bg-fill" style={{ background: css }} />}
-      {bg.mode === 'image' && bg.image.file && (
-        <>
-          <div className={`home-bg-image fit-${bg.image.fit}`} style={{ backgroundImage: `url("${BG_URL(bg.image.file)}")` }} />
-          <div className="home-bg-dim" style={{ opacity: bg.image.dim }} />
-        </>
-      )}
-      {bg.mode === 'special' && <SpecialSlideshow seconds={bg.special.seconds} />}
-      {(bg.mode === 'image' || bg.mode === 'special') && <div className="home-bg-scrim" />}
-    </div>
-  );
-};
-
-function greetingFor(now: Date, name: string | undefined): { part: string; who: string } {
-  const h = now.getHours();
-  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  return { part, who: name?.trim() ?? '' };
-}
-
-/** Re-renders at the next minute boundary, then every minute. */
-function useMinute(): Date {
-  const [now, setNow] = useState(() => new Date());
+  // Clear stale clipboard offer right at its 2-minute TTL.
   useEffect(() => {
-    let t = 0;
-    const next = () => {
-      t = window.setTimeout(() => {
-        setNow(new Date());
-        next();
-      }, 60_000 - (Date.now() % 60_000) + 30);
-    };
-    next();
-    const onVis = () => !document.hidden && setNow(new Date());
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, []);
-  return now;
-}
-
-/**
- * The magnifier under the greeting. Clicking it (or typing anywhere on the
- * page) opens it into a search field: one surface whose clip widens from a
- * circle to the full bar on a spring, so the circle becomes the field rather
- * than being swapped for it. Escape or leaving it empty closes it again.
- */
-const HomeSearch: React.FC<{
-  onSubmit: (url: string) => void;
-  openSignal: number;
-  seed: string;
-  startOpen?: boolean;
-  searchEngine?: SearchEngineId;
-  tabs?: TabState[];
-}> = ({ onSubmit, openSignal, seed, startOpen = false, searchEngine = 'google', tabs = [] }) => {
-  const [open, setOpen] = useState(startOpen);
-  const [text, setText] = useState('');
-  const [historyRows, setHistoryRows] = useState<HistoryEntry[]>([]);
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!openSignal) return;
-    setOpen(true);
-    setText((t) => t + seed);
-  }, [openSignal, seed]);
-
-  useEffect(() => {
-    if (open) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-  }, [open]);
-
-  useEffect(() => {
-    const q = text.trim();
-    if (!open || !q || !window.serica?.historySuggest) {
-      setHistoryRows([]);
+    if (!clipboardOffer) return;
+    const msLeft = clipboardOffer.expiresAt - Date.now();
+    if (msLeft <= 0) {
+      setClipboardOffer(null);
       return;
     }
-    let alive = true;
-    const t = window.setTimeout(() => {
-      void window.serica?.historySuggest?.(q, 6)
-        .then((rows) => {
-          if (alive && Array.isArray(rows)) setHistoryRows(rows);
-        })
-        .catch(() => {});
-    }, 55);
-    return () => {
-      alive = false;
-      window.clearTimeout(t);
-    };
-  }, [open, text]);
+    const t = window.setTimeout(() => setClipboardOffer(null), msLeft + 50);
+    return () => window.clearTimeout(t);
+  }, [clipboardOffer]);
 
-  const ranked = useMemo(
-    () => rankUrlSuggestions({ query: text, history: historyRows, tabs, limit: 5 }),
-    [text, historyRows, tabs],
-  );
-  const trimmed = text.trim();
-  const engineMeta = SEARCH_ENGINES[searchEngine] ?? SEARCH_ENGINES.google;
-  const rows = useMemo(() => {
-    if (!trimmed) return [];
-    const list: Array<{ id: string; title: string; subtitle: string; url: string; kind: 'history' | 'tab' | 'site' | 'search' }> =
-      ranked.suggestions.map((s) => ({
-        id: s.id,
-        title: s.title,
-        subtitle: s.subtitle,
-        url: s.url,
-        kind: s.kind,
+  const trimmedQuery = query.trim();
+
+  // Compute all suggestion rows synchronously (< 2ms per keystroke).
+  const rows: SuggestionRow[] = useMemo(() => {
+    // Active site-search chip mode ("Search YouTube").
+    if (activeSiteChip) {
+      const targetUrl = buildSiteShortcutUrl(activeSiteChip, trimmedQuery);
+      return [
+        {
+          id: `site-chip-${activeSiteChip.keyword}`,
+          kind: 'site-search',
+          shortcut: activeSiteChip,
+          searchQuery: trimmedQuery,
+          primary: trimmedQuery ? `Search ${activeSiteChip.name} for "${trimmedQuery}"` : `Open ${activeSiteChip.domain}`,
+          secondary: activeSiteChip.domain,
+          url: targetUrl,
+        },
+      ];
+    }
+
+    // Empty bar -> only on user focus/click/ArrowDown: Clipboard URL + Recently closed (up to 3) + Open all.
+    if (!trimmedQuery) {
+      if (!dropdownOpen) return [];
+      const out: SuggestionRow[] = [];
+      if (searchQol.clipboardUrl && clipboardOffer && clipboardOffer.expiresAt > Date.now()) {
+        out.push({
+          id: `clip-${clipboardOffer.url}`,
+          kind: 'clipboard',
+          primary: `Go to copied link: ${clipboardOffer.label}`,
+          secondary: 'Clipboard',
+          url: clipboardOffer.url,
+        });
+      }
+      if (searchQol.recentlyClosed && closedTabs.length > 0) {
+        for (const tab of closedTabs.slice(0, 3)) {
+          out.push({
+            id: `closed-${tab.id}`,
+            kind: 'closed',
+            tab,
+            primary: tab.title?.trim() || formatHostLabel(tab.url),
+            secondary: formatHostLabel(tab.url),
+          });
+        }
+      }
+      return out;
+    }
+
+    // @ Tab search across open tabs / windows.
+    if (searchQol.tabSearch && query.startsWith('@')) {
+      return filterTabsForSearch(query, tabs, spaces, detachedTabs).map(({ tab, spaceName, inOtherWindow }) => ({
+        id: `tab-${tab.id}`,
+        kind: 'tab',
+        tab,
+        primary: tab.title?.trim() || formatHostLabel(tab.url),
+        secondary: `${formatHostLabel(tab.url)}${inOtherWindow ? ' · Other window' : spaceName ? ` · ${spaceName}` : ''}`,
       }));
-    const searchUrl = buildSearchUrl(searchEngine, trimmed);
-    if (!list.some((r) => r.url === searchUrl)) {
-      list.push({
-        id: 'home-search-engine',
-        title: `Search "${trimmed}"`,
-        subtitle: engineMeta.label,
-        url: searchUrl,
-        kind: 'search',
+    }
+
+    // > Command palette.
+    if (searchQol.commands && query.startsWith('>')) {
+      return fuzzyMatchCommands(query).map((command) => ({
+        id: `cmd-${command.id}`,
+        kind: 'command',
+        command,
+        primary: command.label,
+        secondary: command.shortcut,
+      }));
+    }
+
+    // note: Scratch pad.
+    if (searchQol.scratchNotes) {
+      const noteParsed = parseNoteQuery(query);
+      if (noteParsed) {
+        const out: SuggestionRow[] = [];
+        if (noteParsed.kind === 'save') {
+          out.push({
+            id: 'note-save',
+            kind: 'note-save',
+            text: noteParsed.text,
+            primary: `Save note: ${noteParsed.text}`,
+            secondary: 'Scratch pad',
+          });
+        }
+        for (const n of notes.slice(0, 6)) {
+          out.push({
+            id: `note-${n.id}`,
+            kind: 'note-item',
+            note: n,
+            primary: n.text,
+            secondary: 'Copy · Shift+Delete to remove',
+          });
+        }
+        if (notes.length > 0) {
+          out.push({
+            id: 'note-export',
+            kind: 'note-export',
+            primary: `Export scratch notes (${notes.length})`,
+            secondary: 'Plain text (.txt)',
+          });
+        }
+        return out;
+      }
+    }
+
+    const out: SuggestionRow[] = [];
+
+    // Inline math, unit conversions, and time zones.
+    if (searchQol.inlineAnswers) {
+      const tz = evaluateTimezoneQuery(trimmedQuery, now);
+      if (tz) {
+        out.push({
+          id: 'ans-tz',
+          kind: 'answer',
+          primary: tz.result,
+          secondary: tz.subtitle,
+          copyValue: tz.copyValue,
+        });
+      } else {
+        const unit = evaluateUnitConversion(trimmedQuery);
+        if (unit) {
+          out.push({
+            id: 'ans-unit',
+            kind: 'answer',
+            primary: unit.result,
+            secondary: unit.label,
+            copyValue: unit.copyValue,
+          });
+        } else {
+          const math = evaluateMath(trimmedQuery);
+          if (math) {
+            out.push({
+              id: 'ans-math',
+              kind: 'answer',
+              primary: math.result,
+              secondary: `${math.expression} · Enter to copy`,
+              copyValue: math.result,
+            });
+          }
+        }
+      }
+    }
+
+    // Site shortcut prefix "<kw> <term>".
+    if (searchQol.siteShortcuts) {
+      const spaceIdx = trimmedQuery.indexOf(' ');
+      if (spaceIdx > 0) {
+        const kw = trimmedQuery.slice(0, spaceIdx);
+        const rest = trimmedQuery.slice(spaceIdx + 1).trim();
+        const sc = findSiteShortcut(kw, customShortcuts);
+        if (sc && rest) {
+          out.push({
+            id: `sc-${sc.keyword}`,
+            kind: 'site-search',
+            shortcut: sc,
+            searchQuery: rest,
+            primary: `Search ${sc.name} for "${rest}"`,
+            secondary: sc.domain,
+            url: buildSiteShortcutUrl(sc, rest),
+          });
+        }
+      }
+    }
+
+    // Typo-safe domain hint.
+    if (searchQol.typoFix) {
+      const typo = findTypoDomainSuggestion(trimmedQuery, historyHosts);
+      if (typo) {
+        out.push({
+          id: `typo-${typo.domain}`,
+          kind: 'typo',
+          primary: `Did you mean ${typo.domain}?`,
+          secondary: typo.url,
+          url: typo.url,
+        });
+      }
+    }
+
+    // Ranked history & URL / search completions.
+    const ranked = rankUrlSuggestions({
+      query,
+      history: historyMatches,
+      tabs: [],
+      limit: 6,
+    });
+
+    for (const s of ranked.suggestions) {
+      if (out.length >= 8) break;
+      if (out.some((existing) => 'url' in existing && existing.url === s.url)) continue;
+      out.push({
+        id: `ac-${s.id}`,
+        kind: s.kind === 'history' ? 'history' : 'search',
+        primary: s.title || s.url,
+        secondary: formatHostLabel(s.url),
+        url: s.url,
       });
     }
-    return list;
-  }, [trimmed, ranked.suggestions, searchEngine, engineMeta.label]);
 
-  useEffect(() => {
-    setSelectedIdx(0);
-  }, [text]);
+    if (out.length < 8) {
+      const searchUrl = buildSearchUrl(searchEngine, trimmedQuery);
+      out.push({
+        id: `search-${searchEngine}`,
+        kind: 'search',
+        primary: `Search ${SEARCH_ENGINES[searchEngine]?.label ?? 'Google'} for "${trimmedQuery}"`,
+        secondary: SEARCH_ENGINES[searchEngine]?.label ?? 'Search',
+        url: searchUrl,
+      });
+    }
 
-  const close = () => {
-    setText('');
-    setSelectedIdx(0);
-    if (!startOpen) setOpen(false);
+    return out;
+  }, [
+    activeSiteChip,
+    trimmedQuery,
+    dropdownOpen,
+    searchQol,
+    clipboardOffer,
+    closedTabs,
+    query,
+    tabs,
+    spaces,
+    detachedTabs,
+    notes,
+    now,
+    customShortcuts,
+    historyHosts,
+    historyMatches,
+    searchEngine,
+  ]);
+
+  const showDropdown = dropdownOpen && rows.length > 0;
+  const clampedIndex = rows.length > 0 ? Math.min(selectedIndex, rows.length - 1) : -1;
+  const hasClosedHeader =
+    !trimmedQuery &&
+    !activeSiteChip &&
+    searchQol.recentlyClosed &&
+    rows.some((r) => r.kind === 'closed');
+  const showDateLine = !trimmedQuery && !activeSiteChip && !showDropdown;
+
+  const dateLine = useMemo(() => formatDateLine(now), [now]);
+  const miniCalendar = useMemo(() => buildMiniCalendar(now), [now]);
+
+  const executeRow = useCallback(
+    (row: SuggestionRow, openInNewTab = false) => {
+      const openUrl = (u: string) => {
+        if (openInNewTab && onOpenNewTab) onOpenNewTab(u);
+        else onNavigate(u);
+      };
+
+      switch (row.kind) {
+        case 'clipboard':
+          dismissedClipboardRef.current = row.url;
+          setClipboardOffer(null);
+          openUrl(row.url);
+          return;
+        case 'closed':
+          if (openInNewTab && onOpenNewTab) {
+            onOpenNewTab(row.tab.url);
+          } else {
+            onReopenClosedEntry?.(row.tab.id);
+          }
+          return;
+        case 'answer':
+          writeClipboardText(row.copyValue);
+          setCopiedRowId(row.id);
+          window.setTimeout(() => setCopiedRowId((cur) => (cur === row.id ? null : cur)), 1400);
+          return;
+        case 'typo':
+        case 'site-search':
+        case 'history':
+        case 'search':
+          openUrl(row.url);
+          return;
+        case 'tab':
+          onSelectTab?.(row.tab.id);
+          return;
+        case 'command':
+          setDropdownOpen(false);
+          setQuery('');
+          if (row.command.id === 'export-notes') {
+            downloadScratchNotes(notes);
+          } else {
+            onRunCommand?.(row.command.id);
+          }
+          return;
+        case 'note-save': {
+          const entry: ScratchNote = {
+            id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            text: row.text,
+            createdAt: Date.now(),
+          };
+          const next = [entry, ...notes].slice(0, 100);
+          setNotes(next);
+          persistScratchNotes(next);
+          setQuery('note: ');
+          setSelectedIndex(0);
+          return;
+        }
+        case 'note-item':
+          writeClipboardText(row.note.text);
+          setCopiedRowId(row.id);
+          window.setTimeout(() => setCopiedRowId((cur) => (cur === row.id ? null : cur)), 1400);
+          return;
+        case 'note-export':
+          downloadScratchNotes(notes);
+          return;
+      }
+    },
+    [notes, onNavigate, onOpenNewTab, onReopenClosedEntry, onRunCommand, onSelectTab]
+  );
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    userInteractedRef.current = true;
+    setQuery(val);
+    setSelectedIndex(0);
+    setDropdownOpen(Boolean(val.trim()) || Boolean(activeSiteChip));
   };
 
-  const commit = (overrideUrl?: string) => {
-    if (overrideUrl) {
-      onSubmit(overrideUrl);
-      return;
+  const handleInputFocus = () => {
+    setIsFocused(true);
+    // Avoid reading clipboard on initial autofocus before any user click/Tab focus;
+    // when re-focusing or interacting, read clipboard lazily and open empty-bar QOL rows.
+    if (userInteractedRef.current) {
+      void checkClipboardOnInteraction();
+      if (!trimmedQuery) {
+        setDropdownOpen(true);
+      }
     }
-    if (!trimmed) return;
-    const chosen = rows[selectedIdx];
-    if (chosen) {
-      onSubmit(chosen.url);
-      return;
-    }
-    onSubmit(resolveAddressInput(trimmed, searchEngine, ranked.topCompletionUrl ? `https://${ranked.topCompletionUrl}` : null));
   };
 
-  return (
-    <form
-      className={`home-search${open ? ' open' : ''}`}
-      role="search"
-      onSubmit={(e) => {
+  const handleInputPointerDown = () => {
+    userInteractedRef.current = true;
+    void checkClipboardOnInteraction();
+    if (!trimmedQuery) {
+      setDropdownOpen(true);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Tab' && !e.shiftKey && !activeSiteChip && searchQol.siteShortcuts && trimmedQuery && !trimmedQuery.includes(' ')) {
+      const sc = findSiteShortcut(trimmedQuery, customShortcuts);
+      if (sc) {
         e.preventDefault();
-        commit();
-      }}
-    >
-      <div className="home-search-surface" aria-hidden="true" />
-      <button
-        type="button"
-        className="home-search-trigger"
-        aria-label="Search or enter address"
-        aria-expanded={open}
-        tabIndex={open ? -1 : 0}
-        onClick={() => setOpen(true)}
-        onFocus={() => setOpen(true)}
-      >
-        <Search size={15} strokeWidth={1.35} aria-hidden="true" />
-      </button>
-      <div className="home-search-field">
-        {open && ranked.ghostSuffix && (
-          <div className="home-search-ghost" aria-hidden="true">
-            <span className="home-search-ghost-typed">{text}</span>
-            <span className="home-search-ghost-fill">{ranked.ghostSuffix}</span>
-          </div>
-        )}
-        <input
-          ref={inputRef}
-          className="home-search-input"
-          type="text"
-          value={text}
-          tabIndex={open ? 0 : -1}
-          placeholder={`Search ${engineMeta.label} or enter address`}
-          spellCheck={false}
-          autoComplete="off"
-          aria-label="Search or enter address"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              close();
-            } else if (
-              (e.key === 'Tab' || (e.key === 'ArrowRight' && e.currentTarget.selectionStart === text.length)) &&
-              ranked.ghostSuffix
-            ) {
-              e.preventDefault();
-              setText(ranked.topCompletionUrl ?? text + ranked.ghostSuffix);
-            } else if (e.key === 'ArrowDown' && rows.length > 0) {
-              e.preventDefault();
-              setSelectedIdx((i) => (i + 1) % rows.length);
-            } else if (e.key === 'ArrowUp' && rows.length > 0) {
-              e.preventDefault();
-              setSelectedIdx((i) => (i - 1 + rows.length) % rows.length);
-            }
-          }}
-          onBlur={(e) => {
-            const next = e.relatedTarget as HTMLElement | null;
-            if (next?.closest('.home-search-suggest')) return;
-            if (!text && !startOpen) setOpen(false);
-          }}
-        />
-      </div>
-      {open && rows.length > 0 && (
-        <div className="home-search-suggest" role="listbox" aria-label="Suggestions">
-          {rows.map((r, idx) => (
-            <button
-              key={r.id}
-              type="button"
-              role="option"
-              aria-selected={idx === selectedIdx}
-              className={`home-suggest-row${idx === selectedIdx ? ' active' : ''}`}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                commit(r.url);
-              }}
-              onMouseEnter={() => setSelectedIdx(idx)}
-            >
-              <span className="home-suggest-icon">
-                {r.kind === 'history' ? <History size={13} strokeWidth={1.6} /> : r.kind === 'search' ? <Search size={13} strokeWidth={1.6} /> : <Globe size={13} strokeWidth={1.6} />}
-              </span>
-              <span className="home-suggest-title">{r.title}</span>
-              <span className="home-suggest-sub">{r.subtitle}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </form>
-  );
-};
+        setActiveSiteChip(sc);
+        setQuery('');
+        setSelectedIndex(0);
+        setDropdownOpen(false);
+        return;
+      }
+    }
 
-/** Places a widget covers on the new tab's grid, by size: [columns, rows]. */
-const PLACE_SPAN: Record<WidgetSize, [number, number]> = { s: [1, 1], m: [2, 1], l: [2, 2], w: [4, 1] };
+    if (e.key === 'Backspace' && !query && activeSiteChip) {
+      e.preventDefault();
+      setActiveSiteChip(null);
+      setDropdownOpen(false);
+      return;
+    }
 
-/** The widgets, each at its own size, packed on a four-column grid (Settings › Appearance › New tab). */
-const HomeWidgetRow: React.FC<{ widgets: HomeWidgets; onUpdate: (next: HomeWidgets) => void; onOpen: (url: string) => void; scale: number }> = ({ widgets, onUpdate, onOpen, scale }) => {
-  const { shown } = homeRow(widgets.items);
-  if (shown.length === 0) return null;
-  const openSettings = () => window.dispatchEvent(new CustomEvent('serica:open-settings', { detail: 'appearance' }));
-  return (
-    <div className="home-widgets" style={{ '--w-scale': scale } as React.CSSProperties}>
-      {shown.map((item, k) => {
-        const meta = widgetMeta(item.kind);
-        // Each widget keeps its own size: small 1×1, medium 2×1, large 2×2,
-        // wide 4×1 (in places of the row's grid).
-        const drawn: WidgetSize = meta && !meta.sizes.includes(item.size) ? meta.defaultSize : item.size;
-        const [cols, rows] = PLACE_SPAN[drawn];
-        return (
-          <div key={item.id} className={`home-widget size-${drawn}`} style={{ '--k': k, gridColumn: `span ${cols}`, gridRow: `span ${rows}` } as React.CSSProperties}>
-            <WidgetView
-              hour12={widgets.clock.hour12}
-              ctx={{
-                item: { ...item, size: drawn },
-                setConfig: (patch) => onUpdate({ ...widgets, items: widgets.items.map((it) => (it.id === item.id ? { ...it, config: { ...it.config, ...patch } } : it)) }),
-                note: widgets.notes[item.id] ?? '',
-                setNote: (t) => onUpdate({ ...widgets, notes: { ...widgets.notes, [item.id]: t } }),
-                open: onOpen,
-                editing: false,
-                edit: openSettings,
-              }}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
-/**
- * The new tab: a greeting in the middle, the search magnifier under it
- * (sidebar layout), widgets if they are turned on, the date in the
- * bottom-right corner and what Shields has blocked at the bottom centre.
- * Everything about it is set in Settings › Appearance › New tab.
- */
-export const Homescreen: React.FC<HomescreenProps> = ({
-  onNavigate,
-  onOpenCommandBar,
-  tabs = [],
-  widgets = DEFAULT_HOME_WIDGETS,
-  onUpdateWidgets,
-  background = DEFAULT_HOME_BACKGROUND,
-  uiScale = DEFAULT_UI_SCALE,
-  dockVisible = false,
-  userName,
-  showGreeting = true,
-  insetLeft = 0,
-  insetRight = 0,
-  insetTop = 0,
-  insetBottom = 0,
-  searchTrigger = true,
-  shieldsBlocked,
-  searchBox = false,
-  searchEngine = 'google',
-}) => {
-  const showSearch = searchTrigger || searchBox;
-  // The greeting, search and widgets rise in once per session. Every later
-  // new tab shows them in place: replaying it each time felt like a reload.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (root.hasAttribute('data-home-seen')) return;
-    const t = window.setTimeout(() => root.setAttribute('data-home-seen', ''), 1200);
-    return () => window.clearTimeout(t);
-  }, []);
-  const submit = (target: string) => onNavigate(resolveAddressInput(target, searchEngine));
-  const now = useMinute();
-  const themeDark = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== 'light';
-  const lightInk = wantsLightInk(background, themeDark);
-  const [openSignal, setOpenSignal] = useState(0);
-  const [seed, setSeed] = useState('');
-
-  // Typing anywhere starts a search: in the field under the greeting when
-  // there is one, otherwise in the address bar.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
-      if (showSearch) {
+    if (e.key === 'Delete' && e.shiftKey && showDropdown && clampedIndex >= 0) {
+      const activeRow = rows[clampedIndex];
+      if (activeRow?.kind === 'closed') {
         e.preventDefault();
-        setSeed(e.key);
-        setOpenSignal((n) => n + 1);
-      } else onOpenCommandBar?.();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onOpenCommandBar, showSearch]);
+        onDismissClosedEntry?.(activeRow.tab.id);
+        return;
+      }
+      if (activeRow?.kind === 'note-item') {
+        e.preventDefault();
+        const next = notes.filter((n) => n.id !== activeRow.note.id);
+        setNotes(next);
+        persistScratchNotes(next);
+        return;
+      }
+    }
 
-  const date = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  const greeting = greetingFor(now, userName);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!showDropdown) {
+        userInteractedRef.current = true;
+        void checkClipboardOnInteraction();
+        setDropdownOpen(true);
+        setSelectedIndex(0);
+        return;
+      }
+      setSelectedIndex((idx) => (idx + 1) % rows.length);
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      if (!showDropdown) return;
+      e.preventDefault();
+      setSelectedIndex((idx) => (idx - 1 + rows.length) % rows.length);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (showDropdown) {
+        e.preventDefault();
+        setDropdownOpen(false);
+        return;
+      }
+      if (query || activeSiteChip) {
+        e.preventDefault();
+        setQuery('');
+        setActiveSiteChip(null);
+        setSelectedIndex(0);
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const openNew = e.altKey;
+      if (showDropdown && clampedIndex >= 0 && rows[clampedIndex]) {
+        executeRow(rows[clampedIndex], openNew);
+        return;
+      }
+      if (activeSiteChip) {
+        const u = buildSiteShortcutUrl(activeSiteChip, trimmedQuery);
+        if (openNew && onOpenNewTab) onOpenNewTab(u);
+        else onNavigate(u);
+        return;
+      }
+      if (!trimmedQuery) return;
+      const u = normalizeDirectNavigation(trimmedQuery, searchEngine);
+      if (openNew && onOpenNewTab) onOpenNewTab(u);
+      else onNavigate(u);
+    }
+  };
+
+  const activeDescendantId = showDropdown && clampedIndex >= 0 ? rows[clampedIndex]?.id : undefined;
+
+  const renderRowIcon = (row: SuggestionRow) => {
+    switch (row.kind) {
+      case 'clipboard':
+        return <Clipboard size={16} aria-hidden="true" />;
+      case 'closed':
+        return <RotateCcw size={16} aria-hidden="true" />;
+      case 'tab':
+        return <Layers size={16} aria-hidden="true" />;
+      case 'command':
+        return <CommandIcon size={16} aria-hidden="true" />;
+      case 'note-save':
+      case 'note-item':
+      case 'note-export':
+        return <FileText size={16} aria-hidden="true" />;
+      case 'history':
+        return <Clock size={16} aria-hidden="true" />;
+      case 'search':
+      case 'site-search':
+        return <Search size={16} aria-hidden="true" />;
+      case 'answer':
+        return <CornerDownLeft size={16} aria-hidden="true" />;
+      case 'typo':
+        return <Globe size={16} aria-hidden="true" />;
+    }
+  };
 
   return (
     <div
-      className={`home2 home3${dockVisible ? ' with-dock' : ''}`}
-      data-ink={lightInk ? 'light' : 'dark'}
-      data-bg={background.mode}
-      style={
-        {
-          '--home-l': `${insetLeft}px`,
-          '--home-r': `${insetRight}px`,
-          '--home-t': `${insetTop}px`,
-          '--home-b': `${insetBottom}px`,
-        } as React.CSSProperties
-      }
+      className="home-root"
+      style={{ top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          setDropdownOpen(false);
+        }
+      }}
     >
-      <HomeBackdrop bg={background} />
-
-      {/* Centered strictly within the open canvas bounds; greeting or search sits dead center. */}
-      <div className="home-center">
-        <div className="home-anchor">
-          {showGreeting ? (
-            <>
-              <h1 className="home-greeting">
-                {greeting.part}
-                {greeting.who && (
-                  <>
-                    ,{' '}
-                    <span className="home-greeting-name">{greeting.who}</span>
-                  </>
-                )}
-              </h1>
-              <div className="home-below">
-                {showSearch && (
-                  <HomeSearch
-                    onSubmit={submit}
-                    openSignal={openSignal}
-                    seed={seed}
-                    startOpen={searchBox}
-                    searchEngine={searchEngine}
-                    tabs={tabs}
-                  />
-                )}
-                {widgets.enabled && onUpdateWidgets && (
-                  <HomeWidgetRow widgets={widgets} onUpdate={onUpdateWidgets} onOpen={onNavigate} scale={uiScale.widgets} />
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              {showSearch ? (
-                <HomeSearch
-                  onSubmit={submit}
-                  openSignal={openSignal}
-                  seed={seed}
-                  startOpen={searchBox}
-                  searchEngine={searchEngine}
-                  tabs={tabs}
-                />
-              ) : (
-                <div className="home-greeting-placeholder" aria-hidden="true" />
-              )}
-              {widgets.enabled && onUpdateWidgets && (
-                <div className="home-below">
-                  <HomeWidgetRow widgets={widgets} onUpdate={onUpdateWidgets} onOpen={onNavigate} scale={uiScale.widgets} />
-                </div>
-              )}
-            </>
+      <div className="home-stage">
+        <div className="home-column">
+          {showGreeting && (
+            <h1 ref={greetingRef} className="home-greeting">
+              {greetingText}
+            </h1>
           )}
+
+          <div
+            ref={barWrapRef}
+            className={`home-search-shell${isFocused ? ' is-focused' : ''}${showDropdown ? ' has-dropdown' : ''}`}
+          >
+            <div className="home-bar">
+              <Search size={16} className="home-bar-icon" aria-hidden="true" />
+              {activeSiteChip && (
+                <span className="home-site-chip">Search {activeSiteChip.name}</span>
+              )}
+              <input
+                ref={inputRef}
+                type="text"
+                className="home-input"
+                value={query}
+                onChange={handleInputChange}
+                onFocus={handleInputFocus}
+                onPointerDown={handleInputPointerDown}
+                onBlur={() => {
+                  setIsFocused(false);
+                  window.setTimeout(() => {
+                    if (!barWrapRef.current?.contains(document.activeElement)) {
+                      setDropdownOpen(false);
+                    }
+                  }, 120);
+                }}
+                onKeyDown={handleKeyDown}
+                placeholder={activeSiteChip ? `Type your ${activeSiteChip.name} query` : 'Search or enter address'}
+                autoFocus
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                role="combobox"
+                aria-label="Search or enter address"
+                aria-autocomplete="list"
+                aria-expanded={showDropdown}
+                aria-controls={listboxId}
+                aria-activedescendant={activeDescendantId}
+              />
+            </div>
+
+            {showDropdown && (
+              <div className="home-dropdown" onMouseDown={(e) => e.preventDefault()}>
+                {hasClosedHeader && (
+                  <div className="home-dropdown-section">
+                    <span>Recently closed</span>
+                    {closedTabs.length >= 2 && onReopenAllClosed && (
+                      <button
+                        type="button"
+                        className="home-section-action"
+                        onClick={() => {
+                          setDropdownOpen(false);
+                          onReopenAllClosed();
+                        }}
+                      >
+                        Open all
+                      </button>
+                    )}
+                  </div>
+                )}
+                <ul id={listboxId} role="listbox" aria-label="Suggestions" className="home-listbox">
+                  {rows.map((row, idx) => {
+                    const selected = idx === clampedIndex;
+                    const isMono = row.kind === 'answer';
+                    const rightText =
+                      copiedRowId === row.id
+                        ? 'Copied'
+                        : row.secondary;
+                    return (
+                      <li
+                        key={row.id}
+                        id={row.id}
+                        role="option"
+                        aria-selected={selected}
+                        className={`home-row${selected ? ' is-selected' : ''}`}
+                        onMouseEnter={() => setSelectedIndex(idx)}
+                        onClick={() => executeRow(row)}
+                      >
+                        <span className="home-row-icon">{renderRowIcon(row)}</span>
+                        <span className={`home-row-primary${isMono ? ' is-mono' : ''}`}>{row.primary}</span>
+                        {rightText && <span className="home-row-secondary">{rightText}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          <div
+            ref={dateRef}
+            className={`home-date-wrap${showDateLine ? ' is-visible' : ''}`}
+            onMouseEnter={() => setCalendarOpen(true)}
+            onMouseLeave={() => setCalendarOpen(false)}
+          >
+            <button
+              type="button"
+              className="home-date-trigger"
+              tabIndex={showDateLine ? 0 : -1}
+              aria-expanded={calendarOpen}
+              aria-label={`Date and week ${dateLine.weekNumber} calendar`}
+              onFocus={() => setCalendarOpen(true)}
+              onBlur={() => setCalendarOpen(false)}
+            >
+              <span>{dateLine.dateText}</span>
+              <span className="home-date-sep" aria-hidden="true">·</span>
+              <span className="home-date-time">{dateLine.timeText}</span>
+            </button>
+
+            {showDateLine && calendarOpen && (
+              <div className="home-calendar-popover" role="tooltip">
+                <div className="home-calendar-head">
+                  <span className="home-calendar-month">{miniCalendar.monthLabel}</span>
+                  <span className="home-calendar-week">Week {dateLine.weekNumber}</span>
+                </div>
+                <div className="home-calendar-grid">
+                  {miniCalendar.weekLabels.map((lbl, i) => (
+                    <span key={`w-${i}`} className="home-calendar-dow">{lbl}</span>
+                  ))}
+                  {miniCalendar.cells.map((cell) => (
+                    <span
+                      key={cell.key}
+                      className={`home-calendar-day${cell.inMonth ? '' : ' is-out'}${cell.isToday ? ' is-today' : ''}`}
+                    >
+                      {cell.day}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-
-      {typeof shieldsBlocked === 'number' && (
-        <button type="button" className="home-shields" onClick={() => window.dispatchEvent(new CustomEvent('serica:open-shields'))} title="What Serica Shields blocked">
-          <Shield size={13} strokeWidth={2} aria-hidden="true" />
-          <span className="tnum">{shieldsBlocked.toLocaleString()}</span>
-          <span>{shieldsBlocked === 1 ? 'tracker blocked' : 'trackers blocked'}</span>
-        </button>
-      )}
-
-      <time className="home-date" dateTime={now.toISOString().slice(0, 10)}>
-        {date}
-      </time>
     </div>
   );
 };
