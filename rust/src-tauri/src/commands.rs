@@ -1358,11 +1358,20 @@ pub async fn open_extension_page(id: String, page: String, app: State<'_, Shared
 /// toolbar does. False when the active tab has no site (the new tab, a
 /// Serica page): the UI then opens the popup in a tab of its own.
 #[tauri::command]
-pub async fn open_extension_popup(id: String, dark: bool, app: State<'_, Shared>) -> R<bool> {
+pub async fn open_extension_popup(id: String, dark: bool, anchor: Option<[f64; 4]>, app: State<'_, Shared>) -> R<bool> {
     let Some(rec) = app.extensions.get(&id).filter(|r| r.enabled) else { return Ok(false) };
     // A side panel (Claude) shows docked in the same way when there is no popup.
     let panel = rec.popup.is_none();
     let Some(url) = rec.page_url(if panel { "panel" } else { "popup" }) else { return Ok(false) };
+    // From the toolbar button: a native popup under it, on any page, as in
+    // Chrome. Otherwise (no anchor, or it could not be built) the popup is
+    // shown inside the site, as before.
+    if let Some(anchor) = anchor {
+        match crate::ext_popup::open(app.inner(), &id, &url, panel, anchor) {
+            Ok(()) => return Ok(true),
+            Err(e) => tracing::warn!("native extension popup failed: {e}"),
+        }
+    }
     let is_site = {
         let s = app.store.lock();
         s.active_tab_id.as_deref().and_then(|t| s.tab(t)).is_some_and(|t| t.url.starts_with("http://") || t.url.starts_with("https://"))
@@ -1377,6 +1386,7 @@ pub async fn open_extension_popup(id: String, dark: bool, app: State<'_, Shared>
 /// Closes any extension popup (tab switch, the UI taking the screen).
 #[tauri::command]
 pub async fn close_extension_popup(app: State<'_, Shared>) -> R<()> {
+    crate::ext_popup::close(app.inner());
     let views: Vec<_> = app.host.lock().views.values().map(|v| v.webview.clone()).collect();
     for wv in views {
         let _ = wv.eval(crate::extensions::POPUP_CLOSE_JS);

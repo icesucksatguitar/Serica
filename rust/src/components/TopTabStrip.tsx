@@ -9,8 +9,6 @@ import {
   Layers,
   Paintbrush,
   Palette,
-  Pin as PinIcon,
-  PinOff,
   Plus,
   Puzzle,
   Search,
@@ -33,7 +31,6 @@ import { useElementHole, useViewportOverlay } from '../hooks/useViewportOverlay'
 import { addSettledBlurListener } from '../utils/settledBlur';
 import { TabPreviewCard } from './TabPreviewCard';
 import { isFreshTab, noteTabs } from '../utils/freshTabs';
-import { isPagePinned, isPinnableUrl, togglePagePin, unpin, usePins } from '../utils/pins';
 import { MENU_ICONS, MENU_LABELS, PlacementMark, SpaceIcon, runPageMenuAction } from './Sidebar';
 import { favoriteActivation } from '../utils/sidebarModel';
 
@@ -96,11 +93,6 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
 }) => {
   const view = useMemo(() => buildSidebarView(state), [state]);
   noteTabs(state.tabs.map((t) => t.id));
-  // Pages and files pinned to the space menu (shared with the sidebar's Library).
-  const pins = usePins();
-  const currentTab = state.tabs.find((t) => t.id === state.activeTabId);
-  const pinnablePage = currentTab && isPinnableUrl(currentTab.url) ? currentTab : null;
-  const pagePinned = !!pinnablePage && isPagePinned(pins, pinnablePage.url);
   const preview = useHoverPreview(false);
   // The preview card hangs over the native page; freeze the page while it shows.
   useViewportOverlay(Boolean(preview.state));
@@ -543,46 +535,6 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
           style={{ left: switcher.x, top: switcher.y, width: 260, maxHeight: `calc(100vh - ${switcher.y + 12}px)`, overflowY: 'auto', visibility: switcherReady ? 'visible' : 'hidden' }}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          {pins.length > 0 && (
-            <>
-              <div className="nsb-menu-label">
-                <PinIcon size={12} aria-hidden="true" /> Pinned
-              </div>
-              {pins.map((p) => (
-                <div key={p.id} className="ttab-pin-row">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="nsb-menu-item"
-                    title={p.url}
-                    onClick={() => {
-                      setSwitcher(null);
-                      if (p.kind === 'page') void window.serica?.createTab?.(p.url, state.activeSpaceId);
-                      else void window.serica?.downloadAction?.(p.downloadId, 'open');
-                    }}
-                  >
-                    {p.kind === 'page' ? <Favicon src={p.favicon ?? undefined} /> : <Download size={14} />}
-                    <span>{p.title}</span>
-                  </button>
-                  <button type="button" className="ttab-pin-remove" title={`Unpin ${p.title}`} aria-label={`Unpin ${p.title}`} onClick={() => unpin(p.id)}>
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-            </>
-          )}
-          {pinnablePage && (
-            <button
-              type="button"
-              role="menuitem"
-              className="nsb-menu-item"
-              onClick={() => togglePagePin({ url: pinnablePage.url, title: pinnablePage.title, favicon: pinnablePage.favicon })}
-            >
-              {pagePinned ? <PinOff size={14} /> : <PinIcon size={14} />}
-              <span>{pagePinned ? 'Unpin this page' : 'Pin this page here'}</span>
-            </button>
-          )}
-          {(pins.length > 0 || pinnablePage) && <div className="nsb-menu-sep" role="separator" />}
           <button
             type="button"
             role="menuitem"

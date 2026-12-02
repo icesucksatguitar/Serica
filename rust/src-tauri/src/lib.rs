@@ -8,6 +8,7 @@ mod default_browser;
 mod commands;
 mod detached;
 mod downloads;
+mod ext_popup;
 mod extensions;
 mod files;
 mod history;

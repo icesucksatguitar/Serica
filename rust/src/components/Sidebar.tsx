@@ -321,6 +321,8 @@ const clampMenu = (x: number, y: number, width = MENU_WIDTH, height = 300) => ({
 const MENU_WIDTH = 210;
 /** Gap between the floating sidebar and the window's edges. */
 const SIDEBAR_INSET = 8;
+/** Width of the sidebar while the Library is open. */
+const LIBRARY_WIDTH = 400;
 
 const SIDEBAR_GUIDE: GuideStep[] = [
   {
@@ -376,11 +378,10 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // --- Sidebar Resizing (R12.11) -------------------------------------------
   const [isResizing, setIsResizing] = useState(false);
   const startXRef = useRef(0);
-  // The Library opens inside the sidebar at its own width. It used to widen
-  // the sidebar, which moved the page's cut-out mid-animation and showed a
-  // black bar and stale page pieces beside it.
+  // The Library opens inside the sidebar, which widens to give its list room
+  // (see openLibrary: the page beside it is covered by its capture meanwhile).
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const effWidth = sidebarWidth ?? 240;
+  const effWidth = libraryOpen ? Math.max(sidebarWidth ?? 240, LIBRARY_WIDTH) : sidebarWidth ?? 240;
   const startWidthRef = useRef(sidebarWidth ?? 240);
 
   const handleResizeStart = (e: React.MouseEvent) => {
@@ -631,6 +632,16 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const holeWidth = effWidth + SIDEBAR_INSET + 18;
   const holeShown = useRef(false);
   const holeSeq = useRef(0);
+  // Once the sidebar has settled, the page is cut out exactly where the
+  // floating sidebar is (its rounded box), not the full-height strip it slid
+  // in over. The strip's margins (the 8px inset and the shadow) otherwise
+  // showed the empty page area: a black panel behind the sidebar.
+  const fitHole = () => {
+    const el = rootRef.current;
+    if (!el) return setViewportHole('sidebar', [0, 0, holeWidth, 100000]);
+    const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+    return setViewportHole('sidebar', [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight], { radius });
+  };
   useLayoutEffect(() => {
     if (!autoHide) return;
     const H = 100000;
@@ -650,7 +661,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           setHoleReady(true);
           await nextFrames();
           if (!current()) return;
-          await setViewportHole('sidebar', [0, 0, holeWidth, H]);
+          await fitHole();
           return;
         }
         await setViewportHole('sidebar', [0, 0, holeWidth, H]);
@@ -658,7 +669,10 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         setSnap(false);
         setHoleReady(true); // slides in over the snapshot
         await sleepMs(SLIDE_IN_MS + 40);
-        if (current()) setPageUnderlay('sidebar'); // fully covered by the sidebar now
+        if (!current()) return;
+        // Settled: the live page shows right up to the sidebar's edges again.
+        await fitHole();
+        if (current()) setPageUnderlay('sidebar');
       })();
     } else if (instant && closing) {
       void (async () => {
@@ -673,6 +687,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           setHoleReady(false);
           return;
         }
+        // The slide needs the whole strip open (over the snapshot) again.
+        await setViewportHole('sidebar', [0, 0, holeWidth, H]);
+        if (!current()) return;
         setSnap(false);
         setHoleReady(false); // slides out over the snapshot
         await sleepMs(SLIDE_OUT_MS + 20);
@@ -683,7 +700,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     } else if (instant) {
       // A resize while open, or nothing to undo.
       if (visible) {
-        void setViewportHole('sidebar', [0, 0, holeWidth, H]).then(() => {
+        void fitHole().then(() => {
           if (current()) setHoleReady(true);
         });
       } else {
@@ -693,8 +710,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       // A snapshot slide cut short (the page started playing) leaves none behind.
       setPageUnderlay('sidebar');
       const anim = opening ? { from: [0, 0, -24, H] as HoleRect, ms: SLIDE_IN_MS, ease: [0.32, 0.72, 0, 1] as [number, number, number, number], lead: 8 } : undefined;
-      void setViewportHole('sidebar', [0, 0, holeWidth, H], anim).then(() => {
-        if (current()) setHoleReady(true);
+      void setViewportHole('sidebar', [0, 0, holeWidth, H], anim).then(async () => {
+        if (!current()) return;
+        setHoleReady(true);
+        await sleepMs((anim?.ms ?? 0) + 40);
+        if (current()) await fitHole();
       });
     } else {
       setPageUnderlay('sidebar');
@@ -712,6 +732,52 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     },
     [],
   );
+  // The fitted cut-out follows the window's height (the sidebar is inset from
+  // its top and bottom), once the sidebar has settled open.
+  useEffect(() => {
+    if (!autoHide || !visible || !holeReady) return;
+    let raf = 0;
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => void fitHole());
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoHide, visible, holeReady]);
+
+  // Opening or closing the Library changes the sidebar's width, and the page's
+  // cut-out has to follow. The strip between the two widths is covered with a
+  // capture of the page first, so for the moment the sidebar and the cut-out
+  // disagree it shows the page, never the empty (black) page area.
+  const libSeq = useRef(0);
+  const openLibrary = async (next: boolean) => {
+    const seq = ++libSeq.current;
+    const el = rootRef.current;
+    const base = sidebarWidth ?? 240;
+    const to = next ? Math.max(base, LIBRARY_WIDTH) : base;
+    if (!autoHide || !instant || !shown || !el || el.offsetWidth === to) {
+      setLibraryOpen(next);
+      return;
+    }
+    const from = el.offsetWidth;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    await preparePageUnderlay('sidebar-lib', [el.offsetLeft + lo - 2, 0, hi - lo + 4, window.innerHeight]);
+    if (seq !== libSeq.current) return;
+    if (next) {
+      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      await setViewportHole('sidebar', [el.offsetLeft, el.offsetTop, to, el.offsetHeight], { radius });
+      if (seq !== libSeq.current) return;
+    }
+    setLibraryOpen(next); // closing: the layout effect fits the cut-out to the narrower sidebar
+    await sleepMs(260);
+    if (seq === libSeq.current) setPageUnderlay('sidebar-lib');
+  };
+  useEffect(() => () => setPageUnderlay('sidebar-lib'), []);
 
   // The top bar's left buttons (sidebar toggle, back/forward/reload/home,
   // new tab) move over to sit beside the open sidebar instead of under it.
@@ -1595,7 +1661,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         </div>
         {/* The foot: the Library, the space dots, and a new space. */}
         <div className="nsb-foot">
-          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Library: pinned, downloads, history, media, spaces, AI and extensions" aria-label="Library" aria-pressed={libraryOpen} onClick={() => setLibraryOpen((o) => !o)}>
+          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Library: downloads, history, media, spaces, AI, extensions and anything you pin" aria-label="Library" aria-pressed={libraryOpen} onClick={() => void openLibrary(!libraryOpen)}>
             <Library size={16} strokeWidth={1.8} />
           </button>
           {dotSlots.length > 1 ? (
@@ -1619,12 +1685,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             spaces={view.spaceOrder}
             tabs={state.tabs}
             activeSpaceId={activeSpaceId}
-            activeTab={state.tabs.find((t) => t.id === state.activeTabId)}
-            onClose={() => setLibraryOpen(false)}
+            onClose={() => void openLibrary(false)}
             onSelectTab={(id) => actions.selectTab(id)}
             onSelectSpace={(id) => {
               selectSpaceHere(id);
-              setLibraryOpen(false);
+              void openLibrary(false);
             }}
             onOpenUrl={(url) => void actions.createTab(url, activeSpaceId)}
           />

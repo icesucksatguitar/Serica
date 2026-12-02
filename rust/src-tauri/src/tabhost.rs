@@ -539,7 +539,7 @@ impl TabHost {
         args
     }
 
-    fn builder(&self, app: &Shared, label: String, url: url::Url, profile: &str, tab_id: Option<&str>) -> WebviewBuilder<tauri::Wry> {
+    pub(crate) fn builder(&self, app: &Shared, label: String, url: url::Url, profile: &str, tab_id: Option<&str>) -> WebviewBuilder<tauri::Wry> {
         let mut b = WebviewBuilder::new(label, WebviewUrl::External(url))
             .data_directory(self.profile_dir(profile))
             .additional_browser_args(&self.browser_args())
@@ -999,6 +999,8 @@ impl TabHost {
     }
 
     pub fn set_bounds(app: &Shared, b: Bounds) {
+        // An extension's side panel follows the window's height.
+        crate::ext_popup::relayout(app);
         let z = app.store.lock().settings.text_scale;
         let mut host = app.host.lock();
         host.bounds = Some(b);

@@ -103,7 +103,11 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClos
     // A popup opens over the site in the active tab, as from Chrome's toolbar.
     if (page === 'popup') {
       const dark = document.documentElement.classList.contains('dark') || matchMedia('(prefers-color-scheme: dark)').matches;
-      const shown = await window.serica?.openExtensionPopup?.(x.id, dark).catch(() => false);
+      // Hung from the toolbar's extensions button, as in Chrome (the top
+      // right corner when the button is hidden).
+      const r = document.querySelector('.ext-top-btn')?.getBoundingClientRect();
+      const anchor: [number, number, number, number] = r && r.width ? [r.left, r.top, r.width, r.height] : [window.innerWidth - 48, 8, 32, 32];
+      const shown = await window.serica?.openExtensionPopup?.(x.id, dark, anchor).catch(() => false);
       if (shown) return;
     }
     void window.serica?.openExtensionPage?.(x.id, page === 'popup' && !x.popup ? 'panel' : page);
