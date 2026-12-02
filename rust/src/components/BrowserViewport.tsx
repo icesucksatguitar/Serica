@@ -266,12 +266,8 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     layoutStore.set({ findBar: findVisible, bottomReserve: effectiveBottom });
   }, [findVisible, effectiveBottom]);
 
-  // Where captures drawn under sliding panels go, and which page they show:
-  // the page area, or each pane of a split.
+  // Which page is on screen (for capturing it ahead of an overlay).
   const underlayKey = isWebPage && activeTab ? `${activeTab.id}|${activeTab.url}` : '';
-  const partnerKey = split && partnerTab ? `${partnerTab.id}|${partnerTab.url}` : '';
-  const splitRatio = split?.ratio ?? 0.5;
-  const leftId = split?.left ?? '';
   // The page area's size (CSS px), for laying out a split's panes.
   const [areaSize, setAreaSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -299,7 +295,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     if (!underlayKey) return;
     return window.serica?.onEdgeApproach?.(() => prewarmPageUnderlay());
   }, [underlayKey]);
-  const pageLoading = Boolean(activeTab?.isLoading);
 
 
   // A freshly created native view can come up at stale bounds (the first

@@ -56,17 +56,10 @@ import { prewarmPageUnderlay, useElementHole, useViewportCovered, useViewportOve
 import { layoutStore, useLayoutState } from '../layout/store';
 import { clampWidth } from '../layout/machine';
 
-/** The auto-hide sidebar's slide (keep in step with `.nsb.autohide` in sidebar.css). */
-const SLIDE_IN_MS = 320;
-const SLIDE_OUT_MS = 240;
-const nextFrames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-/** The snapshot under a sliding sidebar when the page plays video (see pagePlaying). */
-const FRESH_VIDEO_CAPTURE = { maxAgeMs: 800, waitMs: 80 };
 /** How long the pointer must be away before the sidebar hides. */
 const HIDE_DELAY_MS = 100;
 /** A sidebar just revealed stays at least this long (a pass over the edge). */
 const MIN_SHOWN_MS = 150;
-const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 import {
   buildSidebarView,
   contextMenuActions,
