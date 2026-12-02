@@ -23,7 +23,7 @@ import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
 import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
-import { prewarmPageUnderlay, useLingering, useViewportCovered, useViewportOverlay, useViewportOverlayCount } from './hooks/useViewportOverlay';
+import { prewarmPageUnderlay, useLingering, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
 import { Presence } from './hooks/usePresence';
 import type { SettingsPage } from './components/settings/parts';
 import { layoutStore, parseTopBarMode, useLayout, useLayoutState } from './layout/store';
@@ -35,7 +35,7 @@ import { isMediaSiteUrl, resolveSpaceTheme, resolveReducedEffectsActive, SETUP_V
 import { type SpaceTheme, getDefaultSpaceTheme } from './shared/spaceTheme';
 import { applySpaceThemeToRoot, getOsPrefersDark } from './utils/applySpaceTheme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
-import { ArrowLeft, ArrowRight, RotateCw, Home, X, Shield, Lock, Download, Plus, PanelLeft } from 'lucide-react';
+import { Shield, Lock, Download, Plus, PanelLeft } from 'lucide-react';
 import { useDownloads, aggregateProgress, isActiveDownload } from './hooks/useDownloads';
 import {
   TabState,
@@ -324,7 +324,6 @@ export function App() {
   );
   const [isHtmlFullscreen, setIsHtmlFullscreen] = useState(false);
 
-  const shouldShowTopBar = !isHtmlFullscreen;
 
   // Dia-style top bar tint (R20). BrowserViewport reports the active page's theme-color and
   // sampled top color; reports for a tab that is no longer active are ignored. Internal pages,
@@ -1082,7 +1081,6 @@ const pageInsetLeft = layout.content.x;
 const pageInsetRight = Math.max(0, layoutState.window.w - layout.content.x - layout.content.w);
 const pageInsetBottom = isHtmlFullscreen ? 0 : SHELL_PAD;
 useEdgeRelay(isWebpage && !isHtmlFullscreen);
-const overlayCount = useViewportOverlayCount();
 const [extPopupOpen, setExtPopupOpen] = useState(false);
 const topBarMode = layoutState.topBar;
 // Hidden top bar: the pointer at the top edge (the 8px frame above the page)

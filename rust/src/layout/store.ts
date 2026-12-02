@@ -8,7 +8,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { WATCHDOG_MS, TRANSITIONAL, initialSidebar, sidebarReducer, clampWidth, type SidebarEvent, type SidebarStyle } from './machine';
-import { checkInvariants, computeLayout, type Layout, type LayoutState, type TabLayout, type TopBarMode } from './computeLayout';
+import { checkInvariants, computeLayout, type Layout, type LayoutState, type TopBarMode } from './computeLayout';
 
 const STORAGE_KEY = 'serica_layout_v1';
 

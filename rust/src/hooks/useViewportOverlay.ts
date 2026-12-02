@@ -4,7 +4,7 @@
 // While any overlay (modal, popover, context menu, hover card) is registered,
 // BrowserViewport replaces the live page with a snapshot and hides the native
 // view so the overlay is visible and clickable.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { layoutStore } from '../layout/store';
 
 let count = 0;
