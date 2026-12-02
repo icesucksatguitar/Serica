@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppWindow,
   ArrowLeft,
   Bot,
   Download,
+  EyeOff,
   File,
   FileArchive,
   FileAudio,
@@ -11,13 +12,17 @@ import {
   FileText,
   FileVideo,
   History,
+  KeyRound,
   Layers,
+  Lock,
   Music,
+  Network,
   Paintbrush,
-  Pin as PinIcon,
-  PinOff,
+  Palette,
+  Plus,
   Puzzle,
   Search,
+  Settings,
   Shield,
   Sparkles,
   Volume2,
@@ -27,18 +32,34 @@ import type { LucideIcon } from 'lucide-react';
 import { useDownloads, describeDownload } from '../hooks/useDownloads';
 import type { DownloadItem, Space, TabState } from '../types';
 import { SiteIcon } from './SiteIcon';
-import { isFilePinned, isPagePinned, isPinnableUrl, toggleFilePin, togglePagePin, unpin, usePins } from '../utils/pins';
+import { useRailPins, pinToRail, unpinFromRail } from '../utils/libraryPins';
 
-export type LibrarySection = 'pinned' | 'downloads' | 'history' | 'media' | 'spaces' | 'ai' | 'extensions';
+export type LibrarySection = 'downloads' | 'history' | 'media' | 'spaces' | 'ai' | 'extensions';
 
 const SECTIONS: { id: LibrarySection; label: string; icon: LucideIcon }[] = [
-  { id: 'pinned', label: 'Pinned', icon: PinIcon },
   { id: 'downloads', label: 'Downloads', icon: Download },
   { id: 'history', label: 'History', icon: History },
   { id: 'media', label: 'Media', icon: Music },
   { id: 'spaces', label: 'Spaces', icon: Layers },
   { id: 'ai', label: 'AI', icon: Sparkles },
   { id: 'extensions', label: 'Extensions', icon: Puzzle },
+];
+
+const emit = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
+
+/**
+ * Features that can be pinned to the Library's rail, beside Downloads,
+ * History and the rest. Each opens its feature directly.
+ */
+export const RAIL_SHORTCUTS: { id: string; label: string; icon: LucideIcon; run: () => void }[] = [
+  { id: 'vpn', label: 'VPN', icon: Network, run: () => emit('serica:open-vpn') },
+  { id: 'shields', label: 'Shields', icon: Shield, run: () => emit('serica:open-shields') },
+  { id: 'theme', label: 'Theme Studio', icon: Palette, run: () => emit('serica:open-theme-studio') },
+  { id: 'passwords', label: 'Passwords', icon: KeyRound, run: () => emit('serica:open-settings', 'passwords') },
+  { id: 'privacy', label: 'Privacy', icon: Lock, run: () => emit('serica:open-settings', 'privacy') },
+  { id: 'appearance', label: 'Appearance', icon: Paintbrush, run: () => emit('serica:open-settings', 'appearance') },
+  { id: 'private', label: 'Private tab', icon: EyeOff, run: () => void window.serica?.createPrivateTab?.() },
+  { id: 'settings', label: 'Settings', icon: Settings, run: () => emit('serica:open-settings') },
 ];
 
 function fileIcon(name: string) {
@@ -76,44 +97,41 @@ interface HistoryRow {
   lastVisitTime?: number;
 }
 
-/** A row's pin button: shown on hover, and always while pinned. */
-const PinToggle: React.FC<{ pinned: boolean; label: string; onToggle: () => void }> = ({ pinned, label, onToggle }) => (
-  <button
-    type="button"
-    className={`lib-pin${pinned ? ' on' : ''}`}
-    title={pinned ? `Unpin ${label}` : `Pin ${label}`}
-    aria-label={pinned ? `Unpin ${label}` : `Pin ${label}`}
-    aria-pressed={pinned}
-    onClick={(e) => {
-      e.stopPropagation();
-      onToggle();
-    }}
-  >
-    {pinned ? <PinOff size={14} strokeWidth={1.8} /> : <PinIcon size={14} strokeWidth={1.8} />}
-  </button>
-);
-
 /**
- * The Library, inside the sidebar at the sidebar's own width (it never widens
- * it, so the page beside it never moves): a row of sections over a searchable
- * list. Pinned (pages and files kept at hand), Downloads (open a file, or
- * drag it out to a folder or a page), History, what is playing, Spaces, AI
- * and Extensions. The row at the foot goes back to the tabs, or opens Theme
- * Studio and Shields.
+ * The Library, inside the sidebar: a rail of sections beside a searchable
+ * list. Downloads (open a file, or drag it out to a folder or a page),
+ * History, what is playing, Spaces, AI and Extensions. The row at the foot
+ * goes back to the tabs, or opens Theme Studio, Shields and Settings.
  */
 export const SidebarLibrary: React.FC<{
   spaces: Space[];
   tabs: TabState[];
   activeSpaceId: string;
-  /** The page on screen, which the Pinned section offers to pin. */
-  activeTab?: TabState;
   onClose: () => void;
   onSelectTab: (id: string) => void;
   onSelectSpace: (id: string) => void;
   onOpenUrl: (url: string) => void;
-}> = ({ spaces, tabs, activeSpaceId, activeTab, onClose, onSelectTab, onSelectSpace, onOpenUrl }) => {
-  const [section, setSection] = useState<LibrarySection>('pinned');
-  const pins = usePins();
+}> = ({ spaces, tabs, activeSpaceId, onClose, onSelectTab, onSelectSpace, onOpenUrl }) => {
+  const [section, setSection] = useState<LibrarySection>('downloads');
+  // Features pinned to the rail, and the menus to add or remove one.
+  const railPins = useRailPins();
+  const pinned = railPins.map((id) => RAIL_SHORTCUTS.find((x) => x.id === id)).filter((x): x is (typeof RAIL_SHORTCUTS)[number] => !!x);
+  const unpinned = RAIL_SHORTCUTS.filter((x) => !railPins.includes(x.id));
+  const [railMenu, setRailMenu] = useState<{ kind: 'add' } | { kind: 'remove'; id: string; top: number } | null>(null);
+  const railMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!railMenu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!railMenuRef.current?.contains(e.target as Node)) setRailMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setRailMenu(null);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [railMenu]);
   const [query, setQuery] = useState('');
   const downloads = useDownloads();
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
@@ -142,72 +160,17 @@ export const SidebarLibrary: React.FC<{
     [downloads, q],
   );
   const playing = tabs.filter((t) => t.hasActiveMedia);
-  const emit = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
   const list = (() => {
     switch (section) {
-      case 'pinned': {
-        const page = activeTab && isPinnableUrl(activeTab.url) && !isPagePinned(pins, activeTab.url) ? activeTab : null;
-        const shown = pins.filter((p) => !q || p.title.toLowerCase().includes(q) || p.url.toLowerCase().includes(q));
-        const add = page && !q && (
-          <button key="pin-current" type="button" className="lib-row lib-row-add" onClick={() => togglePagePin({ url: page.url, title: page.title, favicon: page.favicon })}>
-            <span className="lib-icon">
-              <PinIcon size={16} strokeWidth={1.8} />
-            </span>
-            <span className="lib-text">
-              <span className="lib-title">Pin this page</span>
-              <span className="lib-meta">{page.title || hostOf(page.url)}</span>
-            </span>
-          </button>
-        );
-        if (!shown.length)
-          return (
-            <>
-              {add}
-              <p className="lib-empty">{q ? 'No pins match.' : 'Pin pages and downloads to keep them here. Hover a download or a page in History and press the pin.'}</p>
-            </>
-          );
-        return (
-          <>
-            {add}
-            {shown.map((p) => {
-              const file = p.kind === 'file' ? downloads.find((d) => d.id === p.downloadId) : undefined;
-              const openable = p.kind === 'page' || (file?.state === 'completed' && file.fileExists);
-              const Icon = p.kind === 'file' ? fileIcon(p.title) : null;
-              return (
-                <div key={p.id} className="lib-row-wrap">
-                  <button
-                    type="button"
-                    className={`lib-row${openable ? '' : ' dim'}`}
-                    title={p.kind === 'page' ? p.url : openable ? `Open ${p.title}` : 'File moved or missing'}
-                    onClick={() => {
-                      if (p.kind === 'page') onOpenUrl(p.url);
-                      else if (openable) void window.serica?.downloadAction?.(p.downloadId, 'open');
-                    }}
-                  >
-                    <span className="lib-icon">
-                      {Icon ? <Icon size={18} strokeWidth={1.6} /> : <SiteIcon url={p.url} name={p.title} size={18} fallbackSrc={p.kind === 'page' ? p.favicon ?? undefined : undefined} />}
-                    </span>
-                    <span className="lib-text">
-                      <span className="lib-title">{p.title}</span>
-                      <span className="lib-meta">{p.kind === 'file' ? (openable ? 'File' : 'File moved or missing') : hostOf(p.url)}</span>
-                    </span>
-                  </button>
-                  <PinToggle pinned label={p.title} onToggle={() => unpin(p.id)} />
-                </div>
-              );
-            })}
-          </>
-        );
-      }
       case 'downloads':
         if (!fileRows.length) return <p className="lib-empty">{q ? 'No downloads match.' : 'Files you download appear here.'}</p>;
         return fileRows.map((d: DownloadItem) => {
           const Icon = fileIcon(d.filename);
           const openable = d.state === 'completed' && d.fileExists;
           return (
-            <div key={d.id} className="lib-row-wrap">
             <button
+              key={d.id}
               type="button"
               className={`lib-row${openable ? '' : ' dim'}`}
               title={openable ? `Open ${d.filename}, or drag it out` : d.url}
@@ -227,16 +190,13 @@ export const SidebarLibrary: React.FC<{
                 <span className="lib-meta">{d.state === 'completed' ? `${describeDownload(d)} · ${when(d.endedAt ?? d.startedAt)}` : describeDownload(d)}</span>
               </span>
             </button>
-            <PinToggle pinned={isFilePinned(pins, d.id)} label={d.filename} onToggle={() => toggleFilePin(d)} />
-            </div>
           );
         });
       case 'history':
         if (history === null) return <p className="lib-empty">Loading…</p>;
         if (!history.length) return <p className="lib-empty">{q ? 'Nothing in your history matches.' : 'Pages you visit appear here.'}</p>;
         return history.map((h, k) => (
-          <div key={`${h.url}-${k}`} className="lib-row-wrap">
-          <button type="button" className="lib-row" title={h.url} onClick={() => onOpenUrl(h.url)}>
+          <button key={`${h.url}-${k}`} type="button" className="lib-row" title={h.url} onClick={() => onOpenUrl(h.url)}>
             <span className="lib-icon">
               <SiteIcon url={h.url} name={h.title || hostOf(h.url)} size={18} />
             </span>
@@ -248,8 +208,6 @@ export const SidebarLibrary: React.FC<{
               </span>
             </span>
           </button>
-          {isPinnableUrl(h.url) && <PinToggle pinned={isPagePinned(pins, h.url)} label={h.title || hostOf(h.url)} onToggle={() => togglePagePin({ url: h.url, title: h.title })} />}
-          </div>
         ));
       case 'media':
         if (!playing.length) return <p className="lib-empty">Tabs playing sound or video appear here.</p>;
@@ -334,13 +292,79 @@ export const SidebarLibrary: React.FC<{
     <div className="lib" role="region" aria-label="Library">
       <nav className="lib-rail" aria-label="Library sections">
         {SECTIONS.map(({ id, label: l, icon: Icon }) => (
-          <button key={id} type="button" className={`lib-tab${id === section ? ' on' : ''}`} title={l} aria-label={l} aria-current={id === section ? 'page' : undefined} onClick={() => setSection(id)}>
-            <Icon size={16} strokeWidth={1.8} />
+          <button key={id} type="button" className={`lib-tab${id === section ? ' on' : ''}`} aria-current={id === section ? 'page' : undefined} onClick={() => setSection(id)}>
+            <Icon size={20} strokeWidth={1.6} />
+            <span>{l}</span>
           </button>
         ))}
+        {pinned.map(({ id, label: l, icon: Icon, run }) => (
+          <button
+            key={id}
+            type="button"
+            className="lib-tab lib-tab-pinned"
+            title={`${l} (right-click to remove)`}
+            onClick={run}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              const rail = e.currentTarget.parentElement!.getBoundingClientRect();
+              setRailMenu({ kind: 'remove', id, top: e.currentTarget.getBoundingClientRect().top - rail.top });
+            }}
+          >
+            <Icon size={20} strokeWidth={1.6} />
+            <span>{l}</span>
+          </button>
+        ))}
+        {unpinned.length > 0 && (
+          <button
+            type="button"
+            className={`lib-tab lib-tab-add${railMenu?.kind === 'add' ? ' on' : ''}`}
+            title="Pin something here"
+            aria-label="Pin something here"
+            aria-haspopup="menu"
+            aria-expanded={railMenu?.kind === 'add'}
+            onClick={() => setRailMenu((m) => (m?.kind === 'add' ? null : { kind: 'add' }))}
+          >
+            <Plus size={18} strokeWidth={1.6} />
+          </button>
+        )}
       </nav>
+      {railMenu && (
+        <div ref={railMenuRef} className={`nsb-menu lib-rail-menu${railMenu.kind === 'add' ? ' add' : ''}`} role="menu" style={railMenu.kind === 'remove' ? { top: railMenu.top } : undefined}>
+          {railMenu.kind === 'add' ? (
+            <>
+              <div className="nsb-menu-label">Pin to the Library</div>
+              {unpinned.map(({ id, label: l, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="menuitem"
+                  className="nsb-menu-item"
+                  onClick={() => {
+                    pinToRail(id);
+                    setRailMenu(null);
+                  }}
+                >
+                  <Icon size={14} />
+                  <span>{l}</span>
+                </button>
+              ))}
+            </>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              className="nsb-menu-item"
+              onClick={() => {
+                unpinFromRail(railMenu.id);
+                setRailMenu(null);
+              }}
+            >
+              <span>Remove from the Library</span>
+            </button>
+          )}
+        </div>
+      )}
       <div className="lib-main">
-        <h2 className="lib-heading">{label}</h2>
         <label className="lib-search">
           <Search size={15} aria-hidden="true" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} spellCheck={false} />

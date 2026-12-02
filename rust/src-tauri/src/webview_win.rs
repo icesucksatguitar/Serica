@@ -1961,3 +1961,69 @@ pub fn register_clip_window(wv: &Webview, clipper: std::sync::Arc<crate::clip_wi
         clipper.register(label, host.0 as isize);
     });
 }
+
+/// Hooks for an extension popup's own view (see `ext_popup`): its page
+/// reports its size and asks to close; losing focus closes a popup (not a
+/// side panel), as clicking elsewhere does in Chrome.
+pub fn attach_ext_popup(app: &Shared, wv: &Webview, panel: bool) {
+    let app = app.clone();
+    let _ = wv.with_webview(move |pw| unsafe {
+        let controller = pw.controller();
+        let Ok(core) = controller.CoreWebView2() else { return };
+        let mut token = Default::default();
+        // Closing a view from inside its own event handler is not safe:
+        // every close is done after the handler returns.
+        let later = |app: &Shared, f: fn(&Shared)| {
+            let a = app.clone();
+            std::thread::spawn(move || f(&a));
+        };
+        {
+            let app = app.clone();
+            let _ = core.add_WebMessageReceived(
+                &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut msg = PWSTR::null();
+                    if args.TryGetWebMessageAsString(&mut msg).is_err() {
+                        return Ok(());
+                    }
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(&take(msg)) else { return Ok(()) };
+                    if v.get("__serica").is_none() {
+                        return Ok(());
+                    }
+                    if v["t"] == "ext-popup-size" {
+                        let (w, h) = (v["w"].as_f64().unwrap_or(0.0), v["h"].as_f64().unwrap_or(0.0));
+                        crate::ext_popup::resize(&app, w, h);
+                    } else if v["t"] == "ext-popup-close" {
+                        later(&app, crate::ext_popup::close);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
+        if !panel {
+            // Only a popup that has had focus closes when it loses it: the
+            // view reports a focus change while it is being created, before
+            // the user has seen it.
+            let had_focus = Rc::new(std::cell::Cell::new(false));
+            let seen = had_focus.clone();
+            let _ = controller.add_GotFocus(
+                &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                    seen.set(true);
+                    Ok(())
+                })),
+                &mut token,
+            );
+            let app = app.clone();
+            let _ = controller.add_LostFocus(
+                &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                    if had_focus.get() {
+                        later(&app, crate::ext_popup::blurred);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
+    });
+}
