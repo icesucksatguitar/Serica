@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Globe } from 'lucide-react';
 import { Space, TabState, ActiveMediaState, SiteAction, type SplitView } from '../types';
 import { Homescreen } from './Homescreen';
 import { useSplitDropHint } from '../hooks/splitDrop';
@@ -8,6 +9,8 @@ import type { HomeBackground, HomeWidgets, UiScale } from '../shared/settings';
 import { layoutStore } from '../layout/store';
 import { reassertContentBounds } from '../layout/applyLayout';
 import { acquireViewportOverlay, prewarmPageUnderlay, setViewportCovered, setViewportPrewarmHandler, useReservedPageBottom, useViewportOverlayCount } from '../hooks/useViewportOverlay';
+import { animate } from '../ui/motion';
+import { reduceMotion } from '../ui/tokens';
 
 interface BrowserViewportProps {
   activeTab?: TabState;
@@ -113,6 +116,15 @@ function nextPaint(): Promise<void> {
 
 function isWebUrl(url: string | undefined): url is string {
   return !!url && url !== 'about:blank' && !url.startsWith('serica://') && !url.startsWith('neutrino://');
+}
+
+function hostLabelOf(url: string | undefined): string {
+  if (!url) return 'Loading';
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '') || url;
+  } catch {
+    return url;
+  }
 }
 
 const rectStyle = (r: PaneRect): React.CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -348,7 +360,15 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
       return done;
     };
     setViewportPrewarmHandler(prewarm);
-    return () => setViewportPrewarmHandler(null);
+    const unsubPreview = window.serica?.onPreviewUpdated?.((p) => {
+      if (!p?.tabId || !p?.url) return;
+      cachePreview(p.tabId, p.url);
+      void decodeImage(p.url);
+    });
+    return () => {
+      setViewportPrewarmHandler(null);
+      unsubPreview?.();
+    };
   }, []);
   const takePrewarmed = (): string | null => {
     const p = prewarmed.current;
@@ -371,22 +391,20 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             const ready = takePrewarmed();
             let img: string | null = ready;
             if (!img) {
-              // A capture usually takes 100-250 ms: wait for it, so the page
-              // under the panel is exactly the page. Swapping an older capture
-              // for the fresh one a moment later flashed as panels opened. Only
-              // a busy page (still loading) falls back to the tab's last capture.
+              // Wait for a fresh capture so the snapshot matches what the user
+              // was just looking at; only fall back to the cached preview if
+              // capture times out, and avoid swapping mid-entrance.
               const fresh = window.serica.captureViewport().catch(() => null);
-              const quick = await Promise.race([fresh, sleep(320).then(() => SLOW)]);
+              const quick = await Promise.race([fresh, sleep(450).then(() => SLOW)]);
               if (quick === SLOW) {
                 const tabId = activeTabRef.current?.id;
                 const cached = tabId ? await window.serica.getTabPreview?.(tabId).catch(() => null) : null;
                 img = cached ?? (await fresh);
                 if (cached) {
-                  const key = pageKey();
-                  void fresh.then(async (late) => {
-                    if (late && freezeApplied.current && wantFrozenRef.current && pageKey() === key) {
-                      await decodeImage(late);
-                      setFrozenImage(late);
+                  void fresh.then((late) => {
+                    if (late) {
+                      cachePreview(activeTabRef.current?.id, late);
+                      void decodeImage(late);
                     }
                   });
                 }
@@ -486,6 +504,74 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     return () => window.clearTimeout(t);
   }, [wakeImage, activeTabLoading]);
   const placeholder = wakeImage && wakeImage.tabId === activeTab?.id ? wakeImage.img : null;
+
+  // ---- Smooth tab switch crossfade (Item 14) -------------------------------
+  // Outgoing tab's cached snapshot fades out over the incoming snapshot (or
+  // calm placeholder / Homescreen), then reveals the live webview cleanly.
+  const prevSwitchTabRef = useRef<{ id: string; isWeb: boolean } | null>(null);
+  const switchSeqRef = useRef(0);
+  const [switchOverlay, setSwitchOverlay] = useState<{ seq: number; outImg: string; isNextWeb: boolean } | null>(null);
+  const switchOutgoingRef = useRef<HTMLImageElement>(null);
+
+  useLayoutEffect(() => {
+    const prev = prevSwitchTabRef.current;
+    const nextId = activeTab?.id ?? null;
+    prevSwitchTabRef.current = nextId ? { id: nextId, isWeb: isWebTab } : null;
+    if (!prev || !nextId || prev.id === nextId) return;
+
+    const seq = ++switchSeqRef.current;
+    const outImg = prev.isWeb ? previewCache.get(prev.id) ?? null : null;
+    if (!outImg || reduceMotion()) {
+      setSwitchOverlay(null);
+      if (isWebTab) void window.serica?.finishTabSwitch?.();
+      return;
+    }
+    setSwitchOverlay({ seq, outImg, isNextWeb: isWebTab });
+  }, [activeTab?.id, isWebTab]);
+
+  useLayoutEffect(() => {
+    if (!switchOverlay) return;
+    const el = switchOutgoingRef.current;
+    if (!el) {
+      if (switchOverlay.isNextWeb) void window.serica?.finishTabSwitch?.();
+      setSwitchOverlay(null);
+      return;
+    }
+    const seq = switchOverlay.seq;
+    const handle = animate(
+      el,
+      [{ opacity: 1 }, { opacity: 0 }],
+      { token: 'fast', ease: 'out', fill: 'forwards', reduce: 'instant' },
+    );
+    let alive = true;
+    void handle.finished.then(() => {
+      if (!alive || switchSeqRef.current !== seq) return;
+      if (switchOverlay.isNextWeb) void window.serica?.finishTabSwitch?.();
+      setSwitchOverlay((cur) => (cur?.seq === seq ? null : cur));
+    });
+    return () => {
+      alive = false;
+      handle.cancel();
+    };
+  }, [switchOverlay]);
+
+  // ---- Honest 2px load progress line at the top of the page area -----------
+  const [loadProgress, setLoadProgress] = useState<{ visible: boolean; pct: number }>({ visible: false, pct: 0 });
+  useEffect(() => {
+    if (!isWebPage || !activeTab?.isLoading) {
+      setLoadProgress((cur) => (cur.visible ? { visible: true, pct: 1 } : cur));
+      const hide = window.setTimeout(() => setLoadProgress({ visible: false, pct: 0 }), 180);
+      return () => window.clearTimeout(hide);
+    }
+    setLoadProgress({ visible: true, pct: 0.16 });
+    const id = window.setInterval(() => {
+      setLoadProgress((cur) => ({
+        visible: true,
+        pct: Math.min(0.88, cur.pct + (0.9 - cur.pct) * 0.16),
+      }));
+    }, 180);
+    return () => window.clearInterval(id);
+  }, [activeTab?.id, activeTab?.isLoading, isWebPage]);
 
   // Cover initial page loads AND CommandBar / Google searches until painted so
   // WebView2 never flashes raw white/blank intermediate frames.
@@ -747,7 +833,32 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           backgroundColor: isWebPage ? 'var(--bg-app)' : 'transparent',
         }}
       >
-        {loadCover && loadCover === activeTab?.id && <div className="page-load-cover" aria-hidden="true" />}
+        {loadCover && loadCover === activeTab?.id && (
+          placeholder ? (
+            <div className="page-load-cover" aria-hidden="true" />
+          ) : (
+            <div className="page-load-placeholder" aria-hidden="true">
+              <span className="page-load-placeholder-icon">
+                {activeTab.favicon ? (
+                  <img src={activeTab.favicon} alt="" width={24} height={24} draggable={false} />
+                ) : (
+                  <Globe size={20} strokeWidth={1.6} />
+                )}
+              </span>
+              <span className="page-load-placeholder-title">{activeTab.title || hostLabelOf(activeTab.url)}</span>
+            </div>
+          )
+        )}
+        {loadProgress.visible && isWebPage && (
+          <div
+            className="page-load-progress"
+            aria-hidden="true"
+            style={{
+              transform: `scaleX(${loadProgress.pct})`,
+              opacity: loadProgress.pct >= 0.99 ? 0 : 1,
+            }}
+          />
+        )}
         {(isWebPage || (isAsleep && !isNewTab)) && (frozenImage || placeholder) && (
           <img
             className="native-page-snapshot"
@@ -808,6 +919,26 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           insetRight={insetRight}
           insetTop={contentTop}
           insetBottom={effectiveBottom}
+        />
+      )}
+
+      {switchOverlay && (
+        <img
+          ref={switchOutgoingRef}
+          key={switchOverlay.seq}
+          className="page-switch-outgoing"
+          src={switchOverlay.outImg}
+          alt=""
+          draggable={false}
+          style={{
+            left: insetLeft,
+            right: insetRight,
+            top: findVisible ? FIND_BAR_INSET : 0,
+            bottom: effectiveBottom,
+            width: 'auto',
+            height: 'auto',
+            borderRadius: frameRadius > 0 ? `${frameRadius}px` : undefined,
+          }}
         />
       )}
     </div>

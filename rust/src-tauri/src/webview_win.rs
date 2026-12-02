@@ -35,6 +35,7 @@ struct Ctx {
     /// The webview starts on about:blank while its first page's adblock
     /// scripts are registered; that blank page's events are not reported.
     booting: bool,
+    last_capture: Option<std::time::Instant>,
 }
 
 fn take(p: PWSTR) -> String {
@@ -564,6 +565,13 @@ unsafe fn install(
                     };
                     if on_screen {
                         crate::app::ui_emit(&app.handle, "serica:page-settled", id.as_str());
+                        let mut c = ctx.borrow_mut();
+                        let due = c.last_capture.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(1200));
+                        if due {
+                            c.last_capture = Some(std::time::Instant::now());
+                            drop(c);
+                            crate::tabhost::TabHost::capture_if_shown(&app, &id);
+                        }
                     }
                     return Ok(());
                 }

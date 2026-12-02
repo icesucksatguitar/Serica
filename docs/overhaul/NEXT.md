@@ -1,6 +1,6 @@
 # Next: where the overhaul stands, and how to pick it up
 
-Branch `overhaul`, from 0.5.9 (`2f9cf4c`). Not pushed. Work stopped at the end of **Phase 3**, as the user asked; Phase 4 hasn't started.
+Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 4**; Phase 5 (Homescreen, greeting, date & QOL) is next.
 
 ## Done
 
@@ -11,22 +11,28 @@ Branch `overhaul`, from 0.5.9 (`2f9cf4c`). Not pushed. Work stopped at the end o
 | `47af040` | 3 | Layout engine `src/layout/` (Item 8): sidebar state machine with a full transition table and watchdog, pure `computeLayout` with device-pixel snapping and invariants, one store persisted before first paint, `applyLayout.ts` as the only caller of `setViewport` (lint-enforced). Item 1: the sidebar docks beside the page (reserve-then-reveal); peek and resize draw over a frozen snapshot; window-region holes, underlays, the rounded page region (`clip_win.rs`) and the global `--disable-direct-composition-video-overlays` flag are deleted |
 | `9794a4d` | 3 | Item 5: top bar full / slim (32px) / hidden, in Settings → Appearance → Top bar, the bar's right-click menu and Ctrl+Shift+B; hidden peeks over a frozen page; persists, migrates the old "hide on websites" switch |
 | `2d830f5` | 3 | Item 4: one `SiteControls` component; `layout.siteControlsHost` picks the top bar, slim bar or sidebar; moves between hosts (FLIP) and keeps focus |
-| (last) | 3 | Cleanup of code the hole removal left unused; this file |
+| `b7f18a1` | 3 | Cleanup of code the hole removal left unused; this file |
+| `ba1fd7c` | 4 | WAAPI motion layer (`src/ui/motion/`): interruptible `animate()`, compositor-only `flip()`/`flipFromRect()`, variant-driven `Presence` (`panel`/`drawer`/`command`/`fade`) with `coversPage` gating, full-chain `reduceMotion` setting & parity rules |
+| (next) | 4 | Panel flash elimination, settled-preview capture & `switch_holding` WAAPI tab-switch crossfade + loading placeholder/progress bar, prewarmed warm-reused native assistant view (`assistant_prewarm`), idle panel/history preloading, module caches |
 
-Checks at the last commit: `tsc` clean; `npm test` 67 passed, including the 10,000-sequence layout fuzz test; `npm run lint` ok; `npm run build` ok; `cargo test --lib` 78 passed; clippy has no new warnings (the ones it shows were already in 0.5.9).
+Checks at Phase 4: `tsc` clean; `npm test` 71 passed; `npm run lint` ok; `npm run build` ok; `cargo test --lib` 78 passed (3 ignored); `Serica-Test.exe` 30-cycle panel & tab-switch smoke test passed (1234 frames, 8.3ms median, 0 JS errors).
 
 ## Behaviour changes a user will notice
 
 - The expanded sidebar now **pushes the page aside** instead of floating over it. Pointing at the left edge still peeks it, over a frozen picture of the page.
 - Pages are **plain rectangles**: no 12px rounded corners.
-- Menus or panels that overlap a page briefly freeze it (show a still picture) instead of cutting through it (DECISIONS D11). One that needs a fresh capture can appear 100-300ms later than before.
+- Menus, settings, command bar, history, shields, extensions, downloads, and the AI panel are prewarmed after first paint and enter via interruptible WAAPI motion only once the viewport cover is ready (no initial blank/half-painted flash, no unmounted cache flicker on reopen).
+- Tab switches hold until the target webview surfaces and crossfade smoothly across a settled snapshot (or calm favicon/title placeholder on uncached loads); pointing at top-bar actions prewarms their chunks.
 - With the top bar hidden, pointing at the top edge peeks it over a frozen page; with the sidebar open, back/forward/reload and the address are at the top of the sidebar.
 
 ## Next steps, in order
 
-1. **macOS port of Phases 2-3** (`macos/`): not started. It still has `clip_mac.rs`, the overlay sidebar and glass. Port tokens, lint, `src/layout/` and `SiteControls` the same way.
-2. **Phase 4: motion layer + panel flash** (Items 7, 14). Panel flash causes are in AUDIT.md §7 (freeze race at `BrowserViewport.tsx` `applyFreeze`, stale previews, the assistant's white webview at `tabhost.rs`). Tab switching cuts instantly (`reconcile`).
-3. Phases 5-10 per the brief §9: homescreen (Items 2, 3, 11, 17), Settings rebuild with Performance (6, 15), performance (16), polish (10), intro/onboarding/tour (9, §4, 13), verification.
+1. **Phase 5: Homescreen rebuild, Greeting, Date & QOL** (Items 2, 3, 11, 17).
+2. **Phase 6: Settings rebuild & Performance section** (`browser://settings`, Items 6, 15).
+3. **Phase 7: Performance optimizations & `npm run perf` comparisons** (Item 16 + cursor lockup audit).
+4. **Phase 8: Polish pass & remaining animations** (`POLISH_LOG.md`, light/dark screenshots, Items 10, 14).
+5. **Phase 9: Intro, compact onboarding & interactive tour** (Items 9, §4, 13).
+6. **Phase 10: macOS port (`macos/` Phases 2–9)** + final verification & §8 checklist.
 
 Still open from Phase 3's acceptance criteria (for the verification pass): a screen recording with the app in front, to check video playback while toggling, at 125/150/200% scale and in light theme. The probes here capture the window's own pixels, which don't include hardware video planes.
 

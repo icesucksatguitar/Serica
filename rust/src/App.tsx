@@ -23,8 +23,8 @@ import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
 import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
-import { prewarmPageUnderlay, useLingering, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
-import { Presence } from './hooks/usePresence';
+import { prewarmPageUnderlay, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
+import { Presence } from './ui/motion';
 import type { SettingsPage } from './components/settings/parts';
 import { layoutStore, parseTopBarMode, useLayout, useLayoutState } from './layout/store';
 import { useApplyLayout } from './layout/applyLayout';
@@ -83,15 +83,13 @@ function panel<T>(load: () => Promise<T>): () => Promise<T> {
 }
 function preloadPanels(): void {
   const idle = (cb: () => void) =>
-    typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 3000 }) : setTimeout(cb, 200);
-  const next = (i: number) => {
-    const load = PANEL_LOADERS[i];
-    if (!load) return;
-    idle(() => {
-      void load().catch(() => null).finally(() => next(i + 1));
-    });
-  };
-  next(0);
+    typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 900 }) : setTimeout(cb, 120);
+  idle(() => {
+    for (const load of PANEL_LOADERS) {
+      void load().catch(() => null);
+    }
+    void window.serica?.assistantPrewarm?.().catch(() => null);
+  });
 }
 
 const ArchiveList = lazy(panel(() =>
@@ -125,14 +123,14 @@ const VpnModal = lazy(panel(() =>
   import('./components/VpnModal').then((m) => ({ default: m.VpnModal }))
 ));
 
-/** How long a panel takes to leave (keep in step with --dur-exit in foundation.css). */
-const PANEL_EXIT_MS = 240;
+/** How long a panel takes to leave (80% of 140ms enter duration, matching Presence). */
+const PANEL_EXIT_MS = 112;
 
 export function App() {
-  // Panel code loads while idle once start-up has settled (see `panel`).
+  // Panel code and the hidden assistant view warm during idle time right after first paint.
   useEffect(() => {
-    const t = window.setTimeout(preloadPanels, 2500);
-    return () => window.clearTimeout(t);
+    let raf = requestAnimationFrame(() => preloadPanels());
+    return () => cancelAnimationFrame(raf);
   }, []);
   const browser = useBrowser();
   const {
@@ -313,6 +311,14 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-reduced-effects', isReducedEffects ? 'on' : 'off');
   }, [isReducedEffects]);
+
+  useEffect(() => {
+    const on = settings.reduceMotion === true;
+    document.documentElement.setAttribute('data-reduce-motion', on ? 'on' : 'off');
+    try {
+      localStorage.setItem('serica_reduce_motion', on ? 'on' : 'off');
+    } catch { }
+  }, [settings.reduceMotion]);
 
 
   // Active webpage detection: on web pages, the viewport is pulled down below the top bar
@@ -778,12 +784,25 @@ useEffect(() => {
   };
 }, []);
 
-const historyShown = useLingering(isHistoryModalOpen, PANEL_EXIT_MS);
+// Pre-warm history entries once idle so History never flashes empty on first open,
+// and keep them warm instead of wiping on close.
 useEffect(() => {
-  if (!historyShown) {
-    setHistoryEntries((prev) => (prev.length > 0 ? [] : prev));
-    return;
-  }
+  const load = () => {
+    void window.serica?.getHistory?.({ limit: 500 }).then((list) => {
+      if (Array.isArray(list)) setHistoryEntries(list);
+    });
+  };
+  const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(load, { timeout: 1500 }) : window.setTimeout(load, 400);
+  return () => {
+    if (typeof window.cancelIdleCallback === 'function' && typeof window.requestIdleCallback === 'function') {
+      window.cancelIdleCallback(idle);
+    } else {
+      window.clearTimeout(idle);
+    }
+  };
+}, []);
+
+useEffect(() => {
   if (!isHistoryModalOpen) return;
   void window.serica?.getHistory?.({ limit: 500 }).then((list) => {
     if (Array.isArray(list)) setHistoryEntries(list);
@@ -898,6 +917,11 @@ useEffect(() => {
         e.stopPropagation();
         e.stopImmediatePropagation();
         setIsCommandBarOpen((prev) => !prev);
+      } else if (key === 'a' && e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        setMcpInitialTab('assistants');
+        setIsMcpModalOpen((open) => !open);
       } else if (key === 'b' && e.shiftKey) {
         // Top bar: full -> slim -> hidden (a page with focus sends this from Rust).
         e.preventDefault();
@@ -1221,22 +1245,7 @@ useLayoutEffect(() => {
   return () => ro.disconnect();
 }, [showTopTabs, isWebpage, settings.topBarStyle, downloads.length, vpnStatus?.state]);
 
-// Native page views paint above HTML; freeze the page while any of these cover it.
-useViewportOverlay(
-  useLingering(
-    isCommandBarOpen ||
-      isShieldModalOpen ||
-      isMcpModalOpen ||
-      isThemeModalOpen ||
-      isSettingsOpen ||
-      isHistoryModalOpen ||
-      isExtensionsOpen ||
-      isDownloadsOpen ||
-      isVpnModalOpen ||
-      isArchiveOpen,
-    PANEL_EXIT_MS,
-  ),
-);
+// Each <Presence coversPage> owns its own viewport overlay lifetime across enter + exit.
 
 // Browser tools, run from the top bar's menu (when pinned) or from Settings.
 const toolActions: ToolActions = {
@@ -1422,6 +1431,7 @@ return (
         {downloads.length > 0 && (
           <button
             className={`minimal-icon-btn downloads-top-btn${activeDownloads.length > 0 ? ' active' : ''}`}
+            onPointerEnter={isWebpage ? prewarmPageUnderlay : undefined}
             onClick={() => setIsDownloadsOpen((prev) => !prev)}
             title={
               activeDownloads.length > 0
@@ -1545,7 +1555,7 @@ return (
         pip_on_leave); the old in-page player with its own controls is gone. */}
 
     {/* Centered Floating Command Bar (Ctrl+T / Ctrl+K / Ctrl+L) */}
-    <Presence open={isCommandBarOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isCommandBarOpen} exitMs={PANEL_EXIT_MS} coversPage variant="command">
       <Suspense fallback={null}>
         <CommandBar
           isOpen
@@ -1580,14 +1590,14 @@ return (
     </Presence>
 
     {/* Archived Today tabs of the Active_Profile (R16.7, R16.8); opened from the Command_Bar */}
-    <Presence open={isArchiveOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isArchiveOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <ArchiveList isOpen onClose={() => setIsArchiveOpen(false)} />
       </Suspense>
     </Presence>
 
     {/* Built-in VPN / Privacy Tunnel Modal */}
-    <Presence open={isVpnModalOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isVpnModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <VpnModal
           isOpen
@@ -1604,7 +1614,7 @@ return (
     </Presence>
 
     {/* Browsing History Modal */}
-    <Presence open={isHistoryModalOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isHistoryModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <HistoryModal
           isOpen
@@ -1618,14 +1628,14 @@ return (
     </Presence>
 
     {/* Downloads (top bar / Ctrl+J / neutrino://downloads) */}
-    <Presence open={isDownloadsOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isDownloadsOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <DownloadsPanel isOpen onClose={() => setIsDownloadsOpen(false)} downloads={downloads} />
       </Suspense>
     </Presence>
 
     {/* Extensions (neutrino://extensions / Command Bar) */}
-    <Presence open={isExtensionsOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isExtensionsOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <ExtensionsModal
           isOpen
@@ -1639,7 +1649,7 @@ return (
     </Presence>
 
     {/* Shield Modal Flyout */}
-    <Presence open={isShieldModalOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isShieldModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <ShieldModal
           isOpen
@@ -1659,7 +1669,7 @@ return (
     </Presence>
 
     {/* Browser Settings Panel (gear / Ctrl+, / Command Bar / neutrino://settings) */}
-    <Presence open={isSettingsOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isSettingsOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <Settings2
           onClose={() => setIsSettingsOpen(false)}
@@ -1678,7 +1688,7 @@ return (
     </Presence>
 
     {/* MCP Drawer (Right-Side) */}
-    <Presence open={isMcpModalOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isMcpModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="drawer">
       <Suspense fallback={null}>
         <McpModal
           isOpen={isMcpModalOpen}
@@ -1692,7 +1702,7 @@ return (
     </Presence>
 
     {/* Theme Studio Popover */}
-    <Presence open={isThemeModalOpen} exitMs={PANEL_EXIT_MS}>
+    <Presence open={isThemeModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
       <Suspense fallback={null}>
         <ThemeStudio
           isOpen

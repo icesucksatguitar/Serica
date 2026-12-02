@@ -59,6 +59,17 @@ pub struct TabView {
     pub detached: bool,
 }
 
+pub struct AssistantView {
+    pub webview: Webview,
+    pub bounds: Bounds,
+    pub profile: String,
+    pub shown: bool,
+    pub want_shown: bool,
+    pub target_host: Option<String>,
+    pub loaded: bool,
+    pub seq: u64,
+}
+
 /// Hidden tabs drop to WebView2's low-memory level after `TRIM_AFTER`, and
 /// are frozen after `SUSPEND_AFTER`, unless they play media. With memory to
 /// spare they stay fully live much longer, so switching back is instant
@@ -254,10 +265,15 @@ pub struct TabHost {
     pub active: Option<String>,
     /// The split on screen (the active tab's), if any.
     pub split: Option<crate::model::Split>,
-    pub assistant: Option<(Webview, Bounds)>,
+    pub assistant: Option<AssistantView>,
+    assistant_creating: bool,
     /// Last page of each assistant (by host), so switching assistants or
     /// closing the panel returns to the same chat instead of its home page.
     assistant_last: HashMap<String, url::Url>,
+    /// Incoming tab held hidden while the UI crossfades the outgoing snapshot.
+    switch_holding: Option<String>,
+    switch_focus_pending: Option<String>,
+    switch_hold_seq: u64,
     data_root: PathBuf,
     proxy_port: Option<u16>,
     /// Network setup the current page webviews were created with:
@@ -536,7 +552,11 @@ impl TabHost {
             active: None,
             split: None,
             assistant: None,
+            assistant_creating: false,
             assistant_last: HashMap::new(),
+            switch_holding: None,
+            switch_focus_pending: None,
+            switch_hold_seq: 0,
             data_root,
             proxy_port,
             net,
@@ -767,6 +787,27 @@ impl TabHost {
         let mut focus_page: Option<Webview> = None;
         let active_shown_before = active.as_ref().and_then(|id| host.views.get(id)).is_some_and(|v| v.shown);
         host.split = split.clone();
+
+        let split_siblings = split.as_ref().is_some_and(|sp| {
+            previous.as_deref().is_some_and(|p| sp.has(p)) && active.as_deref().is_some_and(|a| sp.has(a))
+        });
+        let incoming_is_web = active.as_deref().and_then(|id| wants.get(id)).is_some_and(|w| w.live && !is_internal_url(&w.url));
+        let mut spawn_switch_timeout: Option<u64> = None;
+        if visible && previous.is_some() && previous != active {
+            if incoming_is_web && !split_siblings && !active_shown_before && !app.reduce_motion() {
+                host.switch_holding = active.clone();
+                host.switch_focus_pending = active.clone();
+                host.switch_hold_seq += 1;
+                spawn_switch_timeout = Some(host.switch_hold_seq);
+            } else {
+                host.switch_holding = None;
+                host.switch_focus_pending = None;
+                host.switch_hold_seq += 1;
+            }
+        } else if !visible {
+            host.switch_holding = None;
+            host.switch_hold_seq += 1;
+        }
         let pane = |id: &str| -> Option<Bounds> {
             let b = bounds?;
             Some(match &split {
@@ -791,20 +832,28 @@ impl TabHost {
         }
         // Pass 1: show incoming views before hiding outgoing views so tab switches
         // never expose the underlying empty stage for a split second.
+        let held_id = host.switch_holding.clone();
+        let focus_pending_id = host.switch_focus_pending.clone();
+        let mut focus_resumed_id: Option<String> = None;
         for (id, v) in host.views.iter_mut() {
             if v.detached {
                 continue;
             }
-            let should_show = visible && on_screen(id);
+            let is_held = held_id.as_deref() == Some(id.as_str());
+            let should_show = visible && on_screen(id) && !is_held;
             if should_show {
                 if let Some(b) = pane(id) {
                     Self::apply_bounds(&v.webview, b);
                 }
                 if !v.shown {
+                    let was_held = focus_pending_id.as_deref() == Some(id.as_str());
+                    if was_held {
+                        focus_resumed_id = Some(id.clone());
+                    }
                     // Not when the page only comes back from under UI that
                     // covered it (menus, previews): moving focus then blurs the
                     // UI, which closes the auto-hide sidebar.
-                    if (previous.as_ref() != Some(id) || v.hidden_at.is_none()) && active.as_ref() == Some(id) {
+                    if (previous.as_ref() != Some(id) || v.hidden_at.is_none() || was_held) && active.as_ref() == Some(id) {
                         focus_page = Some(v.webview.clone());
                     }
                     #[cfg(windows)]
@@ -817,6 +866,9 @@ impl TabHost {
                     crate::webview_win::media_eval(&v.webview, id.clone(), PIP_EXIT_JS.to_string(), false, |_| {});
                 }
             }
+        }
+        if focus_resumed_id.is_some() {
+            host.switch_focus_pending = None;
         }
         // Pass 2: trigger miniplayer only on dedicated media sites with active media,
         // snapshot the leaving tab, and hide outgoing views.
@@ -858,6 +910,24 @@ impl TabHost {
         }
         let _ = text_scale;
         drop(host);
+        if let Some(seq) = spawn_switch_timeout {
+            let app2 = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(260)).await;
+                let release = {
+                    let mut h = app2.host.lock();
+                    if h.switch_hold_seq == seq && h.switch_holding.is_some() {
+                        h.switch_holding = None;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if release {
+                    let _ = tauri::async_runtime::spawn_blocking(move || Self::reconcile(&app2)).await;
+                }
+            });
+        }
         if !windows_to_close.is_empty() {
             crate::detached::page_gone(app, windows_to_close);
         }
@@ -879,7 +949,8 @@ impl TabHost {
             let app = app.clone();
             crate::webview_win::capture(&wv, move |img| {
                 if let Some(img) = img {
-                    app.previews.put(&id, img);
+                    let url = app.previews.put(&id, img);
+                    crate::app::ui_emit(&app.handle, "serica:preview-updated", serde_json::json!({ "tabId": id, "url": url }));
                 }
             });
         }
@@ -1067,8 +1138,8 @@ impl TabHost {
             if pause {
                 host.paused.insert(profile.to_string());
                 if app.store.lock().active_profile_id() == profile {
-                    if let Some((wv, _)) = host.assistant.take() {
-                        let _ = wv.close();
+                    if let Some(a) = host.assistant.take() {
+                        let _ = a.webview.close();
                     }
                 }
             } else {
@@ -1108,8 +1179,8 @@ impl TabHost {
             for (_, v) in host.views.drain() {
                 let _ = v.webview.close();
             }
-            if let Some((wv, _)) = host.assistant.take() {
-                let _ = wv.close();
+            if let Some(a) = host.assistant.take() {
+                let _ = a.webview.close();
             }
         }
         Self::reconcile(app);
@@ -1142,8 +1213,8 @@ impl TabHost {
             for (_, v) in host.views.drain() {
                 let _ = v.webview.close();
             }
-            if let Some((wv, _)) = host.assistant.take() {
-                let _ = wv.close();
+            if let Some(a) = host.assistant.take() {
+                let _ = a.webview.close();
             }
         }
         Self::reconcile(app);
@@ -1167,10 +1238,44 @@ impl TabHost {
             let app2 = app.clone();
             crate::webview_win::capture(&wv, move |img| {
                 if let Some(img) = img {
-                    app2.previews.put(&tab_id, img);
+                    let url = app2.previews.put(&tab_id, img);
+                    crate::app::ui_emit(&app2.handle, "serica:preview-updated", serde_json::json!({ "tabId": tab_id, "url": url }));
                 }
             });
         });
+    }
+
+    /// Captures the tab immediately if it is currently visible on screen.
+    #[cfg(windows)]
+    pub fn capture_if_shown(app: &Shared, tab_id: &str) {
+        let wv = {
+            let host = app.host.lock();
+            match host.views.get(tab_id) {
+                Some(v) if host.visible && v.shown => v.webview.clone(),
+                _ => return,
+            }
+        };
+        let app2 = app.clone();
+        let id = tab_id.to_string();
+        crate::webview_win::capture(&wv, move |img| {
+            if let Some(img) = img {
+                let url = app2.previews.put(&id, img);
+                crate::app::ui_emit(&app2.handle, "serica:preview-updated", serde_json::json!({ "tabId": id, "url": url }));
+            }
+        });
+    }
+
+    /// Ends the tab-switch hold once the UI crossfade finishes, revealing the
+    /// incoming tab's native webview.
+    pub fn finish_tab_switch(app: &Shared) {
+        let changed = {
+            let mut host = app.host.lock();
+            host.switch_hold_seq += 1;
+            host.switch_holding.take().is_some()
+        };
+        if changed {
+            Self::reconcile(app);
+        }
     }
 
     /// Applies the dark-PDF setting to every open page (no-op on non-PDFs).
@@ -1221,12 +1326,82 @@ impl TabHost {
         for (_, v) in host.views.drain() {
             let _ = v.webview.close();
         }
-        if let Some((wv, _)) = host.assistant.take() {
-            let _ = wv.close();
+        if let Some(a) = host.assistant.take() {
+            let _ = a.webview.close();
         }
     }
 
     // ------------------------------------------------------------- assistant
+
+    fn build_assistant(app: &Shared, target: url::Url, profile: &str) -> Result<Webview, String> {
+        let window = app.handle.get_window("main").ok_or("no window")?;
+        let builder = {
+            let host = app.host.lock();
+            let label = format!("assistant-{}", LABEL_SEQ.fetch_add(1, Ordering::Relaxed));
+            let app_load = app.clone();
+            host.builder(app, label, target, profile, None).on_page_load(move |_wv, payload| {
+                if !matches!(payload.event(), PageLoadEvent::Finished) {
+                    return;
+                }
+                if payload.url().as_str() == "about:blank" {
+                    return;
+                }
+                let mut host = app_load.host.lock();
+                if let Some(a) = host.assistant.as_mut() {
+                    if a.target_host.is_some() {
+                        a.loaded = true;
+                        if a.want_shown && !a.shown {
+                            Self::apply_bounds(&a.webview, a.bounds);
+                            let _ = a.webview.show();
+                            a.shown = true;
+                            crate::app::ui_emit(&app_load.handle, "serica:assistant-ready", true);
+                        }
+                    }
+                }
+            })
+        };
+        // Never hold the host lock across `add_child`.
+        let wv = window
+            .add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(440.0, 640.0))
+            .map_err(|e| e.to_string())?;
+        let _ = wv.hide();
+        #[cfg(windows)]
+        crate::webview_win::attach_permissions(app, "assistant", &wv);
+        Ok(wv)
+    }
+
+    /// Pre-creates the assistant webview hidden during idle startup so opening
+    /// the AI drawer never creates a process or view on demand.
+    pub fn assistant_prewarm(app: &Shared) -> Result<(), String> {
+        let profile = app.store.lock().active_profile_id();
+        {
+            let mut host = app.host.lock();
+            if host.assistant.is_some() || host.assistant_creating {
+                return Ok(());
+            }
+            host.assistant_creating = true;
+        }
+        let blank = url::Url::parse("about:blank").map_err(|e| e.to_string())?;
+        let built = Self::build_assistant(app, blank, &profile);
+        let mut host = app.host.lock();
+        host.assistant_creating = false;
+        let wv = built?;
+        if host.assistant.is_some() {
+            let _ = wv.close();
+            return Ok(());
+        }
+        host.assistant = Some(AssistantView {
+            webview: wv,
+            bounds: Bounds { x: 0.0, y: 0.0, w: 440.0, h: 640.0 },
+            profile,
+            shown: false,
+            want_shown: false,
+            target_host: None,
+            loaded: false,
+            seq: 0,
+        });
+        Ok(())
+    }
 
     pub fn assistant_open(app: &Shared, url: &str, b: Bounds) -> Result<(), String> {
         let parsed = url::Url::parse(url).map_err(|e| e.to_string())?;
@@ -1234,57 +1409,119 @@ impl TabHost {
             return Err("unsupported url".into());
         }
         let profile = app.store.lock().active_profile_id();
-        // Read the open view's page outside the host lock: `url()` waits on
-        // the main thread, which may itself be waiting for that lock.
-        let open = app.host.lock().assistant.as_ref().map(|(w, _)| w.clone());
-        if let Some(wv) = open {
-            let current = wv.url().ok();
+        let host_key = parsed.host_str().map(str::to_string);
+
+        // Read existing assistant metadata outside lock before calling `url()`.
+        let existing = app.host.lock().assistant.as_ref().map(|a| (a.webview.clone(), a.profile.clone()));
+        if let Some((wv, existing_profile)) = existing {
+            if existing_profile == profile {
+                let current = wv.url().ok();
+                let (already_ready, seq, nav_target) = {
+                    let mut host = app.host.lock();
+                    if let Some(u) = &current {
+                        host.assistant_remember(&profile, u);
+                    }
+                    let resume = host.assistant_resume(&profile, parsed.clone());
+                    let Some(a) = host.assistant.as_mut() else {
+                        return Ok(());
+                    };
+                    a.bounds = b;
+                    a.want_shown = true;
+                    a.seq += 1;
+                    Self::apply_bounds(&a.webview, b);
+                    if a.target_host == host_key && a.loaded {
+                        let _ = a.webview.show();
+                        a.shown = true;
+                        (true, a.seq, None)
+                    } else {
+                        let _ = a.webview.hide();
+                        a.shown = false;
+                        a.loaded = false;
+                        a.target_host = host_key;
+                        (false, a.seq, Some(resume))
+                    }
+                };
+                if already_ready {
+                    crate::app::ui_emit(&app.handle, "serica:assistant-ready", true);
+                    return Ok(());
+                }
+                if let Some(target) = nav_target {
+                    let _ = wv.navigate(target);
+                }
+                Self::assistant_reveal_fallback(app, seq);
+                return Ok(());
+            }
+            if let Some(old) = app.host.lock().assistant.take() {
+                let _ = old.webview.close();
+            }
+        }
+
+        let target = app.host.lock().assistant_resume(&profile, parsed);
+        let blank = url::Url::parse("about:blank").map_err(|e| e.to_string())?;
+        let wv = Self::build_assistant(app, blank, &profile)?;
+        Self::apply_bounds(&wv, b);
+        let seq = {
             let mut host = app.host.lock();
-            if let Some(u) = &current {
-                host.assistant_remember(&profile, u);
+            let next_seq = 1;
+            if let Some(old) = host.assistant.replace(AssistantView {
+                webview: wv.clone(),
+                bounds: b,
+                profile,
+                shown: false,
+                want_shown: true,
+                target_host: host_key,
+                loaded: false,
+                seq: next_seq,
+            }) {
+                let _ = old.webview.close();
             }
-            // Reopening the same assistant: leave its page as it is.
-            if current.as_ref().and_then(|u| u.host_str()) != parsed.host_str() {
-                let _ = wv.navigate(host.assistant_resume(&profile, parsed));
-            }
-            Self::apply_bounds(&wv, b);
-            let _ = wv.show();
-            host.assistant = Some((wv, b));
-            return Ok(());
-        }
-        let window = app.handle.get_window("main").ok_or("no window")?;
-        let host = app.host.lock();
-        let target = host.assistant_resume(&profile, parsed);
-        let label = format!("assistant-{}", LABEL_SEQ.fetch_add(1, Ordering::Relaxed));
-        let builder = host.builder(app, label, target, &profile, None);
-        // Never hold the host lock across `add_child` (see `TabHost::build`).
-        drop(host);
-        let wv = window
-            .add_child(builder, LogicalPosition::new(b.x, b.y), LogicalSize::new(b.w.max(1.0), b.h.max(1.0)))
-            .map_err(|e| e.to_string())?;
-        #[cfg(windows)]
-        crate::webview_win::attach_permissions(app, "assistant", &wv);
-        if let Some((old, _)) = app.host.lock().assistant.replace((wv, b)) {
-            let _ = old.close();
-        }
+            next_seq
+        };
+        let _ = wv.navigate(target);
+        Self::assistant_reveal_fallback(app, seq);
         Ok(())
+    }
+
+    /// Failsafe reveal if an assistant site takes long to finish loading.
+    fn assistant_reveal_fallback(app: &Shared, seq: u64) {
+        let app2 = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+            let mut host = app2.host.lock();
+            if let Some(a) = host.assistant.as_mut() {
+                if a.seq == seq && a.want_shown && !a.shown {
+                    Self::apply_bounds(&a.webview, a.bounds);
+                    let _ = a.webview.show();
+                    a.shown = true;
+                    a.loaded = true;
+                    crate::app::ui_emit(&app2.handle, "serica:assistant-ready", true);
+                }
+            }
+        });
     }
 
     pub fn assistant_bounds(app: &Shared, b: Bounds) {
         let mut host = app.host.lock();
-        if let Some((wv, bounds)) = host.assistant.as_mut() {
-            *bounds = b;
-            Self::apply_bounds(wv, b);
+        if let Some(a) = host.assistant.as_mut() {
+            a.bounds = b;
+            Self::apply_bounds(&a.webview, b);
         }
     }
 
     pub fn assistant_close(app: &Shared) {
-        let Some((wv, _)) = app.host.lock().assistant.take() else { return };
+        let wv = {
+            let mut host = app.host.lock();
+            let Some(a) = host.assistant.as_mut() else { return };
+            a.want_shown = false;
+            a.shown = false;
+            a.seq += 1;
+            let _ = a.webview.hide();
+            a.webview.clone()
+        };
         if let Ok(u) = wv.url() {
             let profile = app.store.lock().active_profile_id();
             app.host.lock().assistant_remember(&profile, &u);
         }
-        let _ = wv.close();
     }
 
     /// Notes the page an assistant is on, for `assistant_resume`.
@@ -1305,7 +1542,7 @@ impl TabHost {
     }
 
     pub fn assistant_webview(app: &Shared) -> Option<Webview> {
-        app.host.lock().assistant.as_ref().map(|(w, _)| w.clone())
+        app.host.lock().assistant.as_ref().filter(|a| a.want_shown).map(|a| a.webview.clone())
     }
 }
 

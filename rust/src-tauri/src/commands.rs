@@ -567,6 +567,12 @@ pub async fn viewport_thaw(app: State<'_, Shared>) -> R<()> {
 }
 
 #[tauri::command]
+pub async fn finish_tab_switch(app: State<'_, Shared>) -> R<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || TabHost::finish_tab_switch(&app)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn find_in_page(query: Option<String>, forward: Option<bool>, find_next: Option<bool>, app: State<'_, Shared>) -> R<()> {
     #[cfg(windows)]
     if let Some(wv) = TabHost::active_webview(app.inner()) {
@@ -1226,6 +1232,14 @@ pub async fn mcp_regenerate_token(app: State<'_, Shared>) -> R<Value> {
 #[tauri::command]
 pub async fn get_mcp_logs(app: State<'_, Shared>) -> R<Vec<Value>> {
     Ok(app.mcp_logs.lock().iter().rev().take(50).rev().cloned().collect())
+}
+
+#[tauri::command]
+pub async fn assistant_prewarm(app: State<'_, Shared>) -> R<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || TabHost::assistant_prewarm(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

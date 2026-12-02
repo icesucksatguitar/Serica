@@ -32,6 +32,8 @@ function matchesWhitelist(host: string, whitelist: string[]): boolean {
   return whitelist.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
 }
 
+let cachedShieldEngineInfo: { engine: string; lists: string[]; updating: boolean } | null = null;
+
 export const ShieldModal: React.FC<ShieldModalProps> = ({
   isOpen,
   onClose,
@@ -45,10 +47,13 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
   onResetStats,
 }) => {
   // Filter-list status of the Shields engine in the Rust backend.
-  const [engineInfo, setEngineInfo] = useState<{ engine: string; lists: string[]; updating: boolean } | null>(null);
+  const [engineInfo, setEngineInfo] = useState<{ engine: string; lists: string[]; updating: boolean } | null>(() => cachedShieldEngineInfo);
   useEffect(() => {
     if (!isOpen) return;
-    void window.serica?.getShieldsInfo?.().then((i) => setEngineInfo(i)).catch(() => setEngineInfo(null));
+    void window.serica?.getShieldsInfo?.().then((i) => {
+      cachedShieldEngineInfo = i;
+      setEngineInfo(i);
+    }).catch(() => setEngineInfo(cachedShieldEngineInfo));
   }, [isOpen]);
   if (!isOpen) return null;
 

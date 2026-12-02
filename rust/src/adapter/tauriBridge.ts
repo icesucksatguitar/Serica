@@ -76,6 +76,7 @@ export const tauriBridge = {
   uiCursor: () => invoke<[number, number, number] | null>('ui_cursor'),
   freezeViewport: (capture = true) => invoke<string | null>('viewport_freeze', { capture }),
   thawViewport: () => invoke<void>('viewport_thaw'),
+  finishTabSwitch: () => invoke<void>('finish_tab_switch'),
   findInPage: (query: string | null, options?: { forward?: boolean; findNext?: boolean }) =>
     invoke<void>('find_in_page', { query, forward: options?.forward ?? true, findNext: options?.findNext ?? false }),
   getMediaState: (tabId: string) => invoke<any>('get_media_state', { tabId }),
@@ -166,6 +167,7 @@ export const tauriBridge = {
   getMcpLogs: () => invoke<any[]>('get_mcp_logs'),
   mcpServerStatus: () => invoke<any>('mcp_server_status'),
   mcpRegenerateToken: () => invoke<any>('mcp_regenerate_token'),
+  assistantPrewarm: () => invoke<void>('assistant_prewarm'),
   assistantOpen: (url: string, x: number, y: number, width: number, height: number) =>
     invoke<void>('assistant_open', { url, x, y, width, height }),
   assistantBounds: (x: number, y: number, width: number, height: number) =>
@@ -241,6 +243,10 @@ export const tauriBridge = {
   onEdgeApproach: (cb: (edge: 'left' | 'top' | 'right') => void) => on('serica:edge-approach', cb),
   /** The page on screen settled after scrolling (tab id). */
   onPageSettled: (cb: (tabId: string) => void) => on('serica:page-settled', cb),
+  /** Fresh capture stored for a tab (`sericacap` URL). */
+  onPreviewUpdated: (cb: (p: { tabId: string; url: string }) => void) => on('serica:preview-updated', cb),
+  /** Assistant webview finished loading and is visible. */
+  onAssistantReady: (cb: () => void) => on('serica:assistant-ready', () => cb()),
   widgetGithub: (user: string) => invoke<GithubContributions>('widget_github', { user }),
   widgetGeocode: (query: string) => invoke<GeoPlace>('widget_geocode', { query }),
   widgetWeather: (lat: number, lon: number, fahrenheit: boolean) =>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Puzzle, Settings2 } from 'lucide-react';
-import { useElementHole } from '../hooks/useViewportOverlay';
+import { prewarmPageUnderlay, useElementHole } from '../hooks/useViewportOverlay';
 
 interface Ext {
   id: string;
@@ -104,6 +104,7 @@ export const ExtensionsButton: React.FC<{ dark: boolean; onManage: () => void; o
         ref={btnRef}
         type="button"
         className={`minimal-icon-btn ext-top-btn${open || popupId ? ' active' : ''}`}
+        onPointerEnter={prewarmPageUnderlay}
         onClick={() => setOpen((o) => !o)}
         title="Extensions"
         aria-label="Extensions"
