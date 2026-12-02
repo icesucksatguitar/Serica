@@ -93,6 +93,67 @@ export type TabLayout = 'sidebar' | 'top';
 /** Look of the top bar's controls: rounded bordered pills, or flat borderless buttons. */
 export type TopBarStyle = 'pill' | 'flat';
 
+export interface SearchQolSettings {
+  recentlyClosed: boolean;
+  clipboardUrl: boolean;
+  inlineAnswers: boolean;
+  tabSearch: boolean;
+  commands: boolean;
+  siteShortcuts: boolean;
+  typoFix: boolean;
+  scratchNotes: boolean;
+}
+
+export interface CustomSearchShortcut {
+  keyword: string;
+  name: string;
+  urlTemplate: string;
+}
+
+export const DEFAULT_SEARCH_QOL: Readonly<SearchQolSettings> = Object.freeze({
+  recentlyClosed: true,
+  clipboardUrl: true,
+  inlineAnswers: true,
+  tabSearch: true,
+  commands: true,
+  siteShortcuts: true,
+  typoFix: true,
+  scratchNotes: true,
+});
+
+export function normalizeSearchQol(raw: unknown): SearchQolSettings {
+  const o = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const b = (k: keyof SearchQolSettings) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : DEFAULT_SEARCH_QOL[k]);
+  return {
+    recentlyClosed: b('recentlyClosed'),
+    clipboardUrl: b('clipboardUrl'),
+    inlineAnswers: b('inlineAnswers'),
+    tabSearch: b('tabSearch'),
+    commands: b('commands'),
+    siteShortcuts: b('siteShortcuts'),
+    typoFix: b('typoFix'),
+    scratchNotes: b('scratchNotes'),
+  };
+}
+
+export function normalizeCustomSearchShortcuts(raw: unknown): CustomSearchShortcut[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: CustomSearchShortcut[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const keyword = typeof o.keyword === 'string' ? o.keyword.trim().toLowerCase() : '';
+    const name = typeof o.name === 'string' ? o.name.trim() : '';
+    const urlTemplate = typeof o.urlTemplate === 'string' ? o.urlTemplate.trim() : '';
+    if (!keyword || !name || !/^https?:\/\/.+%s/i.test(urlTemplate) || seen.has(keyword)) continue;
+    seen.add(keyword);
+    out.push({ keyword: keyword.slice(0, 32), name: name.slice(0, 40), urlTemplate });
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
 /** Ctrl+T: the floating address bar, or a real tab at once showing the new tab page. */
 export type NewTabStyle = 'floating' | 'page';
 
@@ -161,6 +222,10 @@ export interface BrowserSettings {
   glassPanels: boolean;
   /** Reduces UI motion to short opacity fades. */
   reduceMotion?: boolean;
+  /** Item 17 search-bar QOL features on the homescreen (each toggleable in Settings > Search). */
+  searchBarQol?: SearchQolSettings;
+  /** User-defined site search shortcuts for Tab-to-search (e.g. yt -> YouTube). */
+  customSearchShortcuts?: CustomSearchShortcut[];
   /** Separate sizes for the sidebar, dock and new-tab parts. */
   uiScale: UiScale;
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
@@ -475,7 +540,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   pdfDarkMode: true,
   tabLayout: 'sidebar' as TabLayout,
   topBarStyle: 'flat' as TopBarStyle,
-  newTabStyle: 'floating' as NewTabStyle,
+  newTabStyle: 'page' as NewTabStyle,
   topBarAutoHide: false,
   topBarMode: 'full' as 'full' | 'slim' | 'hidden',
   sidebarOpen: false,
@@ -498,6 +563,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   tourDone: false,
   glassPanels: false,
   reduceMotion: false,
+  searchBarQol: DEFAULT_SEARCH_QOL,
+  customSearchShortcuts: [] as CustomSearchShortcut[],
   uiScale: DEFAULT_UI_SCALE,
 });
 
@@ -678,7 +745,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
       typeof source.pdfDarkMode === 'boolean' ? source.pdfDarkMode : DEFAULT_SETTINGS.pdfDarkMode,
     tabLayout: source.tabLayout === 'top' ? 'top' : 'sidebar',
     topBarStyle: source.topBarStyle === 'pill' ? 'pill' : 'flat',
-    newTabStyle: source.newTabStyle === 'page' ? 'page' : 'floating',
+    newTabStyle: source.newTabStyle === 'floating' ? 'floating' : 'page',
     topBarAutoHide:
       typeof source.topBarAutoHide === 'boolean' ? source.topBarAutoHide : DEFAULT_SETTINGS.topBarAutoHide,
     topBarMode:
@@ -713,6 +780,8 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     tourDone: source.tourDone === true,
     glassPanels: source.glassPanels === true,
     reduceMotion: source.reduceMotion === true,
+    searchBarQol: normalizeSearchQol(source.searchBarQol),
+    customSearchShortcuts: normalizeCustomSearchShortcuts(source.customSearchShortcuts),
     uiScale: normalizeUiScale(source.uiScale),
   };
 }

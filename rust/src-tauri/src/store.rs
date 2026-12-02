@@ -321,6 +321,7 @@ impl Store {
             favorites: self.favorites.clone(),
             folders: self.folders.clone(),
             splits: self.splits.clone(),
+            closed_tabs: self.closed.iter().rev().take(6).cloned().collect(),
             detached_tabs: self.detached.keys().cloned().collect(),
         }
     }
@@ -704,8 +705,7 @@ impl Store {
         true
     }
 
-    pub fn reopen_closed_tab(&mut self) -> Option<TabState> {
-        let mut tab = self.closed.pop()?;
+    fn restore_closed_tab_item(&mut self, mut tab: TabState, activate: bool) -> Option<TabState> {
         if self.space(&tab.space_id).is_none() {
             tab.space_id = self.active_space_id.clone();
         }
@@ -717,9 +717,41 @@ impl Store {
         tab.unloaded = false;
         tab.folder_id = None;
         let space = tab.space_id.clone();
-        self.place(tab.clone(), &space, Section::Today, None);
-        self.activate_tab(&tab.id);
-        self.tab(&tab.id).cloned()
+        let id = tab.id.clone();
+        self.place(tab, &space, Section::Today, None);
+        if activate {
+            self.activate_tab(&id);
+        }
+        self.tab(&id).cloned()
+    }
+
+    pub fn reopen_closed_tab(&mut self) -> Option<TabState> {
+        let tab = self.closed.pop()?;
+        self.restore_closed_tab_item(tab, true)
+    }
+
+    pub fn reopen_closed_entry(&mut self, id: &str) -> Option<TabState> {
+        let idx = self.closed.iter().rposition(|t| t.id == id)?;
+        let tab = self.closed.remove(idx);
+        self.restore_closed_tab_item(tab, true)
+    }
+
+    pub fn dismiss_closed_entry(&mut self, id: &str) -> bool {
+        let len = self.closed.len();
+        self.closed.retain(|t| t.id != id);
+        self.closed.len() != len
+    }
+
+    pub fn reopen_all_closed(&mut self) -> Vec<TabState> {
+        let count = self.closed.len().min(6);
+        let mut restored = Vec::with_capacity(count);
+        for i in 0..count {
+            let Some(tab) = self.closed.pop() else { break };
+            if let Some(placed) = self.restore_closed_tab_item(tab, i + 1 == count) {
+                restored.push(placed);
+            }
+        }
+        restored
     }
 
     /// Next/previous live tab in the active space, wrapping around.
@@ -1627,5 +1659,28 @@ mod tests {
         let b = s.create_tab(Some("https://b.com".into()), None, true, None).id;
         assert_eq!(s.cycle_tab(1).unwrap().id, first);
         assert_eq!(s.cycle_tab(-1).unwrap().id, b);
+    }
+
+    #[test]
+    fn closed_entries_reopen_dismiss_and_reopen_all() {
+        let mut s = store();
+        let a = s.create_tab(Some("https://a.com".into()), None, true, None).id;
+        let b = s.create_tab(Some("https://b.com".into()), None, true, None).id;
+        s.close_tab(&a);
+        s.close_tab(&b);
+        assert_eq!(s.snapshot().closed_tabs.len(), 2);
+        assert!(s.dismiss_closed_entry(&a));
+        assert_eq!(s.snapshot().closed_tabs.len(), 1);
+        let restored = s.reopen_closed_entry(&b).unwrap();
+        assert_eq!(restored.url, "https://b.com");
+        assert!(s.snapshot().closed_tabs.is_empty());
+
+        let c = s.create_tab(Some("https://c.com".into()), None, true, None).id;
+        let d = s.create_tab(Some("https://d.com".into()), None, true, None).id;
+        s.close_tab(&c);
+        s.close_tab(&d);
+        let batch = s.reopen_all_closed();
+        assert_eq!(batch.len(), 2);
+        assert!(s.snapshot().closed_tabs.is_empty());
     }
 }

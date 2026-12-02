@@ -54,6 +54,9 @@ export const tauriBridge = {
   stopLoading: () => siteAction('stop'),
   siteAction,
   reopenClosedTab: () => invoke<any>('reopen_closed_tab'),
+  reopenClosedEntry: (tabId: string) => invoke<any>('reopen_closed_entry', { tabId }),
+  dismissClosedEntry: (tabId: string) => invoke<boolean>('dismiss_closed_entry', { tabId }),
+  reopenAllClosed: () => invoke<any[]>('reopen_all_closed'),
   cycleTab: (direction: 1 | -1) => invoke<any>('cycle_tab', { direction }),
   openExternalUrl: (url: string) => invoke<boolean>('open_external_url', { url }),
   answerPageDialog: (id: number, accept: boolean, text?: string) =>
@@ -184,6 +187,7 @@ export const tauriBridge = {
   openDownloadsFolder: () => invoke<void>('open_downloads_folder'),
   openFile: () => invoke<void>('open_file'),
   readClipboardText: () => invoke<string | null>('read_clipboard_text'),
+  readClipboardOffer: () => invoke<{ text: string; ageMs?: number | null } | null>('read_clipboard_offer'),
   cookieSites: () => invoke<{ ok: boolean; error?: string; sites?: { site: string; count: number }[] }>('cookie_sites'),
   deleteCookies: (site?: string) => invoke<{ ok: boolean; error?: string; deleted?: number }>('delete_cookies', { site: site ?? null }),
 

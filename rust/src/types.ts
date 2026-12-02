@@ -1,7 +1,10 @@
 import type {
   BrowserSettings,
+  CustomSearchShortcut,
   PerformanceStatus,
   ReducedEffectsMode,
+  SearchEngineId,
+  SearchQolSettings,
   SpaceTheme,
   SpaceThemesMap,
 } from './shared/settings';
@@ -15,9 +18,12 @@ import type {
 
 export type {
   BrowserSettings,
+  CustomSearchShortcut,
   CustomSpaceThemePreset,
   PerformanceStatus,
   ReducedEffectsMode,
+  SearchEngineId,
+  SearchQolSettings,
   SpaceTheme,
   SpaceThemesMap,
   SpaceThemeMode,
@@ -160,6 +166,8 @@ export interface BrowserAppState {
   folders?: FolderRecord[];
   /** Split views: pairs of tabs shown side by side. */
   splits?: SplitView[];
+  /** Most recently closed tabs (newest first), for quick restore on new tab. */
+  closedTabs?: TabState[];
   /** Tabs shown in windows of their own. */
   detachedTabs?: string[];
 }
@@ -304,6 +312,7 @@ export interface SericaAPI {
   /** Native "Open file" picker; chosen files (PDFs…) open in new tabs. */
   openFile?: () => Promise<void>;
   readClipboardText?: () => Promise<string | null>;
+  readClipboardOffer?: () => Promise<{ text: string; ageMs?: number | null } | null>;
   cookieSites?: () => Promise<{ ok: boolean; error?: string; sites?: { site: string; count: number }[] }>;
   deleteCookies?: (site?: string) => Promise<{ ok: boolean; error?: string; deleted?: number }>;
   onDownloadStarted?: (cb: (item: DownloadItem) => void) => () => void;
@@ -332,6 +341,9 @@ export interface SericaAPI {
   hardReload?: () => Promise<void>;
   stopLoading?: () => Promise<void>;
   reopenClosedTab?: () => Promise<TabState | null>;
+  reopenClosedEntry?: (tabId: string) => Promise<TabState | null>;
+  dismissClosedEntry?: (tabId: string) => Promise<boolean>;
+  reopenAllClosed?: () => Promise<TabState[]>;
   cycleTab?: (direction: 1 | -1) => Promise<TabState | null>;
   openExternalUrl?: (url: string) => Promise<boolean>;
   answerPageDialog?: (id: number, accept: boolean, text?: string) => Promise<void>;
