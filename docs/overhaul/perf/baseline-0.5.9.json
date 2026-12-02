@@ -1,0 +1,183 @@
+{
+  "exe": "C:\\Users\\cdev0\\Desktop\\serica\\rust\\src-tauri\\target\\release\\serica-rust.exe",
+  "at": "2026-12-02T15:54:45.094Z",
+  "node": "v24.21.0",
+  "coldStart": [
+    {
+      "toFirstPaintMs": 570,
+      "toNewTabReadyMs": 618
+    },
+    {
+      "toFirstPaintMs": 594,
+      "toNewTabReadyMs": 643
+    },
+    {
+      "toFirstPaintMs": 540,
+      "toNewTabReadyMs": 591
+    }
+  ],
+  "newTabToFocus": [
+    57,
+    40,
+    42,
+    39,
+    36
+  ],
+  "memory": {
+    "tabs1": {
+      "processes": 14,
+      "privateMB": 967,
+      "workingSetMB": 1428,
+      "largest": [
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 31628,
+          "privateMB": 402
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 27088,
+          "privateMB": 208
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 11956,
+          "privateMB": 109
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 11856,
+          "privateMB": 84
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 16576,
+          "privateMB": 39
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 20416,
+          "privateMB": 36
+        }
+      ]
+    },
+    "tabs10": {
+      "processes": 24,
+      "privateMB": 2078,
+      "workingSetMB": 3031,
+      "largest": [
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 27088,
+          "privateMB": 370
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 31628,
+          "privateMB": 308
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 13816,
+          "privateMB": 289
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 31416,
+          "privateMB": 159
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 31512,
+          "privateMB": 132
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 11956,
+          "privateMB": 125
+        }
+      ]
+    },
+    "tabs30": {
+      "processes": 28,
+      "privateMB": 1988,
+      "workingSetMB": 2804,
+      "largest": [
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 13340,
+          "privateMB": 427
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 1904,
+          "privateMB": 177
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 11380,
+          "privateMB": 134
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 11856,
+          "privateMB": 124
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 11956,
+          "privateMB": 104
+        },
+        {
+          "name": "msedgewebview2.exe",
+          "pid": 7868,
+          "privateMB": 103
+        }
+      ]
+    }
+  },
+  "frames": {
+    "sidebarToggle": {
+      "frames": 2171,
+      "medianMs": 6.9,
+      "p95Ms": 7.2,
+      "maxMs": 20.7,
+      "dropped": 3
+    },
+    "settingsOpenClose": {
+      "frames": 2435,
+      "medianMs": 6.9,
+      "p95Ms": 7.3,
+      "maxMs": 55.6,
+      "dropped": 8
+    },
+    "tabSwitch": {
+      "frames": 2195,
+      "medianMs": 6.9,
+      "p95Ms": 7.3,
+      "maxMs": 13.9,
+      "dropped": 10
+    }
+  },
+  "tabSwitchMs": [
+    126,
+    110,
+    74,
+    65,
+    59,
+    69,
+    71,
+    133,
+    73,
+    69,
+    70,
+    76
+  ],
+  "tabCount10": 11,
+  "idleCpu10": {
+    "cpuSeconds": 9.59,
+    "wallSeconds": 30.969,
+    "percentOfOneCore": 30.98,
+    "percentOfMachine": 2.58
+  }
+}

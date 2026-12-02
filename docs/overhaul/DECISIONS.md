@@ -1,0 +1,32 @@
+# Decisions
+
+Each entry: what the brief says, what the platform or codebase allows, and what we do.
+
+## D1. Windows first, macOS follows
+The repo has two forked frontends (`rust/` for Windows, `macos/` for macOS) and two Rust backends. The brief is written as if there were one. Each phase lands in `rust/` first, verified on this Windows machine. It's then ported to `macos/` in the same phase where the code is shared in shape, or listed in `NEXT.md` where it isn't. The macOS port can't be run or measured here (no Mac), only typechecked and unit-tested.
+
+## D2. "Electron" maps to Tauri 2 + WebView2
+- `BrowserView`/`WebContentsView` → Tauri child `Webview` (one HWND hosting a WebView2 controller per live tab).
+- `webContents.capturePage()` → `ICoreWebView2::CapturePreview` (`webview_win::capture`), 100–300ms per call measured in code comments; the audit measures it again.
+- `app.getAppMetrics()` → process tree of `serica-rust.exe` plus its `msedgewebview2.exe` children (CIM in the probe; `ICoreWebView2Environment8::GetProcessInfos` in-app).
+- `ready-to-show` → the window is created `visible: false` and shown by the app once the interface signals it has painted.
+- Playwright for Electron → not available for Tauri. End-to-end tests drive the real app over WebView2's CDP port (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port`), which is what `tools/perf/*.mjs` already does.
+
+## D3. Nothing is drawn over a live page; the sidebar docks
+The brief's invariant "the content rect never overlaps any visible chrome rect" and Item 1's "the web content area is never covered by chrome" rule out today's overlay sidebar. Today it covers the page through window-region holes plus snapshot underlays, and that mechanism is the artifact source (SIDEBAR_ARTIFACTS.md). Open, the sidebar now takes its width from the page area. Peek (pointer at the edge) shows the sidebar over a **frozen snapshot** of the page, never over the live page. The hole machinery (`clip_win.rs`, `clip_mac.rs`, `set_viewport_hole`, underlays) is removed.
+
+Two 0.5.9 features depend on that machinery and change with it:
+- **The 12px rounded page corners** are a GDI window region on every page (`clip_win.rs`), aliased at fractional scales and applied a beat after every resize. The page becomes a plain rectangle inside the frame. If rounded corners are kept, the interface draws them as corner masks *outside* the page rect, on its own layer: never as a region on the page.
+- **`--disable-direct-composition-video-overlays`** (`tabhost.rs:604-610`) is removed once the capture probe shows zero artifacts without it. With nothing drawn over a page, hardware video overlays have nothing to tear against, and the brief asks not to ship that flag globally.
+
+## D4. Content motion during sidebar transitions: option (b), reserve-then-reveal
+For a 240px sidebar, (b) moves the page once: its bounds are committed in one step when the sidebar opens (before the slide) or closes (after the slide), and the sidebar slides in or out over a solid strip of `--bg-app`. That needs no capture, so a playing video never freezes and capture latency can't stall the animation. (a) snapshot handoff is kept for tab switching (Item 14) and peek, where a capture already exists. Measurements: [PERF.md](PERF.md).
+
+## D5. Top bar "hidden" is a real mode, not an overlay
+Today's auto-hide slides the bar over the live page through the same hole mechanism. With D3, `hidden` means the page starts at the top edge, and the bar (or its slim form) is brought back by Ctrl+L or by switching modes. Hovering the top edge doesn't slide the bar over a live page.
+
+## D7. Measurement builds
+`Cargo.lock` isn't tracked, so a fresh `cargo` resolve picks `tauri` 2.13 while npm pins `@tauri-apps/api` 2.12.4, and `tauri build` refuses the mismatch. Probe builds use `build.py`'s path, `cargo build --release --features custom-protocol`, with `TAURI_CONFIG='{"identifier":"com.serica.browser.test","productName":"Serica Test"}'`. The probe then runs under its own data folder and never touches the real profile. Tracking `Cargo.lock` (or pinning the crate) is a separate fix, recorded in NEXT.md.
+
+## D6. Fonts
+Geist Sans / Geist Mono (SIL OFL 1.1), bundled as woff2 from the `geist` npm package, subset to Latin + Latin Extended. The Google Fonts CDN link in `index.html` and the unused display faces are removed.
