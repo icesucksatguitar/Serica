@@ -57,10 +57,13 @@ pub async fn close_tab(tab_id: String, app: State<'_, Shared>) -> R<()> {
 }
 
 #[tauri::command]
-pub async fn select_tab(tab_id: String, app: State<'_, Shared>) -> R<()> {
+pub async fn select_tab(tab_id: String, keep_ui_focus: Option<bool>, app: State<'_, Shared>) -> R<()> {
     // A tab in a window of its own: that window comes to the front.
     if crate::detached::focus(&tab_id) {
         return Ok(());
+    }
+    if keep_ui_focus == Some(true) {
+        app.host.lock().keep_ui_focus = true;
     }
     app.mutate(|s| s.activate_tab(&tab_id));
     Ok(())
@@ -446,11 +449,16 @@ pub async fn open_dropped_paths(paths: Vec<String>, app: State<'_, Shared>) -> R
 // ------------------------------------------------------------------ viewport
 
 #[tauri::command]
-pub async fn set_viewport(x: f64, y: f64, width: f64, height: f64, app: State<'_, Shared>) -> R<()> {
+pub async fn set_viewport(x: f64, y: f64, width: f64, height: f64, radius: Option<f64>, app: State<'_, Shared>) -> R<()> {
     if [x, y, width, height].iter().all(|v| v.is_finite()) {
         // The UI reports CSS px; the interface is zoomed by the text size.
         let z = app.settings().text_scale;
-        TabHost::set_bounds(app.inner(), Bounds { x: x * z, y: y * z, w: (width * z).max(0.0), h: (height * z).max(0.0) });
+        let corner_radius = radius.filter(|r| r.is_finite()).unwrap_or(0.0).clamp(0.0, 48.0);
+        TabHost::set_bounds(
+            app.inner(),
+            Bounds { x: x * z, y: y * z, w: (width * z).max(0.0), h: (height * z).max(0.0) },
+            corner_radius,
+        );
     }
     Ok(())
 }

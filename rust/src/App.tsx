@@ -27,7 +27,7 @@ import { Presence } from './hooks/usePresence';
 import type { SettingsPage } from './components/settings/parts';
 import { TOP_BAR_HEIGHT, useTopBarAutoHide } from './hooks/useTopBarAutoHide';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
-import { resolveSpaceTheme, resolveReducedEffectsActive, SETUP_VERSION } from './shared/settings';
+import { isMediaSiteUrl, resolveSpaceTheme, resolveReducedEffectsActive, SETUP_VERSION } from './shared/settings';
 import { type SpaceTheme, getDefaultSpaceTheme } from './shared/spaceTheme';
 import { applySpaceThemeToRoot, getOsPrefersDark } from './utils/applySpaceTheme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
@@ -184,7 +184,14 @@ export function App() {
   // opens from the toolbar button, Ctrl+S / Ctrl+E or the left edge of the window.
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const setSidebarExpanded = useCallback((next: boolean) => setSidebarOpen(next), []);
-  const toggleSidebar = useCallback(() => setSidebarOpen((o) => !o), []);
+  const toggleSidebar = useCallback(() => {
+    if (settings.sidebarExpanded === false) {
+      void updateSettings({ sidebarExpanded: true });
+      setSidebarOpen(true);
+      return;
+    }
+    setSidebarOpen((o) => !o);
+  }, [settings.sidebarExpanded, updateSettings]);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
   // New tab control / Ctrl+T (R12.8): the Command_Bar opens in "new tab" mode and its
@@ -318,7 +325,8 @@ export function App() {
     report: pageColor,
     suppressed: isHtmlFullscreen,
   });
-  const isTopBarTinted = Boolean(topBarTint) && isWebpage;
+  // Keep the top bar cohesive across New Tab and every website without per-site header jumps.
+  const isTopBarTinted = false;
 
   // Track OS dark/light preference for Spaces configured in 'auto' mode
   const [osPrefersDark, setOsPrefersDark] = useState<boolean>(() => getOsPrefersDark());
@@ -996,6 +1004,7 @@ const shouldShowMiniPlayer =
   activeMediaState.isPlaying &&
   mediaTabAudible &&
   mediaIsReal &&
+  isMediaSiteUrl(activeMediaState.url) &&
   !activeMediaState.inPip &&
   activeMediaState.tabId !== state.activeTabId;
 
@@ -1017,36 +1026,35 @@ const activeProfilePartition = activeTabInSpace?.partition ?? activeProfile?.par
 // Tab layout: the sidebar (default) or tabs across the top.
 const topTabs = settings.tabLayout === 'top';
 const showTopTabs = topTabs && !isHtmlFullscreen;
-// Sidebar placement: docked (not auto-hide) pushes the web canvas right; hidden in HTML fullscreen.
+// Sidebar placement: docked collapsed rail (56px) pushes the padded canvas right; hidden in HTML fullscreen.
 const showSidebar = !isHtmlFullscreen && !topTabs;
-  // The page's insets from the window edges: the strip the sidebar slides
-  // out of, and the one the dock waits in on websites. The top bar on a
-  // website takes the same width as the page.
-  // The page runs to the window's edges: the pointer reaching an edge over
-  // it is relayed to the UI instead of needing uncovered strips (see
-  // useEdgeRelay), which showed as gaps at the sides and corners.
-  const pageInsetLeft = 0;
-  const pageInsetRight = 0;
-  useEdgeRelay(isWebpage && !isHtmlFullscreen);
-// The top bar on web pages: 30px, and (by default) hidden until the pointer
-// reaches the top edge. The tab strip of top-tabs mode keeps it shown.
+const sidebarExpanded = settings.sidebarExpanded !== false;
+const collapsedSidebar = showSidebar && !sidebarExpanded;
+const SHELL_PAD = 8;
+const COLLAPSED_SIDEBAR_W = 56;
+const PAGE_CORNER_RADIUS = 12;
+const pageInsetLeft = isHtmlFullscreen
+  ? 0
+  : collapsedSidebar
+    ? SHELL_PAD + COLLAPSED_SIDEBAR_W + SHELL_PAD
+    : SHELL_PAD;
+const pageInsetRight = isHtmlFullscreen ? 0 : SHELL_PAD;
+const pageInsetBottom = isHtmlFullscreen ? 0 : SHELL_PAD;
+const pageRadius = isHtmlFullscreen ? 0 : PAGE_CORNER_RADIUS;
+useEdgeRelay(isWebpage && !isHtmlFullscreen);
+// Top bar: uniform 40px across New Tab and websites; auto-hidden when requested.
 const TOP_TAB_STRIP_HEIGHT = 40;
 const topBarAutoHideOn = isWebpage && !showTopTabs && !isHtmlFullscreen && settings.topBarAutoHide === true;
 const overlayCount = useViewportOverlayCount();
-// An extension popup hangs from the top bar: keep the bar down while it is open.
 const [extPopupOpen, setExtPopupOpen] = useState(false);
-// The sidebar and the top bar show and hide on their own: opening the
-// sidebar no longer brings the auto-hidden top bar down with it. If the bar
-// is revealed while the sidebar is open, its left controls still sit in the
-// sidebar's toolbar row.
 const topBar = useTopBarAutoHide(topBarAutoHideOn, overlayCount > 0 || extPopupOpen);
-// Where web pages start: below the top bar, plus the tab strip in top-tabs mode.
+// Where framed pages start: cleanly below the top bar, or padded 8px from top edge when auto-hidden.
 const contentTop = isHtmlFullscreen
   ? 0
   : showTopTabs
-    ? TOP_TAB_STRIP_HEIGHT // one row: tabs, address bar and tools together
+    ? TOP_TAB_STRIP_HEIGHT
     : topBarAutoHideOn
-      ? 0
+      ? SHELL_PAD
       : TOP_BAR_HEIGHT;
 
 const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
@@ -1110,6 +1118,8 @@ const sidebarActions = useMemo(
 const updateSettingsRef = useRef(updateSettings);
 updateSettingsRef.current = updateSettings;
 const updateSidebarSettings = useCallback((patch: Partial<SidebarState>) => {
+  if (patch.sidebarExpanded === false) setSidebarOpen(false);
+  else if (patch.sidebarExpanded === true) setSidebarOpen(true);
   void updateSettingsRef.current(patch);
 }, []);
 
@@ -1126,12 +1136,12 @@ useLayoutEffect(() => {
     const shift = Math.max(0, pill.offsetWidth - 28);
     cluster.style.setProperty('--pill-shift', `${shift}px`);
     const left = cluster.offsetLeft + (cluster.offsetParent as HTMLElement | null ?? cluster).offsetLeft;
-    const compact = left + 4 + cluster.scrollWidth - shift + 6 > sidebarWidth;
+    const rightBeforeSpread = left + 4 + cluster.scrollWidth - shift;
+    const compact = rightBeforeSpread + 8 > sidebarWidth;
     setAbsorbCompact(compact);
-    // Spread the six controls across the sidebar's toolbar row: the room left
-    // up to the sidebar's right padding (minus the 4px horizontal clear inset),
-    // shared out over the five gaps.
-    const room = sidebarWidth - 12 - (left + cluster.scrollWidth - shift);
+    // Spread the six controls across the sidebar's toolbar row up to an 8px
+    // inner right margin (sidebar right edge is 8 + sidebarWidth).
+    const room = sidebarWidth - rightBeforeSpread;
     const gap = compact ? 0 : Math.max(0, Math.floor(room / 5));
     cluster.style.setProperty('--absorb-gap', `${gap}px`);
   };
@@ -1199,7 +1209,9 @@ const toolActions: ToolActions = {
 
 const shellStyle = {
   '--topbar-h': `${TOP_BAR_HEIGHT}px`,
-  // Where the page starts on web pages: below the top bar, plus the tab strip in top-tabs mode.
+  '--sb-top': `${showTopTabs ? TOP_TAB_STRIP_HEIGHT : topBarAutoHideOn ? SHELL_PAD : TOP_BAR_HEIGHT}px`,
+  '--shell-pad': `${SHELL_PAD}px`,
+  // Where the page starts: below the uniform top bar (or padded from top when auto-hidden).
   '--app-content-top': `${contentTop}px`,
 } as React.CSSProperties;
 
@@ -1255,10 +1267,11 @@ return (
         className="app-sidebar"
         state={state}
         actions={sidebarActions}
-        expanded
-        autoHide
+        expanded={sidebarExpanded}
+        autoHide={sidebarExpanded}
         pinnedOpen={sidebarOpen}
         onRequestClose={closeSidebar}
+        onWebpage={isWebpage}
         livePage={isWebpage && !activeTab?.unloaded}
         sidebarWidth={sidebarWidth}
         onUpdateSidebarWidth={setSidebarWidth}
@@ -1267,28 +1280,23 @@ return (
       />
     )}
 
-    {/* Top Chrome Header Bar (Solid dedicated header on web pages, floating on newtab) */}
+    {/* Top Chrome Header Bar (Uniform 40px Search-inspired bar across New Tab and webpages) */}
     <div
-      className={`floating-top-chrome-capsule ${isWebpage ? 'on-webpage' : ''} ${isTopBarTinted ? 'topbar-tinted' : ''} ${shouldShowTopBar ? 'visible' : 'autohidden'} topbar-style-${settings.topBarStyle === 'pill' ? 'pill' : 'flat'}${topBarAutoHideOn ? ` topbar-autohide${topBar.shown ? ' topbar-shown' : ''}` : ''}`}
-      style={
-        {
-          ...(isTopBarTinted && topBarTint ? (topBarTint.vars as React.CSSProperties) : {}),
-          ...(isWebpage ? { left: pageInsetLeft, right: pageInsetRight, '--bar-inset-l': `${pageInsetLeft}px` } : {}),
-        } as React.CSSProperties
-      }
-      data-topbar-tint={isTopBarTinted && topBarTint ? topBarTint.source : 'default'}
+      className={`floating-top-chrome-capsule ${isWebpage ? 'on-webpage' : ''} ${shouldShowTopBar ? 'visible' : 'autohidden'} topbar-style-${settings.topBarStyle === 'pill' ? 'pill' : 'flat'}${topBarAutoHideOn ? ` topbar-autohide${topBar.shown ? ' topbar-shown' : ''}` : ''}`}
+      style={isWebpage ? ({ '--bar-inset-l': '0px' } as React.CSSProperties) : undefined}
+      data-topbar-tint="default"
     >
       {/* Top left: sidebar toggle, site navigation and new tab */}
       <aside ref={clusterRef} className={`macos-window-controls-cluster${absorbCompact ? ' absorb-compact' : ''}`} aria-label="Navigation">
         {!topTabs && (
         <button
-          className={`macos-tabs-toggle-pill ${sidebarOpen ? 'active' : ''}`}
+          className={`macos-tabs-toggle-pill ${!collapsedSidebar && sidebarOpen ? 'active' : ''}`}
           data-sidebar-toggle
           onPointerEnter={isWebpage ? prewarmPageUnderlay : undefined}
           onClick={toggleSidebar}
-          title={sidebarOpen ? 'Hide sidebar (Ctrl+S)' : 'Show sidebar (Ctrl+S)'}
+          title={collapsedSidebar ? 'Expand sidebar (Ctrl+S)' : sidebarOpen ? 'Hide sidebar (Ctrl+S)' : 'Show sidebar (Ctrl+S)'}
           aria-label="Toggle sidebar"
-          aria-pressed={sidebarOpen}
+          aria-pressed={!collapsedSidebar && sidebarOpen}
         >
           <PanelLeft size={14} strokeWidth={2} aria-hidden="true" />
           <span
@@ -1436,8 +1444,7 @@ return (
       </div>
     </div>
 
-    {/* Edge-to-Edge Web Canvas Viewport (pulled down on web pages so site controls never collide;
-        pushed right of a docked sidebar) */}
+    {/* Web Canvas Viewport: framed cleanly with breathing room & rounded corners */}
     <main className={`arc-viewport-container edge-to-edge ${isWebpage && !isHtmlFullscreen ? 'with-site-top-offset' : ''}`}>
       <div className="arc-web-canvas-frame seamless">
         <BrowserViewport
@@ -1458,6 +1465,7 @@ return (
           userName={userProfile?.name}
           homeSearch={!topTabs}
           homeSearchBox={newTabAsPage}
+          homeGreeting={settings.homeGreeting !== false}
           searchEngine={settings.searchEngine}
           shieldsBlocked={shieldsBlockedCount}
           onFullscreenChange={setIsHtmlFullscreen}
@@ -1466,6 +1474,8 @@ return (
           contentTop={contentTop}
           insetLeft={pageInsetLeft}
           insetRight={pageInsetRight}
+          insetBottom={pageInsetBottom}
+          frameRadius={pageRadius}
           homeWidgets={settings.homeWidgets}
           homeBackground={settings.homeBackground}
           dockVisible={settings.rightPinsDockVisible}

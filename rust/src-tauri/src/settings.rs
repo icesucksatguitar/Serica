@@ -11,9 +11,15 @@ use std::collections::HashMap;
 
 pub const SEARCH_ENGINES: &[(&str, &str)] = &[
     ("google", "https://www.google.com/search?q="),
+    ("perplexity", "https://www.perplexity.ai/search?q="),
+    ("kagi", "https://kagi.com/search?q="),
     ("duckduckgo", "https://duckduckgo.com/?q="),
-    ("bing", "https://www.bing.com/search?q="),
     ("brave", "https://search.brave.com/search?q="),
+    ("bing", "https://www.bing.com/search?q="),
+    ("ecosia", "https://www.ecosia.org/search?q="),
+    ("startpage", "https://www.startpage.com/do/search?query="),
+    ("qwant", "https://www.qwant.com/?q="),
+    ("yahoo", "https://search.yahoo.com/search?p="),
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -470,9 +476,14 @@ mod tests {
 
     #[test]
     fn invalid_enum_values_fall_back() {
-        let s = BrowserSettings::from_value(json!({ "searchEngine": "yahoo", "archiveIntervalHours": 5 }));
+        let s = BrowserSettings::from_value(json!({ "searchEngine": "altavista", "archiveIntervalHours": 5 }));
         assert_eq!(s.search_engine, "google");
         assert_eq!(s.archive_interval_hours, json!(12));
+
+        let perp = BrowserSettings::from_value(json!({ "searchEngine": "perplexity" }));
+        assert_eq!(perp.search_engine, "perplexity");
+        let kagi = BrowserSettings::from_value(json!({ "searchEngine": "kagi" }));
+        assert_eq!(kagi.search_engine, "kagi");
     }
 }
 

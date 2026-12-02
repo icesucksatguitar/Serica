@@ -5409,21 +5409,21 @@ input:focus-visible {
   -webkit-app-region: no-drag !important;
 }
 
-/* Floating Top Chrome Capsule (Responsive 3-Column Header) */
+/* Floating Top Chrome Capsule (Uniform Search-inspired 3-Column Header) */
 .floating-top-chrome-capsule {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: 60px;
-  padding: 0 18px;
+  height: var(--topbar-h, 40px);
+  padding: 0 12px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   z-index: 10000;
   pointer-events: none;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, background-color 200ms ease;
 }
 
 .floating-top-chrome-capsule.autohidden {
@@ -5438,19 +5438,19 @@ input:focus-visible {
   pointer-events: none;
 }
 
-/* Dedicated Solid Header on Webpages: eliminates translucent compositing bleed over OOP webviews */
+/* Dedicated Solid Header on Webpages: matches New Tab proportions without resizing controls */
 .floating-top-chrome-capsule.on-webpage {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: 44px;
-  padding: 0 14px;
+  height: var(--topbar-h, 40px);
+  padding: 0 12px;
   gap: 10px;
   background: var(--theme-bg-canvas);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0;
   box-shadow: none;
   transform: translateY(0) !important;
   opacity: 1 !important;
@@ -10438,47 +10438,47 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 }
 
 /* ==========================================================================
-   TOP BAR ON WEB PAGES: 30px (24px controls), optionally auto-hidden, pill or flat controls
+   TOP BAR ON WEB PAGES: Uniform 40px (28px controls), optionally auto-hidden, pill or flat controls
    ========================================================================== */
 .floating-top-chrome-capsule.on-webpage {
-  height: var(--topbar-h, 30px);
-  padding: 0 8px;
-  gap: 8px;
+  height: var(--topbar-h, 40px);
+  padding: 0 12px;
+  gap: 10px;
 }
 
 .macos-window-drag-bar.on-webpage {
-  height: var(--topbar-h, 30px);
+  height: var(--topbar-h, 40px);
 }
 
 .floating-top-chrome-capsule.on-webpage .macos-window-controls-cluster {
-  height: 24px;
+  height: 28px;
   gap: 6px;
 }
 
 .floating-top-chrome-capsule.on-webpage .site-nav-controls {
-  height: 24px;
+  height: 28px;
   padding: 0 2px;
 }
 
 .floating-top-chrome-capsule.on-webpage .site-nav-btn {
-  width: 24px;
-  height: 20px;
+  width: 26px;
+  height: 24px;
 }
 
 .floating-top-chrome-capsule.on-webpage .macos-tabs-toggle-pill {
-  height: 24px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 10px 0 7px;
 }
 
 .floating-top-chrome-capsule.on-webpage .top-floating-url-pill {
-  height: 24px;
+  height: 28px;
   padding: 0 12px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: 9px;
+  font-size: 13px;
 }
 
 .floating-top-chrome-capsule.on-webpage .top-floating-url-pill.has-actions {
-  padding: 0 5px 0 11px;
+  padding: 0 6px 0 12px;
 }
 
 .floating-top-chrome-capsule.on-webpage .minimal-top-right-cluster {
@@ -10486,27 +10486,27 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 }
 
 .floating-top-chrome-capsule.on-webpage .minimal-pill-btn {
-  height: 24px;
-  padding: 0 9px;
-  font-size: 12px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
 }
 
 .floating-top-chrome-capsule.on-webpage .minimal-icon-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
 }
 
-/* Right-hand group (status pills, tools tray, window buttons) fits the bar. */
+/* Right-hand group (status pills, tools tray, window buttons) fits the bar uniformly. */
 .floating-top-chrome-capsule.on-webpage .minimal-top-right-cluster {
-  height: 24px;
+  height: 28px;
   box-sizing: border-box;
   padding: 0 2px;
 }
 
 .floating-top-chrome-capsule.on-webpage .minimal-top-right-cluster > .minimal-pill-btn,
 .floating-top-chrome-capsule.on-webpage .minimal-top-right-cluster > .minimal-icon-btn {
-  height: 20px;
+  height: 24px;
 }
 
 .floating-top-chrome-capsule.on-webpage .minimal-top-right-cluster > .minimal-pill-btn {

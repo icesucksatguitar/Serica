@@ -180,7 +180,11 @@ export const SidebarLibrary: React.FC<{
                 e.preventDefault();
                 void window.serica?.startDownloadDrag?.([d.id]);
               }}
-              onClick={() => openable && void window.serica?.downloadAction?.(d.id, 'open')}
+              onClick={() => {
+                if (!openable) return;
+                void window.serica?.downloadAction?.(d.id, 'open');
+                onClose();
+              }}
             >
               <span className="lib-icon">
                 <Icon size={18} strokeWidth={1.6} />
@@ -249,7 +253,15 @@ export const SidebarLibrary: React.FC<{
             ['tools', Wrench, 'Tools and MCP', 'Let an assistant use Serica'],
           ] as const
         ).map(([tab, Icon, title, meta]) => (
-          <button key={tab} type="button" className="lib-row" onClick={() => emit('serica:open-mcp', tab)}>
+          <button
+            key={tab}
+            type="button"
+            className="lib-row"
+            onClick={() => {
+              emit('serica:open-mcp', tab);
+              onClose();
+            }}
+          >
             <span className="lib-icon">
               <Icon size={18} strokeWidth={1.6} />
             </span>
@@ -263,7 +275,14 @@ export const SidebarLibrary: React.FC<{
         if (extensions === null) return <p className="lib-empty">Loading…</p>;
         if (!extensions.length)
           return (
-            <button type="button" className="lib-row" onClick={() => emit('serica:open-extensions')}>
+            <button
+              type="button"
+              className="lib-row"
+              onClick={() => {
+                emit('serica:open-extensions');
+                onClose();
+              }}
+            >
               <span className="lib-icon">
                 <Puzzle size={18} strokeWidth={1.6} />
               </span>
@@ -276,7 +295,15 @@ export const SidebarLibrary: React.FC<{
         return extensions
           .filter((x) => !q || x.name.toLowerCase().includes(q))
           .map((x) => (
-            <button key={x.id} type="button" className={`lib-row${x.enabled ? '' : ' dim'}`} onClick={() => emit('serica:open-extensions')}>
+            <button
+              key={x.id}
+              type="button"
+              className={`lib-row${x.enabled ? '' : ' dim'}`}
+              onClick={() => {
+                emit('serica:open-extensions');
+                onClose();
+              }}
+            >
               <span className="lib-icon">{x.icon ? <img src={x.icon} alt="" width={18} height={18} /> : <Puzzle size={18} strokeWidth={1.6} />}</span>
               <span className="lib-text">
                 <span className="lib-title">{x.name}</span>
@@ -303,7 +330,10 @@ export const SidebarLibrary: React.FC<{
             type="button"
             className="lib-tab lib-tab-pinned"
             title={`${l} (right-click to remove)`}
-            onClick={run}
+            onClick={() => {
+              run();
+              onClose();
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
               const rail = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -365,10 +395,16 @@ export const SidebarLibrary: React.FC<{
         </div>
       )}
       <div className="lib-main">
-        <label className="lib-search">
-          <Search size={15} aria-hidden="true" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} spellCheck={false} />
-        </label>
+        <div className="lib-head">
+          <button type="button" className="lib-back-btn" title="Back to sidebar" onClick={onClose}>
+            <ArrowLeft size={14} />
+            <span>Back</span>
+          </button>
+          <label className="lib-search">
+            <Search size={15} aria-hidden="true" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} spellCheck={false} />
+          </label>
+        </div>
         <div className="lib-list" key={section}>
           {list}
         </div>
@@ -377,10 +413,28 @@ export const SidebarLibrary: React.FC<{
         <button type="button" className="lib-foot-btn" title="Back to tabs" aria-label="Back to tabs" onClick={onClose}>
           <ArrowLeft size={16} />
         </button>
-        <button type="button" className="lib-foot-btn" title="Theme Studio" aria-label="Theme Studio" onClick={() => emit('serica:open-theme-studio')}>
+        <button
+          type="button"
+          className="lib-foot-btn"
+          title="Theme Studio"
+          aria-label="Theme Studio"
+          onClick={() => {
+            emit('serica:open-theme-studio');
+            onClose();
+          }}
+        >
           <Paintbrush size={16} />
         </button>
-        <button type="button" className="lib-foot-btn" title="Serica Shields" aria-label="Serica Shields" onClick={() => emit('serica:open-shields')}>
+        <button
+          type="button"
+          className="lib-foot-btn"
+          title="Serica Shields"
+          aria-label="Serica Shields"
+          onClick={() => {
+            emit('serica:open-shields');
+            onClose();
+          }}
+        >
           <Shield size={16} />
         </button>
       </div>

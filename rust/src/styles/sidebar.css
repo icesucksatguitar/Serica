@@ -66,9 +66,37 @@ body.sidebar-resizing-active .arc-viewport-container {
 }
 
 .nsb.collapsed {
+  position: fixed;
+  top: var(--sb-top, 40px);
+  bottom: var(--shell-pad, 8px);
+  left: var(--shell-pad, 8px);
   width: var(--nsb-width-collapsed);
-  padding-left: 6px;
-  padding-right: 6px;
+  height: auto;
+  padding: 10px 6px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--nsb-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.nsb.collapsed .nsb-new-tab > span,
+.nsb.collapsed .nsb-new-tab-kbd,
+.nsb.collapsed .nsb-space-dots {
+  display: none;
+}
+
+.nsb.collapsed .nsb-new-tab {
+  justify-content: center;
+  padding: 0;
+  width: 100%;
+  height: 36px;
+}
+
+.nsb.collapsed .nsb-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 0;
 }
 
 /* The sidebar floats over the page, full height, and slides in from the left
@@ -376,6 +404,7 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
 
 .nsb-tab {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -389,6 +418,52 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
   text-align: left;
   cursor: pointer;
   outline: none;
+  transition: color var(--dur-fast, 120ms) var(--ease-out, ease-out), background-color var(--dur-fast, 120ms) var(--ease-out, ease-out);
+}
+
+.nsb-pane.current {
+  position: relative;
+}
+
+.nsb-flow-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 8px;
+  background: var(--nsb-active, rgba(255, 255, 255, 0.095));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg, #ffffff) 9%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nsb-flow-pill::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--nsb-space-color, var(--theme-accent, #ffffff));
+}
+
+.nsb.collapsed .nsb-flow-pill::before {
+  left: 2px;
+  top: 8px;
+  bottom: 8px;
+}
+
+.nsb-flow-pill.animate {
+  transition:
+    transform 260ms var(--spring-snap, cubic-bezier(0.32, 0.72, 0, 1)),
+    height 200ms ease,
+    opacity 140ms ease;
+  will-change: transform;
+}
+
+.nsb-pane.current .nsb-tab.active {
+  background: transparent;
 }
 
 .nsb-tab:hover,

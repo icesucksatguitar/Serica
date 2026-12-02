@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { preparePageUnderlay, prewarmPageUnderlay, removeViewportHole, setPageUnderlay, setViewportHole } from './useViewportOverlay';
 
 /** Height of the top bar (CSS px). Keep in step with `--topbar-h` users in CSS. */
-export const TOP_BAR_HEIGHT = 35;
+export const TOP_BAR_HEIGHT = 40;
 /** Strip at the top edge left uncovered by the page, where the pointer reveals the bar. */
 export const TOP_BAR_REVEAL_STRIP = 6;
 

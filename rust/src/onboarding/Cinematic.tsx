@@ -1,10 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Lock, Shield } from 'lucide-react';
-import { Painting, grainDataUrl } from './pastel';
-import { introStrokes } from './scene';
+import { grainDataUrl } from './pastel';
 import { playChime, playHit, playRelease, playSwell, primeAudio } from './sound';
 import { prefersReducedMotion } from '../shared/motion';
 import { SiteIcon } from '../components/SiteIcon';
+import { LiquidMetalCanvas } from '../components/LiquidMetalCanvas';
 import './intro.css';
 
 /**
@@ -90,21 +90,8 @@ export const Cinematic: React.FC<IntroProps> = ({ target, onMorph, onDone, playi
   const cbs = useRef({ onMorph, onDone });
   cbs.current = { onMorph, onDone };
 
-  // Behind setup: a finished oil pastel painting, blurred into a backdrop.
-  const backdropRef = useRef<HTMLCanvasElement>(null);
+  // Behind setup: monochrome flowing liquid mercury beneath frosted dark glass.
   const [grain] = useState(grainDataUrl);
-  useLayoutEffect(() => {
-    const c = backdropRef.current;
-    if (!c) return;
-    const p = new Painting(c, introStrokes());
-    p.finish();
-    const onResize = () => {
-      p.resize();
-      p.finish();
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   useEffect(() => {
     if (prefersReducedMotion()) {
@@ -228,12 +215,13 @@ export const Cinematic: React.FC<IntroProps> = ({ target, onMorph, onDone, playi
   return (
     <>
       <div className={`ob-backdrop${handoff || !playing ? ' on' : ''}`} aria-hidden="true">
-        <canvas ref={backdropRef} className="ob-backdrop-paint" />
+        <LiquidMetalCanvas className="ob-backdrop-metal" />
         <div className="ob-grain on" style={{ '--ob-grain-url': `url(${grain})` } as React.CSSProperties} />
         <div className="ob-paint-veil on" />
       </div>
       {playing && (
         <div className={`iv${handoff ? ' handoff' : ''}`} data-scene={scene} data-space={space} onPointerDown={() => !fired.current.handoff && skip()}>
+          <LiquidMetalCanvas className="iv-metal" />
           <div className="iv-glow" aria-hidden="true" />
 
           <h1 className="iv-hero" aria-label="Serica">

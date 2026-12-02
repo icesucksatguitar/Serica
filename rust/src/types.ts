@@ -258,7 +258,7 @@ export interface SericaAPI {
   isTauri?: boolean;
   // Native tab viewport (Rust tab host)
   siteAction?: (action: SiteAction) => Promise<void>;
-  setViewport?: (x: number, y: number, width: number, height: number) => Promise<void>;
+  setViewport?: (x: number, y: number, width: number, height: number, radius?: number) => Promise<void>;
   captureViewport?: (tabId?: string) => Promise<string | null>;
   splitTabs?: (dragged: string, target: string, left: boolean) => Promise<boolean>;
   unsplitTab?: (tabId: string) => Promise<boolean>;
@@ -346,7 +346,7 @@ export interface SericaAPI {
   createTab: (url?: string, spaceId?: string) => Promise<TabState>;
   updateTab?: (tabId: string, partial: Partial<TabState>) => Promise<void>;
   closeTab: (tabId: string) => Promise<void>;
-  selectTab: (tabId: string) => Promise<void>;
+  selectTab: (tabId: string, keepUiFocus?: boolean) => Promise<void>;
   togglePinTab: (tabId: string) => Promise<void>;
   toggleSleepTab: (tabId: string) => Promise<void>;
   selectSpace: (spaceId: string, keepUiFocus?: boolean) => Promise<void>;

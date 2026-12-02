@@ -1,11 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, X } from 'lucide-react';
 import { tauriBridge } from '../adapter/tauriBridge';
-import { useElementHole } from '../hooks/useViewportOverlay';
 import { shouldReplayIntroAfterUpdate } from '../shared/updateOnboarding';
+import { UpdateIntro } from './UpdateIntro';
 
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
+  '0.5.9': [
+    {
+      title: 'Framed rounded pages & video overlay fix',
+      text: 'Websites sit inside an 8px padded canvas with 12px rounded corners, and hardware video overlays are stabilized so YouTube and streaming sites never tear when the sidebar opens.',
+    },
+    {
+      title: 'Liquid flow navigation & collapsed rail',
+      text: 'Selection highlights glide smoothly up and down between tabs, hover sidebars remain open until your pointer leaves, Library routes back to tabs, and you can pin a compact 56px sidebar rail.',
+    },
+    {
+      title: 'Centered Jacquard homepage & smarter autofill',
+      text: 'Toggleable dead-center greeting in Jacquard 24, a sleeker elongated search pill, live history/domain autofill across search bars, 10 search engines, and stricter media-site miniplayer gating.',
+    },
+  ],
   '0.5.7': [
     {
       title: 'A new first look',
@@ -233,8 +246,16 @@ function writeSeen(v: string) {
  */
 export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded }) => {
   const [version, setVersion] = useState<string | null>(null);
-  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [currentVer, setCurrentVer] = useState<string>('0.5.9');
   const replayIntroAfterClose = useRef(false);
+
+  useEffect(() => {
+    const onReplay = () => {
+      setVersion(currentVer);
+    };
+    window.addEventListener('serica:replay-update-intro', onReplay);
+    return () => window.removeEventListener('serica:replay-update-intro', onReplay);
+  }, [currentVer]);
 
   useEffect(() => {
     // Not known yet (settings loading): decide once it is.
@@ -245,19 +266,17 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
       .then((s) => {
         const current = s?.currentVersion;
         if (!alive || !current) return;
+        setCurrentVer(current);
         if (!onboarded) {
           writeSeen(current);
           return;
         }
         const previous = readSeen();
         replayIntroAfterClose.current = shouldReplayIntroAfterUpdate(previous, current);
-        if (previous !== current && RELEASE_NOTES[current]) {
+        if (previous !== current && (RELEASE_NOTES[current] || replayIntroAfterClose.current)) {
           setVersion(current);
         } else {
           writeSeen(current);
-          if (replayIntroAfterClose.current) {
-            window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), 250);
-          }
         }
       })
       .catch(() => {});
@@ -265,9 +284,6 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
       alive = false;
     };
   }, [onboarded]);
-
-  // Shows through the live page (tab views paint above the HTML UI).
-  useElementHole('whats-new', version ? el : null);
 
   if (!version) return null;
   const close = () => {
@@ -279,30 +295,5 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
     }
   };
 
-  return (
-    <div ref={setEl} className="whats-new" role="dialog" aria-labelledby="whats-new-title">
-      <div className="whats-new-head">
-        <Sparkles size={16} className="update-notice-icon" aria-hidden="true" />
-        <p id="whats-new-title" className="update-notice-title">
-          Serica updated to {version}
-        </p>
-        <button type="button" className="update-notice-close" aria-label="Close and start intro" title="Start intro" onClick={close}>
-          <X size={14} />
-        </button>
-      </div>
-      <ul className="whats-new-list">
-        {RELEASE_NOTES[version].map((n) => (
-          <li key={n.title}>
-            <span className="whats-new-item-title">{n.title}</span>
-            <span className="whats-new-item-text">{n.text}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="whats-new-actions">
-        <button type="button" className="update-notice-primary" onClick={close}>
-          Start intro
-        </button>
-      </div>
-    </div>
-  );
+  return <UpdateIntro open={Boolean(version)} version={version} notes={RELEASE_NOTES[version] ?? RELEASE_NOTES['0.5.9']} onDone={close} />;
 };

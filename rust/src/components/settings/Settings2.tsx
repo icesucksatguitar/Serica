@@ -302,8 +302,8 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
               </Row>
             </Group>
             <Group title="Searching" icon={Search}>
-              <Row id="general.search" icon={Search} title="Search engine" detail="For words typed in the address bar" wide>
-                <Segmented label="Search engine" value={settings.searchEngine} options={ENGINE_IDS.map((id) => ({ value: id, label: SEARCH_ENGINES[id].label }))} onChange={(searchEngine) => onUpdateSettings({ searchEngine })} />
+              <Row id="general.search" icon={Search} title="Search engine" detail="For words typed in the address bar and homepage" wide>
+                <Segmented label="Search engine" columns={5} value={settings.searchEngine} options={ENGINE_IDS.map((id) => ({ value: id, label: SEARCH_ENGINES[id].label }))} onChange={(searchEngine) => onUpdateSettings({ searchEngine })} />
               </Row>
             </Group>
           </>
@@ -337,9 +337,14 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
                 <Segmented label="Top bar buttons" value={settings.topBarStyle === 'pill' ? 'pill' : 'flat'} options={[{ value: 'flat', label: 'Flat' }, { value: 'pill', label: 'Outlined' }]} onChange={(topBarStyle) => onUpdateSettings({ topBarStyle })} />
               </Row>
               {!topTabs && (
-                <Row id="appearance.autohide" title="Hide the top bar on websites" detail="It slides in when the pointer reaches the top edge">
-                  <Switch checked={settings.topBarAutoHide === true} label="Hide the top bar on websites" onChange={(topBarAutoHide) => onUpdateSettings({ topBarAutoHide })} />
-                </Row>
+                <>
+                  <Row id="appearance.collapsed" title="Collapsed sidebar rail" detail="Keep a slim icon rail docked on the left instead of hiding on hover">
+                    <Switch checked={settings.sidebarExpanded === false} label="Collapsed sidebar rail" onChange={(collapsed) => onUpdateSettings({ sidebarExpanded: !collapsed })} />
+                  </Row>
+                  <Row id="appearance.autohide" title="Hide the top bar on websites" detail="It slides in when the pointer reaches the top edge">
+                    <Switch checked={settings.topBarAutoHide === true} label="Hide the top bar on websites" onChange={(topBarAutoHide) => onUpdateSettings({ topBarAutoHide })} />
+                  </Row>
+                </>
               )}
               <Row id="appearance.dock" title="Website dock" detail="One-click sites on the right edge; on websites it waits at the edge">
                 <Switch checked={settings.rightPinsDockVisible} label="Website dock" onChange={(rightPinsDockVisible) => onUpdateSettings({ rightPinsDockVisible })} />
@@ -349,6 +354,9 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
               <div className="s2-row wide" data-setting-id="appearance.newtab.background">
                 <HomeBackgroundSettings value={settings.homeBackground ?? DEFAULT_HOME_BACKGROUND} onChange={(homeBackground) => onUpdateSettings({ homeBackground })} />
               </div>
+              <Row id="appearance.newtab.greeting" title="Greeting" detail="Show the time-of-day greeting headline above the search bar">
+                <Switch checked={settings.homeGreeting !== false} label="Show homepage greeting" onChange={(homeGreeting) => onUpdateSettings({ homeGreeting })} />
+              </Row>
               <Row id="appearance.newtab.widgets" title="Widgets" detail="Up to four under the greeting. A wide one takes two places">
                 <Switch checked={widgets.enabled} label="Widgets on the new tab" onChange={(enabled) => onUpdateSettings({ homeWidgets: { ...widgets, enabled } })} />
               </Row>
@@ -541,6 +549,18 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
               <Row id="about.tour" icon={Info} title="Take the tour again" detail="A short look at the new tab, the sidebar and the address bar">
                 <button type="button" className="btn" onClick={() => { close(); onStartTour(); }}>
                   Start the tour
+                </button>
+              </Row>
+              <Row id="about.intro" icon={Info} title="Replay update intro" detail="Show the monochrome liquid metal release showcase again">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    close();
+                    window.dispatchEvent(new CustomEvent('serica:replay-update-intro'));
+                  }}
+                >
+                  Replay intro
                 </button>
               </Row>
             </Group>

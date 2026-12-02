@@ -62,15 +62,17 @@ export interface IndexEntry {
 export const SETTINGS_INDEX: IndexEntry[] = [
   { id: 'general.default', page: 'general', group: 'Your browser', title: 'Default browser', detail: 'Open links from other apps in Serica', words: ['default', 'windows', 'links', 'mail'] },
   { id: 'general.import', page: 'general', group: 'Your browser', title: 'Bring things over', detail: 'Bookmarks, history, passwords and profiles from another browser', words: ['import', 'chrome', 'edge', 'firefox', 'brave', 'arc', 'migrate', 'bookmarks', 'history'] },
-  { id: 'general.search', page: 'general', group: 'Searching', title: 'Search engine', detail: 'For searches typed in the address bar', words: ['google', 'duckduckgo', 'bing', 'brave'] },
+  { id: 'general.search', page: 'general', group: 'Searching', title: 'Search engine', detail: 'For searches typed in the address bar and homepage', words: ['google', 'perplexity', 'kagi', 'duckduckgo', 'bing', 'brave', 'ecosia', 'startpage', 'qwant', 'yahoo'] },
   { id: 'general.setup', page: 'general', group: 'Your browser', title: 'Run setup again', detail: 'The welcome screen, from the start', words: ['setup', 'welcome', 'onboarding'] },
 
   { id: 'appearance.newtab', page: 'appearance', group: 'Window', title: 'New tab (Ctrl+T)', detail: 'A floating address bar, or a real tab with the new tab page', words: ['new tab', 'floating', 'homescreen', 'home', 'page'] },
   { id: 'appearance.newtab.background', page: 'appearance', group: 'New tab', title: 'New tab background', detail: 'Colour, gradient, your picture, or Serica Special', words: ['wallpaper', 'image', 'picture', 'gradient', 'colour', 'color', 'special', 'art', 'slideshow', 'home'] },
+  { id: 'appearance.newtab.greeting', page: 'appearance', group: 'New tab', title: 'Greeting', detail: 'Show the time-of-day greeting headline above the search bar', words: ['greeting', 'headline', 'font', 'home', 'toggle'] },
   { id: 'appearance.newtab.widgets', page: 'appearance', group: 'New tab', title: 'Widgets', detail: 'Up to four on the new tab; wide ones take two places', words: ['widgets', 'weather', 'notes', 'calendar', 'countdown', 'downloads', 'home'] },
   { id: 'appearance.theme', page: 'appearance', group: 'Light and dark', title: 'Appearance', detail: 'Light, dark, or match Windows, for this space', words: ['dark', 'light', 'mode', 'theme'] },
   { id: 'appearance.studio', page: 'appearance', group: 'Light and dark', title: 'Theme Studio', detail: 'Colours for each space', words: ['colour', 'color', 'palette', 'theme'] },
   { id: 'appearance.layout', page: 'appearance', group: 'Window', title: 'Tabs', detail: 'Down the side, or across the top', words: ['sidebar', 'top tabs', 'layout'] },
+  { id: 'appearance.collapsed', page: 'appearance', group: 'Window', title: 'Collapsed sidebar rail', detail: 'Keep a slim icon rail docked on the left instead of hiding on hover', words: ['sidebar', 'collapsed', 'rail', 'compact', 'icons'] },
   { id: 'appearance.topbar', page: 'appearance', group: 'Window', title: 'Top bar buttons', detail: 'Flat, or outlined', words: ['toolbar', 'buttons'] },
   { id: 'appearance.autohide', page: 'appearance', group: 'Window', title: 'Hide the top bar on websites', detail: 'It slides in when the pointer reaches the top edge', words: ['autohide', 'fullscreen'] },
   { id: 'appearance.dock', page: 'appearance', group: 'Window', title: 'Website dock', detail: 'One-click sites on the right edge', words: ['dock', 'pins'] },
@@ -105,6 +107,7 @@ export const SETTINGS_INDEX: IndexEntry[] = [
 
   { id: 'about.version', page: 'about', group: 'Updates', title: 'Version and updates', detail: 'Serica updates itself', words: ['update', 'version'] },
   { id: 'about.tour', page: 'about', group: 'Guides', title: 'Take the tour again', detail: 'A short walk through Serica', words: ['tour', 'help', 'guide'] },
+  { id: 'about.intro', page: 'about', group: 'Guides', title: 'Replay update intro', detail: 'Show the monochrome liquid metal release showcase again', words: ['intro', 'liquid', 'metal', 'update'] },
   { id: 'about.credits', page: 'about', group: 'Credits', title: 'Credits', detail: 'Open-source software and the Serica Special artworks', words: ['license', 'credits', 'art'] },
 ];
 
