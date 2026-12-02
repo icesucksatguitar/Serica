@@ -60,9 +60,21 @@ interface ChatMessage {
 const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, live }) => {
   const ref = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    if (!live) return;
+    const off = window.serica?.onAssistantReady?.(() => setReady(true));
+    return () => off?.();
+  }, []);
+
+  useEffect(() => {
+    if (!live) {
+      setReady(false);
+      return;
+    }
     let alive = true;
+    // Wait only the drawer's 140ms enter transition on initial open, then hand
+    // bounds to the already-prewarmed assistant webview.
     const t = window.setTimeout(() => {
       const el = ref.current;
       if (!el || !alive) return;
@@ -70,12 +82,13 @@ const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, l
       void window.serica?.assistantOpen?.(url, r.left, r.top, r.width, r.height).then(() => {
         if (alive) opened.current = true;
       });
-    }, 260);
+    }, opened.current ? 0 : 150);
     return () => {
       alive = false;
       window.clearTimeout(t);
     };
   }, [url, live]);
+
   useEffect(() => {
     if (live) return;
     if (opened.current) {
@@ -83,6 +96,7 @@ const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, l
       void window.serica?.assistantClose?.();
     }
   }, [live]);
+
   useEffect(() => {
     // Follows the element (the panel resizes) once a frame; only real changes reach the backend.
     let last = '';
@@ -106,11 +120,14 @@ const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, l
       void window.serica?.assistantClose?.();
     };
   }, []);
+
   return (
     <div ref={ref} className="ai-frame-slot">
-      <span className="ai-frame-loading">
-        <img src={appIcon(new URL(url).hostname)} alt="" width={28} height={28} />
-      </span>
+      {!ready && (
+        <span className="ai-frame-loading">
+          <img src={appIcon(new URL(url).hostname)} alt="" width={28} height={28} />
+        </span>
+      )}
     </div>
   );
 };

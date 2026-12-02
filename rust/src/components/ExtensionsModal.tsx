@@ -18,9 +18,11 @@ const ExtensionIcon: React.FC<{ src?: string | null }> = ({ src }) => {
   return <img src={src} alt="" className="extension-icon-img" onError={() => setFailed(true)} />;
 };
 
+let cachedExtensions: ExtensionInfo[] | null = null;
+
 export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClose, onOpenUrl }) => {
-  const [extensions, setExtensions] = useState<ExtensionInfo[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [extensions, setExtensions] = useState<ExtensionInfo[]>(() => cachedExtensions ?? []);
+  const [loaded, setLoaded] = useState(() => cachedExtensions !== null);
   const [query, setQuery] = useState('');
   const [installInput, setInstallInput] = useState('');
   const [installing, setInstalling] = useState(false);
@@ -32,10 +34,16 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClos
     let alive = true;
     void window.serica?.listExtensions?.().then((list) => {
       if (!alive) return;
-      setExtensions(list ?? []);
+      const next = list ?? [];
+      cachedExtensions = next;
+      setExtensions(next);
       setLoaded(true);
     }).catch(() => setLoaded(true));
-    const unsub = window.serica?.onExtensionsUpdated?.((list) => setExtensions(list ?? []));
+    const unsub = window.serica?.onExtensionsUpdated?.((list) => {
+      const next = list ?? [];
+      cachedExtensions = next;
+      setExtensions(next);
+    });
     return () => {
       alive = false;
       unsub?.();

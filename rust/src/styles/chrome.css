@@ -434,6 +434,64 @@ body.split-dropping .nsb-drag-ghost {
   transition: opacity 150ms var(--ease-out);
 }
 
+.page-switch-outgoing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.page-load-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3, 12px);
+  padding: var(--space-6, 24px);
+  background: var(--bg-app);
+  color: var(--text-tertiary);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.page-load-placeholder-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md, 6px);
+  color: var(--text-tertiary);
+}
+
+.page-load-placeholder-title {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-13, 13px);
+  line-height: var(--leading-13, 20px);
+  font-weight: var(--weight-medium, 500);
+  color: var(--text-tertiary);
+}
+
+.page-load-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  pointer-events: none;
+  z-index: 5;
+  transition: transform var(--dur-base, 200ms) var(--ease-out), opacity var(--dur-fast, 140ms) var(--ease-out);
+}
+
 .page-load-cover {
   position: absolute;
   inset: 0;

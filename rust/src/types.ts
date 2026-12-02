@@ -459,6 +459,10 @@ export interface SericaAPI {
   onboardingFinish?: () => Promise<void>;
   onboardingWindow?: (action: 'minimize' | 'drag' | 'close') => Promise<void>;
   onOnboardingFinished?: (cb: () => void) => () => void;
+  finishTabSwitch?: () => Promise<void>;
+  assistantPrewarm?: () => Promise<void>;
+  onPreviewUpdated?: (cb: (p: { tabId: string; url: string }) => void) => () => void;
+  onAssistantReady?: (cb: () => void) => () => void;
   onOpenAsk?: (cb: () => void) => () => void;
   [key: string]: any;
 }
