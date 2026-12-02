@@ -4,7 +4,7 @@
 
 # Serica
 
-**A browser for Windows.**
+**A browser for Windows.** direct download: https://www.serica.live
 
 [![Latest release](https://img.shields.io/github/v/release/icesucksatguitar/Serica?label=release)](https://github.com/icesucksatguitar/Serica/releases/latest)
 [![License: All Rights Reserved](https://img.shields.io/badge/license-All%20Rights%20Reserved-red.svg)](LICENSE)
