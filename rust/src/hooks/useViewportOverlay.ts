@@ -397,7 +397,9 @@ async function preparePane(group: string, pane: UnderlayPane, r: HoleRect, fresh
     const running = inflight.get(tabId);
     const pending = !!running && running.at >= (changedAt.get(tabId) ?? 0) && performance.now() - running.at > 60;
     const p = capturePage(tabId);
-    const limit = captureAge(tabId) < STALE_MS ? (pending ? 70 : 30) : 140;
+    // Waiting a little for the current page beats showing an older capture
+    // and swapping it a moment later, which flashed as the panel opened.
+    const limit = captureAge(tabId) < STALE_MS ? (pending ? 220 : 180) : 260;
     cap = await Promise.race([p, wait(limit).then(() => null)]);
     if (!cap && captureAge(tabId) < STALE_MS) {
       cap = captures.get(tabId) ?? null;

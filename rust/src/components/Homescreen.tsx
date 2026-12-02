@@ -295,6 +295,14 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   searchEngine,
 }) => {
   const showSearch = searchTrigger || searchBox;
+  // The greeting, search and widgets rise in once per session. Every later
+  // new tab shows them in place: replaying it each time felt like a reload.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (root.hasAttribute('data-home-seen')) return;
+    const t = window.setTimeout(() => root.setAttribute('data-home-seen', ''), 1200);
+    return () => window.clearTimeout(t);
+  }, []);
   const submit = (text: string) => onNavigate(searchEngine ? toAddress(text, searchEngine) : text);
   const now = useMinute();
   const themeDark = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== 'light';

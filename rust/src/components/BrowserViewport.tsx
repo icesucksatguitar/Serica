@@ -443,10 +443,12 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             const ready = takePrewarmed();
             let img: string | null = ready;
             if (!img) {
-              // A busy page (still loading) can take a second to capture. Do not
-              // wait for it: use the tab's last capture, then swap in the fresh one.
+              // A capture usually takes 100-250 ms: wait for it, so the page
+              // under the panel is exactly the page. Swapping an older capture
+              // for the fresh one a moment later flashed as panels opened. Only
+              // a busy page (still loading) falls back to the tab's last capture.
               const fresh = window.serica.captureViewport().catch(() => null);
-              const quick = await Promise.race([fresh, sleep(70).then(() => SLOW)]);
+              const quick = await Promise.race([fresh, sleep(320).then(() => SLOW)]);
               if (quick === SLOW) {
                 const tabId = activeTabRef.current?.id;
                 const cached = tabId ? await window.serica.getTabPreview?.(tabId).catch(() => null) : null;
