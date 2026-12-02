@@ -300,6 +300,8 @@ pub struct BrowserAppState {
     pub favorites: Vec<FavoriteEntry>,
     pub folders: Vec<FolderRecord>,
     pub splits: Vec<Split>,
+    /// Up to 6 most recently closed tabs (newest first), for quick reopen on the new tab bar.
+    pub closed_tabs: Vec<TabState>,
     /// Tabs shown in windows of their own (see `Store::detached`).
     pub detached_tabs: Vec<String>,
 }

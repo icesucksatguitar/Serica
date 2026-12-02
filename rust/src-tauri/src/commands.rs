@@ -141,6 +141,21 @@ pub async fn reopen_closed_tab(app: State<'_, Shared>) -> R<Option<TabState>> {
 }
 
 #[tauri::command]
+pub async fn reopen_closed_entry(tab_id: String, app: State<'_, Shared>) -> R<Option<TabState>> {
+    Ok(app.mutate(|s| s.reopen_closed_entry(&tab_id)))
+}
+
+#[tauri::command]
+pub async fn dismiss_closed_entry(tab_id: String, app: State<'_, Shared>) -> R<bool> {
+    Ok(app.mutate(|s| s.dismiss_closed_entry(&tab_id)))
+}
+
+#[tauri::command]
+pub async fn reopen_all_closed(app: State<'_, Shared>) -> R<Vec<TabState>> {
+    Ok(app.mutate(|s| s.reopen_all_closed()))
+}
+
+#[tauri::command]
 pub async fn cycle_tab(direction: i32, app: State<'_, Shared>) -> R<Option<TabState>> {
     Ok(app.mutate(|s| s.cycle_tab(direction)))
 }
@@ -1550,6 +1565,45 @@ pub fn read_clipboard_text() -> Option<String> {
     }
     #[cfg(not(windows))]
     None
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardOffer {
+    pub text: String,
+    pub age_ms: Option<u64>,
+}
+
+static CLIP_LAST_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static CLIP_CHANGED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn epoch_ms_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Checks Windows clipboard sequence number without opening/reading clipboard contents.
+pub fn note_clipboard_sequence() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+        let seq = GetClipboardSequenceNumber();
+        let prev = CLIP_LAST_SEQ.swap(seq, std::sync::atomic::Ordering::Relaxed);
+        if seq != 0 && prev != 0 && seq != prev {
+            CLIP_CHANGED_MS.store(epoch_ms_now(), std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn read_clipboard_offer() -> Option<ClipboardOffer> {
+    note_clipboard_sequence();
+    let text = read_clipboard_text()?;
+    let changed = CLIP_CHANGED_MS.load(std::sync::atomic::Ordering::Relaxed);
+    let age_ms = if changed > 0 { Some(epoch_ms_now().saturating_sub(changed)) } else { None };
+    Some(ClipboardOffer { text, age_ms })
 }
 
 #[tauri::command]

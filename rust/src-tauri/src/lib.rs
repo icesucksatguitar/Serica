@@ -117,13 +117,16 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 // Tabs in windows of their own close with the main window
                 // (otherwise Serica would keep running for them).
+                commands::note_clipboard_sequence();
                 let h = app.handle().clone();
-                window.on_window_event(move |e| {
-                    if matches!(e, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {
+                window.on_window_event(move |e| match e {
+                    tauri::WindowEvent::Focused(true) => commands::note_clipboard_sequence(),
+                    tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
                         if let Some(shared) = h.try_state::<app::Shared>() {
                             detached::close_all(&shared);
                         }
                     }
+                    _ => {}
                 });
             }
             let shared = app::App::new(app.handle().clone(), data_dir.clone());
@@ -171,6 +174,9 @@ pub fn run() {
             commands::close_tab,
             commands::select_tab,
             commands::reopen_closed_tab,
+            commands::reopen_closed_entry,
+            commands::dismiss_closed_entry,
+            commands::reopen_all_closed,
             commands::cycle_tab,
             commands::update_tab,
             commands::toggle_pin_tab,
@@ -233,6 +239,7 @@ pub fn run() {
             commands::get_history,
             commands::open_file,
             commands::read_clipboard_text,
+            commands::read_clipboard_offer,
             commands::cookie_sites,
             commands::delete_cookies,
             commands::history_suggest,

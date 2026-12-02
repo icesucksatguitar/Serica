@@ -197,6 +197,10 @@ impl BrowserSettings {
             ("cookieKeepSites", Value::is_array),
             ("mcpServerPort", Value::is_u64),
             ("reduceMotion", Value::is_boolean),
+            ("homeGreeting", Value::is_boolean),
+            ("newTabStyle", Value::is_string),
+            ("searchBarQol", Value::is_object),
+            ("customSearchShortcuts", Value::is_array),
         ];
         for (key, ok) in typed {
             if obj.get(*key).map(|v| !ok(v)).unwrap_or(false) {
