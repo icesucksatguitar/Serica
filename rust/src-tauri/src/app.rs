@@ -226,6 +226,28 @@ impl App {
     pub fn set_ui_dark(self: &Arc<Self>, dark: bool) {
         self.ui_dark.store(dark, std::sync::atomic::Ordering::Relaxed);
         self.refresh_pdf_dark();
+        // Pages, and the window behind them, show the theme's background
+        // (not white) before they paint and while they load.
+        let color = Self::background_for(dark);
+        if let Some(w) = self.handle.get_window("main") {
+            let _ = w.set_background_color(Some(color));
+        }
+        for view in self.host.lock().views.values() {
+            let _ = view.webview.set_background_color(Some(color));
+        }
+    }
+
+    /// The opaque app background (`--bg-app` in src/ui/tokens.css).
+    pub fn background_for(dark: bool) -> tauri::window::Color {
+        if dark {
+            tauri::window::Color(0x11, 0x12, 0x14, 255)
+        } else {
+            tauri::window::Color(0xf8, 0xf9, 0xfa, 255)
+        }
+    }
+
+    pub fn page_background(&self) -> tauri::window::Color {
+        Self::background_for(self.ui_dark.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Top-bar toggle on a PDF tab: `false` shows the PDF's own colors.

@@ -1,3 +1,4 @@
+import { nativeBackground } from '../ui/tokens';
 import {
   type SpaceTheme,
   type ThemePalette,
@@ -110,6 +111,14 @@ export function applySpaceThemeToRoot(rawTheme: SpaceTheme, osDark: boolean): Th
   style.setProperty('--workspace-accent', palette.accent);
 
   root.setAttribute('data-theme', palette.effectiveMode);
+  root.classList.toggle('dark-mode', palette.effectiveMode === 'dark');
+  root.style.backgroundColor = nativeBackground[palette.effectiveMode === 'dark' ? 'dark' : 'light'];
+  // index.html applies this before the first paint of the next start.
+  try {
+    localStorage.setItem('serica_theme_mode', palette.effectiveMode);
+  } catch {
+    // Storage unavailable: the next start falls back to the system theme.
+  }
   if (document.body) {
     document.body.classList.toggle('dark-mode', palette.effectiveMode === 'dark');
   }

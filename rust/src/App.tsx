@@ -66,6 +66,8 @@ import './styles/sidebar3.css';
 import './styles/settings3.css';
 import './styles/panels2.css';
 import './styles/motion2.css';
+// Last: the design tokens win over the older stylesheets.
+import './ui/tokens.css';
 
 // Panels load on first use. Their code is fetched and compiled while the
 // browser is idle after start, so the first opening has no hitch (the

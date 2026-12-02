@@ -60,9 +60,7 @@
   z-index: 3;
   height: var(--s2-head-h);
   padding: 0 18px 0 32px;
-  background: color-mix(in srgb, var(--ui-bg) 74%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
+  background: color-mix(in srgb, var(--ui-bg) 74%, var(--bg-surface));
   box-shadow: 0 1px 0 transparent;
   transition: box-shadow var(--dur-base) var(--ease-out);
 }
