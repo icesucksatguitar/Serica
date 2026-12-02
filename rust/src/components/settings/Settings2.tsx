@@ -341,8 +341,17 @@ export const Settings2: React.FC<Settings2Props> = ({ onClose, settings, onUpdat
                   <Row id="appearance.collapsed" title="Collapsed sidebar rail" detail="Keep a slim icon rail docked on the left instead of hiding on hover">
                     <Switch checked={settings.sidebarExpanded === false} label="Collapsed sidebar rail" onChange={(collapsed) => onUpdateSettings({ sidebarExpanded: !collapsed })} />
                   </Row>
-                  <Row id="appearance.autohide" title="Hide the top bar on websites" detail="It slides in when the pointer reaches the top edge">
-                    <Switch checked={settings.topBarAutoHide === true} label="Hide the top bar on websites" onChange={(topBarAutoHide) => onUpdateSettings({ topBarAutoHide })} />
+                  <Row id="appearance.topbarmode" title="Top bar" detail="Slim keeps the address as a single line; hidden shows it when the pointer reaches the top edge. Ctrl+Shift+B switches">
+                    <Segmented
+                      label="Top bar"
+                      value={settings.topBarMode ?? 'full'}
+                      options={[
+                        { value: 'full', label: 'Full' },
+                        { value: 'slim', label: 'Slim' },
+                        { value: 'hidden', label: 'Hidden' },
+                      ]}
+                      onChange={(topBarMode) => onUpdateSettings({ topBarMode })}
+                    />
                   </Row>
                 </>
               )}

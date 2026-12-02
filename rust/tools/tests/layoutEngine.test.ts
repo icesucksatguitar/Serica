@@ -14,7 +14,8 @@ import {
   type SidebarState,
 } from '../../src/layout/machine';
 import { checkInvariants, computeLayout, snap, type LayoutState, type TopBarMode } from '../../src/layout/computeLayout';
-import { cycleTopBar, parseTopBarMode } from '../../src/layout/store';
+import { cycleTopBar, parseTopBarMode, persisted } from '../../src/layout/store';
+import { normalizeSettings } from '../../src/shared/settings';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => {
@@ -198,6 +199,24 @@ test('top bar cycles full -> slim -> hidden -> full, and parses saved values', (
   assert.equal(parseTopBarMode(undefined, true), 'hidden');
   assert.equal(parseTopBarMode(undefined, false), 'full');
   assert.equal(parseTopBarMode('nonsense'), 'full');
+});
+
+test('top bar mode and sidebar survive a restart (saved, then restored)', () => {
+  for (const topBar of ['full', 'slim', 'hidden'] as const) {
+    const saved = persisted(base({ topBar, sidebar: sb('open', { width: 333, committedWidth: 333 }) }));
+    assert.deepEqual(saved, { topBar, sidebarOpen: true, sidebarWidth: 333, sidebarStyle: 'full' });
+    // settings.json round trip
+    const back = normalizeSettings({ topBarMode: saved.topBar, sidebarOpen: saved.sidebarOpen } as never);
+    assert.equal(back.topBarMode, topBar);
+    assert.equal(back.sidebarOpen, true);
+  }
+  // A sidebar closing when the app quit was being closed.
+  assert.equal(persisted(base({ sidebar: sb('closing') })).sidebarOpen, false);
+});
+
+test('0.5.9 "hide the top bar" becomes the hidden mode', () => {
+  assert.equal(normalizeSettings({ topBarAutoHide: true } as never).topBarMode, 'hidden');
+  assert.equal(normalizeSettings({} as never).topBarMode, 'full');
 });
 
 // ---- fuzz
