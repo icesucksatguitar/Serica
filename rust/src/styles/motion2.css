@@ -136,6 +136,27 @@ textarea {
   transition: none;
 }
 
+/* WAAPI-driven Presence (src/ui/motion/presence.tsx): CSS transitions stay off
+   so WAAPI handles enter/exit/interruption without fighting CSS rules. */
+.presence[data-presence-waapi='1'] > *,
+.presence[data-presence-waapi='1'] :is(.modal-overlay, .settings2-overlay, .history-modal-overlay, .command-bar-modal-backdrop, .mcp-drawer-overlay, .modal-content-card, .settings-panel-card, .settings2, .panel, .sheet, .studio, .command-bar-card-wrapper, .mcp-drawer) {
+  transition: none;
+  animation: none;
+}
+.presence[data-presence-waapi='1'][data-cover='wait'] > *,
+.presence[data-presence-waapi='1'][data-cover='wait'] :is(.modal-overlay, .settings2-overlay, .history-modal-overlay, .command-bar-modal-backdrop, .mcp-drawer-overlay, .modal-content-card, .settings-panel-card, .settings2, .panel, .sheet, .studio, .command-bar-card-wrapper, .mcp-drawer) {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+html[data-reduce-motion='on'] :where(.nsb-menu, .app-context-menu),
+html[data-reduce-motion='on'] .nsb-tab {
+  animation: none;
+}
+html[data-reduce-motion='on'] :where(.minimal-icon-btn:hover, .site-nav-btn:hover, .topbar-ask:hover) {
+  transform: none;
+}
+
 /* ---- Solid panels ----------------------------------------------------------
    Panels never blur what is behind them. Their fills are opaque already, so a
    backdrop blur only cost work on every frame of the entrance and flickered
