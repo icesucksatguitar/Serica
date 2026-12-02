@@ -44,7 +44,7 @@ await sleep(6000);
 const pc = await Cdp.connect(page.webSocketDebuggerUrl);
 // Muted autoplay is always allowed; start the video and skip to a busy part.
 const playing = await waitFor(
-  () => pc.eval(`(() => { const v = document.querySelector('video'); if (!v) return false; v.muted = true; v.play(); if (v.currentTime < 30) v.currentTime = 60; return !v.paused; })()`),
+  () => pc.eval(`(() => { const v = document.querySelector('video'); if (!v) return false; v.muted = true; v.play().catch(() => null); if (v.currentTime < 30) v.currentTime = 60; return !v.paused; })()`),
   15000,
   250,
 );

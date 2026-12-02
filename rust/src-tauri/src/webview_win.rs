@@ -93,6 +93,7 @@ fn shortcut_for(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Shortcut>
             0x54 if shift => Some(Shortcut::ReopenTab), // T
             0x4E if shift => Some(Shortcut::NewPrivateTab), // N
             0x41 if shift => Some(Shortcut::Ask),           // A
+            0x42 if shift => Some(Shortcut::CycleTopBar),   // B: full, slim, hidden
             0x54 => Some(Shortcut::NewTab),
             0x4C | 0x4B => Some(Shortcut::OpenCommandBar), // L, K
             0x57 | 0x73 => Some(Shortcut::CloseTab),        // W, F4
@@ -1925,6 +1926,8 @@ mod tests {
         assert!(matches!(shortcut_for(0x54, true, true, false), Some(Shortcut::ReopenTab)));
         assert!(matches!(shortcut_for(0x45, true, false, false), Some(Shortcut::ToggleSidebar)));
         assert!(matches!(shortcut_for(0x53, true, false, false), Some(Shortcut::ToggleSidebar)));
+        assert!(matches!(shortcut_for(0x42, true, true, false), Some(Shortcut::CycleTopBar)));
+        assert!(shortcut_for(0x42, true, false, false).is_none());
         assert!(matches!(shortcut_for(0x33, true, false, false), Some(Shortcut::SpaceIndex(3))));
         assert!(matches!(shortcut_for(0x09, true, true, false), Some(Shortcut::CycleTab(-1))));
         assert!(shortcut_for(0x41, true, false, false).is_none()); // Ctrl+A stays with the page
@@ -1933,39 +1936,6 @@ mod tests {
         assert!(shortcut_for(0x41, true, false, false).is_none(), "Ctrl+A stays select-all");
         assert!(shortcut_for(0x54, false, false, false).is_none());
     }
-}
-
-/// Finds the container window of a page webview (on the main thread, once)
-/// and hands it to the clip worker, which cuts holes in it from then on.
-/// Drops the UI cut-outs from a page's window (it left the main window).
-pub fn clear_clip_region(wv: &Webview) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::SetWindowRgn;
-    let _ = wv.with_webview(move |pw| unsafe {
-        let mut host = HWND::default();
-        if pw.controller().ParentWindow(&mut host).is_ok() && !host.0.is_null() {
-            let _ = SetWindowRgn(host, None, true);
-        }
-    });
-}
-
-pub fn register_clip_window(wv: &Webview, clipper: std::sync::Arc<crate::clip_win::Clipper>) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
-    let label = wv.label().to_string();
-    let _ = wv.with_webview(move |pw| unsafe {
-        let mut host = HWND::default();
-        if pw.controller().ParentWindow(&mut host).is_err() || host.0.is_null() {
-            return;
-        }
-        // Only ever clip the page's own container, never the app window.
-        let mut class = [0u16; 64];
-        let n = GetClassNameW(host, &mut class) as usize;
-        if String::from_utf16_lossy(&class[..n]) != "WRY_WEBVIEW" {
-            return;
-        }
-        clipper.register(label, host.0 as isize);
-    });
 }
 
 /// Hooks for an extension popup's own view (see `ext_popup`): its page

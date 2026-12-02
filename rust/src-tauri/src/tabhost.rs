@@ -246,55 +246,9 @@ pub fn media_action_js(body: &str) -> String {
     )
 }
 
-/// A rectangle of UI (CSS px, window coordinates) that shows through the page.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hole {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-    /// Corner radius (CSS px), so rounded UI is cut out exactly.
-    pub r: f64,
-}
-
-impl Hole {
-    pub(crate) fn lerp(a: Hole, b: Hole, p: f64) -> Hole {
-        let l = |x: f64, y: f64| x + (y - x) * p;
-        Hole { x: l(a.x, b.x), y: l(a.y, b.y), w: l(a.w, b.w), h: l(a.h, b.h), r: l(a.r, b.r) }
-    }
-}
-
-/// CSS `cubic-bezier(x1, y1, x2, y2)` at progress `x` (0..1).
-pub fn cubic_bezier(e: [f64; 4], x: f64) -> f64 {
-    let x = x.clamp(0.0, 1.0);
-    let [x1, y1, x2, y2] = e;
-    let bez = |t: f64, a: f64, b: f64| 3.0 * (1.0 - t) * (1.0 - t) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t;
-    let (mut lo, mut hi) = (0.0f64, 1.0f64);
-    let mut t = x;
-    for _ in 0..30 {
-        let v = bez(t, x1, x2);
-        if (v - x).abs() < 1e-5 {
-            break;
-        }
-        if v < x {
-            lo = t;
-        } else {
-            hi = t;
-        }
-        t = (lo + hi) / 2.0;
-    }
-    bez(t, y1, y2)
-}
-
 pub struct TabHost {
     pub views: HashMap<String, TabView>,
-    /// UI regions cut out of the page (sidebar, dock, menus), by owner id.
-    /// Applies the holes to the page windows (off the main thread).
-    #[cfg(windows)]
-    pub clipper: std::sync::Arc<crate::clip_win::Clipper>,
     pub bounds: Option<Bounds>,
-    /// Outer corner radius (CSS px) applied to the framed webpage HWND.
-    pub corner_radius: f64,
     /// False while a UI overlay covers the viewport.
     pub visible: bool,
     pub active: Option<String>,
@@ -577,10 +531,7 @@ impl TabHost {
     pub fn new(data_root: PathBuf, proxy_port: Option<u16>, net: (bool, bool), block_3pc: bool) -> Self {
         Self {
             views: HashMap::new(),
-            #[cfg(windows)]
-            clipper: crate::clip_win::Clipper::new(),
             bounds: None,
-            corner_radius: 0.0,
             visible: true,
             active: None,
             split: None,
@@ -603,11 +554,10 @@ impl TabHost {
 
     fn browser_args(&self) -> String {
         // Background services Serica doesn't use: each costs memory, wakeups or network.
-        // Disable DirectComposition hardware video overlays (MPO planes) so HTML5 video stays
-        // in Chromium's main compositor surface—preventing tear/distortion against GDI SetWindowRgn
-        // cuts and avoiding blank frames during CapturePreview.
+        // (Hardware video overlays stay on: nothing is drawn over a live page
+        // any more, so there is no window region for them to tear against.)
         let mut args = String::from(
-            "--disable-direct-composition-video-overlays --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,InterestFeedContentSuggestions,SpareRendererForSitePerProcess --no-pings",
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,InterestFeedContentSuggestions,SpareRendererForSitePerProcess --no-pings",
         );
         // Thin overlay scrollbars on pages (shown while scrolling), as in Edge
         // and Chrome on Windows 11, instead of the classic always-on track.
@@ -795,8 +745,6 @@ impl TabHost {
         let mut windows_to_close = Vec::new();
         for id in stale {
             if let Some(v) = host.views.remove(&id) {
-                #[cfg(windows)]
-                host.clipper.forget(v.webview.label());
                 let _ = v.webview.close();
                 if v.detached {
                     windows_to_close.push(id.clone());
@@ -908,9 +856,6 @@ impl TabHost {
         if host.keep_ui_focus {
             focus_page = None;
         }
-        #[cfg(windows)]
-        Self::sync_clip_pages(&host, text_scale);
-        #[cfg(not(windows))]
         let _ = text_scale;
         drop(host);
         if !windows_to_close.is_empty() {
@@ -1019,8 +964,6 @@ impl TabHost {
         }
         #[cfg(not(windows))]
         let _ = zoom;
-        #[cfg(windows)]
-        crate::webview_win::register_clip_window(&wv, host.clipper.clone());
         if let Some(old) = host.views.insert(id.to_string(), TabView { webview: wv, profile, shown: false, hidden_at: None, detached: false }) {
             let _ = old.webview.close();
         }
@@ -1092,13 +1035,12 @@ impl TabHost {
         Self::webview(app, &id)
     }
 
-    pub fn set_bounds(app: &Shared, b: Bounds, corner_radius: f64) {
+    pub fn set_bounds(app: &Shared, b: Bounds) {
         // An extension's side panel follows the window's height.
         crate::ext_popup::relayout(app);
         let z = app.store.lock().settings.text_scale;
         let mut host = app.host.lock();
         host.bounds = Some(b);
-        host.corner_radius = if corner_radius.is_finite() && corner_radius > 0.0 { corner_radius } else { 0.0 };
         let first = host.views.is_empty();
         let split = host.split.clone();
         // Always apply (the UI already dedupes): this also repairs a native
@@ -1111,75 +1053,9 @@ impl TabHost {
             Self::apply_bounds(&v.webview, r);
         }
         drop(host);
-        // Hole positions are relative to the page, which just moved.
-        Self::apply_clips(app);
         if first {
             Self::reconcile(app);
         }
-    }
-
-    /// Tells the clip worker which page windows are on screen and where the
-    /// page area is (holes are in window coordinates).
-    #[cfg(windows)]
-    fn sync_clip_pages(host: &TabHost, z: f64) -> u64 {
-        let b = host.bounds.unwrap_or(Bounds { x: 0.0, y: 0.0, w: 0.0, h: 0.0 });
-        let pages = host
-            .views
-            .iter()
-            .filter(|(_, v)| v.shown)
-            .map(|(id, v)| {
-                let r = match &host.split {
-                    Some(sp) if sp.has(id) => pane_bounds(b, sp.ratio, &sp.left == id, z),
-                    _ => b,
-                };
-                (v.webview.label().to_string(), (r.x, r.y, r.w, r.h))
-            })
-            .collect();
-        host.clipper.set_pages(pages, z, host.corner_radius)
-    }
-
-    /// Applies the current holes to every page view on screen.
-    pub fn apply_clips(app: &Shared) {
-        #[cfg(windows)]
-        {
-            let z = app.store.lock().settings.text_scale;
-            let host = app.host.lock();
-            Self::sync_clip_pages(&host, z);
-        }
-        #[cfg(not(windows))]
-        let _ = app;
-    }
-
-    /// Sets, animates or removes the hole owned by `id`. With `from` and
-    /// `ms`, the hole moves from `from` to `rect` along the `ease` curve (the
-    /// same curve as the CSS transition of the UI it uncovers); `remove`
-    /// drops it once there.
-    /// `lead_ms` runs the hole ahead of (or, negative, behind) the UI's own
-    /// animation so the page never covers the moving edge.
-    /// Returns a sequence number to wait for with `wait_clip` (0 off Windows).
-    #[allow(clippy::too_many_arguments)]
-    pub fn set_hole(app: &Shared, id: String, rect: Hole, from: Option<Hole>, ms: u32, ease: [f64; 4], remove: bool, lead_ms: f64) -> u64 {
-        #[cfg(windows)]
-        {
-            let clipper = app.host.lock().clipper.clone();
-            clipper.set_hole(id, rect, from, ms, ease, remove, lead_ms)
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (app, id, rect, from, ms, ease, remove, lead_ms);
-            0
-        }
-    }
-
-    /// Blocks until hole change `seq` is on screen (or `timeout` passes).
-    pub fn wait_clip(app: &Shared, seq: u64, timeout: std::time::Duration) {
-        #[cfg(windows)]
-        {
-            let clipper = app.host.lock().clipper.clone();
-            clipper.wait_applied(seq, timeout);
-        }
-        #[cfg(not(windows))]
-        let _ = (app, seq, timeout);
     }
 
     /// Keeps a profile's pages closed (`true`) or lets them back (`false`).

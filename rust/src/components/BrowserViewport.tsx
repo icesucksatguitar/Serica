@@ -5,7 +5,9 @@ import { useSplitDropHint } from '../hooks/splitDrop';
 import { FindBar } from './FindBar';
 import type { PageColorReport } from '../utils/topBarTint';
 import type { HomeBackground, HomeWidgets, UiScale } from '../shared/settings';
-import { acquireViewportOverlay, prewarmPageUnderlay, refreshPageCapture, setUnderlayPanes, setViewportCovered, setViewportPrewarmHandler, type Underlay, type UnderlayPane, usePageUnderlays, useReservedPageBottom, useViewportOverlayCount } from '../hooks/useViewportOverlay';
+import { layoutStore } from '../layout/store';
+import { reassertContentBounds } from '../layout/applyLayout';
+import { acquireViewportOverlay, prewarmPageUnderlay, setViewportCovered, setViewportPrewarmHandler, useReservedPageBottom, useViewportOverlayCount } from '../hooks/useViewportOverlay';
 
 interface BrowserViewportProps {
   activeTab?: TabState;
@@ -198,35 +200,6 @@ const SplitChrome: React.FC<{ split: SplitView; activeId: string; panes: { h: nu
   );
 };
 
-/** A capture of part of the page, drawn where that part is (page-area coordinates). */
-const UnderlayCanvas: React.FC<{ underlay: Underlay; left: number; top: number }> = ({ underlay, left, top }) => {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const b = underlay.bitmap;
-    c.width = b.width;
-    c.height = b.height;
-    c.getContext('2d')?.drawImage(b, 0, 0);
-  }, [underlay.bitmap]);
-  const [x, y, w, h] = underlay.rect;
-  return (
-    <canvas
-      ref={ref}
-      className="native-page-snapshot"
-      aria-hidden="true"
-      style={{ position: 'absolute', left: x - left, top: y - top, width: w, height: h, pointerEvents: 'none' }}
-    />
-  );
-};
-
-/**
- * The web page area. Pages are native WebView2 views owned by the Rust tab
- * host; this component reports where they go, renders the app's own pages
- * (new tab) and shows a snapshot while UI overlays cover it. A tab whose
- * memory was freed (sleeping, or a closed pinned tab) wakes as soon as it is
- * shown, with its last capture in place until the page is back.
- */
 export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   activeTab,
   tabs = [],
@@ -274,8 +247,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   partnerRef.current = split && partnerTab ? partnerTab.id : null;
   const frozenImageRef = useRef<string | null>(null);
   frozenImageRef.current = frozenImage;
-  // Captures of the page beneath panels sliding over it (see preparePageUnderlay).
-  const underlays = usePageUnderlays();
   // A tab dragged from the sidebar over the page (split view).
   const splitDrop = useSplitDropHint();
 
@@ -289,28 +260,11 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   // new-tab page as on a site (a page created from the new-tab page starts in
   // the right place) and space/overlay animations never move the page.
   const pageTop = contentTop + (findVisible ? FIND_BAR_INSET : 0);
-  const geometryRef = useRef({ left: insetLeft, right: insetRight, top: pageTop, bottom: effectiveBottom, radius: frameRadius });
-  geometryRef.current = { left: insetLeft, right: insetRight, top: pageTop, bottom: effectiveBottom, radius: frameRadius };
-  const lastBounds = useRef('');
-  const reportBounds = useCallback(() => {
-    if (!window.serica?.setViewport) return;
-    const g = geometryRef.current;
-    const b = [
-      Math.round(g.left),
-      Math.round(g.top),
-      Math.max(0, Math.round(window.innerWidth - g.left - g.right)),
-      Math.max(0, Math.round(window.innerHeight - g.top - g.bottom)),
-      Math.round(g.radius),
-    ];
-    const key = b.join(',');
-    if (key === lastBounds.current) return;
-    lastBounds.current = key;
-    void window.serica.setViewport(b[0], b[1], b[2], b[3], b[4]);
-  }, []);
-
+  // The find bar and the bottom reserve are layout: the store places the
+  // page around them, and applyLayout sends the rect (the only caller).
   useLayoutEffect(() => {
-    reportBounds();
-  }, [reportBounds, insetLeft, insetRight, pageTop, effectiveBottom, frameRadius]);
+    layoutStore.set({ findBar: findVisible, bottomReserve: effectiveBottom });
+  }, [findVisible, effectiveBottom]);
 
   // Where captures drawn under sliding panels go, and which page they show:
   // the page area, or each pane of a split.
@@ -318,31 +272,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   const partnerKey = split && partnerTab ? `${partnerTab.id}|${partnerTab.url}` : '';
   const splitRatio = split?.ratio ?? 0.5;
   const leftId = split?.left ?? '';
-  useLayoutEffect(() => {
-    const update = () => {
-      if (!underlayKey) {
-        setUnderlayPanes([]);
-        return;
-      }
-      const w = Math.max(0, window.innerWidth - insetLeft - insetRight);
-      const h = Math.max(0, window.innerHeight - pageTop - effectiveBottom);
-      const at = (tabId: string, key: string, r: PaneRect): UnderlayPane => ({ tabId, key, left: insetLeft + r.x, top: pageTop + r.y, width: r.w, height: r.h });
-      const activeId = underlayKey.split('|')[0];
-      if (partnerKey) {
-        const partnerId = partnerKey.split('|')[0];
-        setUnderlayPanes([
-          at(activeId, underlayKey, paneRect(w, h, splitRatio, leftId === activeId)),
-          at(partnerId, partnerKey, paneRect(w, h, splitRatio, leftId === partnerId)),
-        ]);
-      } else {
-        setUnderlayPanes([at(activeId, underlayKey, { x: 0, y: 0, w, h })]);
-      }
-    };
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [underlayKey, partnerKey, splitRatio, leftId, insetLeft, insetRight, pageTop, effectiveBottom]);
-
   // The page area's size (CSS px), for laying out a split's panes.
   const [areaSize, setAreaSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -370,34 +299,15 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     if (!underlayKey) return;
     return window.serica?.onEdgeApproach?.(() => prewarmPageUnderlay());
   }, [underlayKey]);
-  // Keep a current capture ready: after the page shows up or finishes
-  // loading, and after each scroll settles.
   const pageLoading = Boolean(activeTab?.isLoading);
-  useEffect(() => {
-    if (!underlayKey || !captureAhead || pageLoading) return;
-    const t = window.setTimeout(() => refreshPageCapture(), 700);
-    return () => window.clearTimeout(t);
-  }, [underlayKey, partnerKey, captureAhead, pageLoading]);
-  useEffect(() => {
-    if (!underlayKey || !captureAhead) return;
-    const ids = [activeTab?.id, partnerTab?.id];
-    return window.serica?.onPageSettled?.((id) => {
-      if (ids.includes(id)) refreshPageCapture(id);
-    });
-  }, [underlayKey, captureAhead, activeTab?.id, partnerTab?.id]);
 
-  useEffect(() => {
-    window.addEventListener('resize', reportBounds);
-    return () => window.removeEventListener('resize', reportBounds);
-  }, [reportBounds]);
 
   // A freshly created native view can come up at stale bounds (the first
   // WebView2 of a session is created while the layout is still settling), so
   // re-assert the rectangle when the active tab changes or finishes loading.
   useEffect(() => {
-    lastBounds.current = '';
-    reportBounds();
-  }, [activeTab?.id, activeTab?.isLoading, isWebPage, reportBounds]);
+    reassertContentBounds();
+  }, [activeTab?.id, activeTab?.isLoading, isWebPage]);
 
   // ---- Freeze the page while UI overlays cover it.
   // Order matters for a flicker-free swap: capture the live page, paint the
@@ -838,14 +748,11 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           top: findVisible ? FIND_BAR_INSET : 0,
           borderRadius: frameRadius > 0 ? `${frameRadius}px` : undefined,
           pointerEvents: isWebPage ? 'auto' : 'none',
-          // Seen only at the moving edge of UI cut out of the page: match the sidebar.
-          backgroundColor: isWebPage ? 'var(--theme-bg-canvas)' : 'transparent',
+          // Seen before a page paints: the app background, never white or black.
+          backgroundColor: isWebPage ? 'var(--bg-app)' : 'transparent',
         }}
       >
         {loadCover && loadCover === activeTab?.id && <div className="page-load-cover" aria-hidden="true" />}
-        {isWebPage &&
-          !frozenImage &&
-          underlays.map((u) => <UnderlayCanvas key={u.id} underlay={u} left={insetLeft} top={pageTop} />)}
         {(isWebPage || (isAsleep && !isNewTab)) && (frozenImage || placeholder) && (
           <img
             className="native-page-snapshot"

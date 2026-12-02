@@ -23,7 +23,7 @@ Two 0.5.9 features depend on that machinery and change with it:
 For a 240px sidebar, (b) moves the page once: its bounds are committed in one step when the sidebar opens (before the slide) or closes (after the slide), and the sidebar slides in or out over a solid strip of `--bg-app`. That needs no capture, so a playing video never freezes and capture latency can't stall the animation. (a) snapshot handoff is kept for tab switching (Item 14) and peek, where a capture already exists. Measurements: [PERF.md](PERF.md).
 
 ## D5. Top bar "hidden" is a real mode, not an overlay
-Today's auto-hide slides the bar over the live page through the same hole mechanism. With D3, `hidden` means the page starts at the top edge, and the bar (or its slim form) is brought back by Ctrl+L or by switching modes. Hovering the top edge doesn't slide the bar over a live page.
+Today's auto-hide slides the bar over the live page through the same hole mechanism. With D3, `hidden` means the page starts at the 8px frame. Pointing at the top edge (the frame, which is interface, not page) **peeks** the bar over a frozen snapshot of the page, as the sidebar peeks; leaving it puts the page back. Ctrl+Shift+B cycles full, slim and hidden; Ctrl+L still opens the address field.
 
 ## D7. Measurement builds
 `Cargo.lock` isn't tracked, so a fresh `cargo` resolve picks `tauri` 2.13 while npm pins `@tauri-apps/api` 2.12.4, and `tauri build` refuses the mismatch. Probe builds use `build.py`'s path, `cargo build --release --features custom-protocol`, with `TAURI_CONFIG='{"identifier":"com.serica.browser.test","productName":"Serica Test"}'`. The probe then runs under its own data folder and never touches the real profile. Tracking `Cargo.lock` (or pinning the crate) is a separate fix, recorded in NEXT.md.
@@ -42,3 +42,11 @@ The main window is no longer `transparent` (`tauri.conf.json`). Its background, 
 ## D10. Fonts
 
 Geist 1.9.2 (OFL, `src/fonts/geist/OFL.txt`): Sans 400/500/600 and Mono 400/500 as woff2, copied from the `geist` npm package rather than added as a dependency, `font-display: block`. Not subset (no font tooling on the build machine; 290 KB in total, loaded from disk). The Google Fonts CDN links are gone. Inter and the Jacquard faces are still imported in `main.tsx` because the homescreen's greeting styles use them; they go with the homescreen rebuild (Phase 5).
+
+## D11. Menus and popovers over the page freeze it; they don't cut holes
+
+With the hole machinery gone (D3), anything the interface draws over the page rectangle (a context menu, the Library, the pins dock, a notice) freezes the page while it's there: `setViewportHole`/`useElementHole` in `useViewportOverlay.ts` now register a viewport overlay **only if the element overlaps `computeLayout`'s content rect**, and the page is shown as a snapshot meanwhile. A menu inside the sidebar or top bar freezes nothing. The cost: an overlay that needs a fresh capture shows 100-300 ms later than a hole did, unless one was prewarmed (pointer approach). Item 7 (Phase 4) works on that latency for panels. Nothing is ever composited over a live page, so these surfaces can't produce the seam artifacts.
+
+## D12. Layout engine
+
+`src/layout/`: `machine.ts` (sidebar state machine with a full transition table), `computeLayout.ts` (pure geometry, device-pixel snapping, invariants), `store.ts` (the one store, persisted to localStorage before first paint and to settings.json), `applyLayout.ts` (the only caller of `setViewport`; enforced by `npm run lint`). Two values per sidebar width: `width` (drawn, follows a resize drag) and `committedWidth` (what the page makes room for; changes when the drag ends), so page bounds never change per frame. Peek and resize draw the sidebar over a frozen page. In a window too narrow for the sidebar, the sidebar gives way and the page keeps at least 240px. `tools/tests/layoutEngine.test.ts` runs the table, the matrix of top bar × sidebar × fullscreen states at five scale factors, and 10,000 random event sequences.

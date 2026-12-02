@@ -22,10 +22,13 @@ import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
 import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
-import { prewarmPageUnderlay, useLingering, useViewportOverlay, useViewportOverlayCount } from './hooks/useViewportOverlay';
+import { prewarmPageUnderlay, useLingering, useViewportCovered, useViewportOverlay, useViewportOverlayCount } from './hooks/useViewportOverlay';
 import { Presence } from './hooks/usePresence';
 import type { SettingsPage } from './components/settings/parts';
-import { TOP_BAR_HEIGHT, useTopBarAutoHide } from './hooks/useTopBarAutoHide';
+import { layoutStore, parseTopBarMode, useLayout, useLayoutState } from './layout/store';
+import { useApplyLayout } from './layout/applyLayout';
+import { isOpenish } from './layout/machine';
+import { SHELL_PAD, topBarHeight } from './layout/computeLayout';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
 import { isMediaSiteUrl, resolveSpaceTheme, resolveReducedEffectsActive, SETUP_VERSION } from './shared/settings';
 import { type SpaceTheme, getDefaultSpaceTheme } from './shared/spaceTheme';
@@ -182,19 +185,46 @@ export function App() {
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
 
-  // Sidebar: a full-height panel that floats over the page. It starts hidden and
-  // opens from the toolbar button, Ctrl+S / Ctrl+E or the left edge of the window.
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const setSidebarExpanded = useCallback((next: boolean) => setSidebarOpen(next), []);
+  // Layout: one store (src/layout) for the sidebar, the top bar and the page
+  // rectangle. The sidebar docks beside the page when open, and opens from
+  // the toolbar button, Ctrl+S / Ctrl+E or (peeking) the left edge.
+  const layoutState = useLayoutState();
+  const layout = useLayout();
+  useApplyLayout();
+  const sidebarOpen = isOpenish(layoutState.sidebar);
+  const setSidebarExpanded = useCallback((next: boolean) => layoutStore.send(next ? 'OPEN' : 'CLOSE'), []);
   const toggleSidebar = useCallback(() => {
-    if (settings.sidebarExpanded === false) {
+    if (layoutStore.get().sidebar.style === 'rail') {
+      // The rail is always docked: the toggle expands it to the full sidebar.
       void updateSettings({ sidebarExpanded: true });
-      setSidebarOpen(true);
+      layoutStore.setSidebarStyle('full');
       return;
     }
-    setSidebarOpen((o) => !o);
-  }, [settings.sidebarExpanded, updateSettings]);
-  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
+    layoutStore.send('TOGGLE');
+  }, [updateSettings]);
+  const closeSidebar = useCallback(() => layoutStore.send('CLOSE'), []);
+  // Settings are the durable copy of the layout; the store saves back to them.
+  useEffect(() => {
+    layoutStore.setPersister((p) =>
+      void updateSettings({ topBarMode: p.topBar, sidebarWidth: p.sidebarWidth, sidebarOpen: p.sidebarOpen } as Partial<typeof settings>),
+    );
+    return () => layoutStore.setPersister(null);
+  }, [updateSettings]);
+  useEffect(() => {
+    layoutStore.restore({
+      topBar: parseTopBarMode(settings.topBarMode, settings.topBarAutoHide),
+      sidebarStyle: settings.sidebarExpanded === false ? 'rail' : 'full',
+      sidebarWidth: settings.sidebarWidth,
+      sidebarOpen: settings.sidebarOpen,
+    });
+  }, [settings.topBarMode, settings.topBarAutoHide, settings.sidebarExpanded, settings.sidebarWidth, settings.sidebarOpen]);
+  useLayoutEffect(() => {
+    const sync = () => layoutStore.setWindow(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, []);
+  useEffect(() => window.serica?.onCycleTopBar?.(() => layoutStore.cycleTopBar()), []);
 
   // New tab control / Ctrl+T (R12.8): the Command_Bar opens in "new tab" mode and its
   // submission creates a Today tab in the Active_Space instead of navigating the current tab.
@@ -868,6 +898,11 @@ useEffect(() => {
         e.stopPropagation();
         e.stopImmediatePropagation();
         setIsCommandBarOpen((prev) => !prev);
+      } else if (key === 'b' && e.shiftKey) {
+        // Top bar: full -> slim -> hidden (a page with focus sends this from Rust).
+        e.preventDefault();
+        e.stopPropagation();
+        layoutStore.cycleTopBar();
       } else if (key === 'e' || key === 's') {
         e.preventDefault();
         e.stopPropagation();
@@ -1028,48 +1063,51 @@ const activeProfilePartition = activeTabInSpace?.partition ?? activeProfile?.par
 // Tab layout: the sidebar (default) or tabs across the top.
 const topTabs = settings.tabLayout === 'top';
 const showTopTabs = topTabs && !isHtmlFullscreen;
-// Sidebar placement: docked collapsed rail (56px) pushes the padded canvas right; hidden in HTML fullscreen.
+// Geometry comes from computeLayout (src/layout): the page rectangle, the
+// sidebar and the top bar never overlap, and only applyLayout moves the page.
 const showSidebar = !isHtmlFullscreen && !topTabs;
 const sidebarExpanded = settings.sidebarExpanded !== false;
 const collapsedSidebar = showSidebar && !sidebarExpanded;
-const SHELL_PAD = 8;
-const COLLAPSED_SIDEBAR_W = 56;
-const PAGE_CORNER_RADIUS = 12;
-const pageInsetLeft = isHtmlFullscreen
-  ? 0
-  : collapsedSidebar
-    ? SHELL_PAD + COLLAPSED_SIDEBAR_W + SHELL_PAD
-    : SHELL_PAD;
-const pageInsetRight = isHtmlFullscreen ? 0 : SHELL_PAD;
+useLayoutEffect(() => {
+  layoutStore.set({ tabLayout: topTabs ? 'top' : 'sidebar' });
+}, [topTabs]);
+useLayoutEffect(() => {
+  layoutStore.setFullscreen(isHtmlFullscreen);
+}, [isHtmlFullscreen]);
+useLayoutEffect(() => {
+  layoutStore.setSidebarStyle(sidebarExpanded ? 'full' : 'rail');
+}, [sidebarExpanded]);
+const pageInsetLeft = layout.content.x;
+const pageInsetRight = Math.max(0, layoutState.window.w - layout.content.x - layout.content.w);
 const pageInsetBottom = isHtmlFullscreen ? 0 : SHELL_PAD;
-const pageRadius = isHtmlFullscreen ? 0 : PAGE_CORNER_RADIUS;
 useEdgeRelay(isWebpage && !isHtmlFullscreen);
-// Top bar: uniform 40px across New Tab and websites; auto-hidden when requested.
-const TOP_TAB_STRIP_HEIGHT = 40;
-const topBarAutoHideOn = isWebpage && !showTopTabs && !isHtmlFullscreen && settings.topBarAutoHide === true;
 const overlayCount = useViewportOverlayCount();
 const [extPopupOpen, setExtPopupOpen] = useState(false);
-const topBar = useTopBarAutoHide(topBarAutoHideOn, overlayCount > 0 || extPopupOpen);
-// Where framed pages start: cleanly below the top bar, or padded 8px from top edge when auto-hidden.
-const contentTop = isHtmlFullscreen
-  ? 0
-  : showTopTabs
-    ? TOP_TAB_STRIP_HEIGHT
-    : topBarAutoHideOn
-      ? SHELL_PAD
-      : TOP_BAR_HEIGHT;
-
-const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
-  const saved = (settings as any).sidebarWidth;
-  return typeof saved === 'number' && saved >= 160 && saved <= 520 ? saved : 240;
-});
-
+const topBarMode = layoutState.topBar;
+// Hidden top bar: the pointer at the top edge (the 8px frame above the page)
+// peeks the bar over a frozen snapshot of the page, never over the live page.
+const [topBarPeek, setTopBarPeek] = useState(false);
+const peekLeaveTimer = useRef<number | null>(null);
+const topBarHidden = !showTopTabs && !isHtmlFullscreen && topBarMode === 'hidden';
+useViewportOverlay(topBarHidden && topBarPeek && isWebpage);
+const pageCoveredForPeek = useViewportCovered();
+const topBarShown = !isHtmlFullscreen && (!topBarHidden || (topBarPeek && (!isWebpage || pageCoveredForPeek)));
+const startTopBarPeek = useCallback(() => {
+  if (peekLeaveTimer.current) window.clearTimeout(peekLeaveTimer.current);
+  peekLeaveTimer.current = null;
+  setTopBarPeek(true);
+}, []);
+const endTopBarPeek = useCallback(() => {
+  if (peekLeaveTimer.current) window.clearTimeout(peekLeaveTimer.current);
+  peekLeaveTimer.current = window.setTimeout(() => setTopBarPeek(false), 260);
+}, []);
 useEffect(() => {
-  const saved = (settings as any).sidebarWidth;
-  if (typeof saved === 'number' && saved >= 160 && saved <= 520 && saved !== sidebarWidth) {
-    setSidebarWidth(saved);
-  }
-}, [(settings as any).sidebarWidth]);
+  if (!topBarHidden) setTopBarPeek(false);
+}, [topBarHidden]);
+// Where the page starts (computeLayout: below the bar, or the 8px frame when hidden).
+const contentTop = isHtmlFullscreen ? 0 : layout.chromeTop;
+const sidebarWidth = layoutState.sidebar.width;
+const setSidebarWidth = useCallback((w: number) => layoutStore.send('DRAG_MOVE', { width: w }), []);
 
 // Stable props for the (memoized) sidebar, so unrelated app re-renders skip it.
 // useBrowser's commands are all useCallback-stable.
@@ -1120,8 +1158,8 @@ const sidebarActions = useMemo(
 const updateSettingsRef = useRef(updateSettings);
 updateSettingsRef.current = updateSettings;
 const updateSidebarSettings = useCallback((patch: Partial<SidebarState>) => {
-  if (patch.sidebarExpanded === false) setSidebarOpen(false);
-  else if (patch.sidebarExpanded === true) setSidebarOpen(true);
+  if (patch.sidebarExpanded === false) layoutStore.setSidebarStyle('rail');
+  else if (patch.sidebarExpanded === true) layoutStore.setSidebarStyle('full');
   void updateSettingsRef.current(patch);
 }, []);
 
@@ -1210,8 +1248,9 @@ const toolActions: ToolActions = {
 };
 
 const shellStyle = {
-  '--topbar-h': `${TOP_BAR_HEIGHT}px`,
-  '--sb-top': `${showTopTabs ? TOP_TAB_STRIP_HEIGHT : topBarAutoHideOn ? SHELL_PAD : TOP_BAR_HEIGHT}px`,
+  // A hidden bar that peeks keeps its full height (it covers the frozen page).
+  '--topbar-h': `${topBarHeight({ ...layoutState, topBar: topBarMode === 'hidden' ? 'full' : topBarMode })}px`,
+  '--sb-top': `${layout.chromeTop}px`,
   '--shell-pad': `${SHELL_PAD}px`,
   // Where the page starts: below the uniform top bar (or padded from top when auto-hidden).
   '--app-content-top': `${contentTop}px`,
@@ -1240,12 +1279,12 @@ const windowControls = (
 return (
   <div className={`arc-app-shell radical-minimalism-shell${showTopTabs ? ' top-tabs-mode' : ''}`} style={shellStyle}>
     {/* Frameless Top Drag Bar (only where the top bar is on screen) */}
-    {!isHtmlFullscreen && topBar.shown && (
+    {topBarShown && (
       <div className={`macos-window-drag-bar ${isWebpage ? 'on-webpage' : ''}`} />
     )}
     {/* Pointer at the top edge reveals the auto-hidden top bar. */}
-    {topBarAutoHideOn && !topBar.shown && (
-      <div className="topbar-reveal-strip" onPointerEnter={topBar.revealNow} aria-hidden="true" />
+    {topBarHidden && !topBarShown && (
+      <div className="topbar-reveal-strip" onPointerEnter={startTopBarPeek} aria-hidden="true" />
     )}
 
     {showTopTabs && (
@@ -1284,8 +1323,10 @@ return (
 
     {/* Top Chrome Header Bar (Uniform 40px Search-inspired bar across New Tab and webpages) */}
     <div
-      className={`floating-top-chrome-capsule ${isWebpage ? 'on-webpage' : ''} ${shouldShowTopBar ? 'visible' : 'autohidden'} topbar-style-${settings.topBarStyle === 'pill' ? 'pill' : 'flat'}${topBarAutoHideOn ? ` topbar-autohide${topBar.shown ? ' topbar-shown' : ''}` : ''}`}
+      className={`floating-top-chrome-capsule ${isWebpage ? 'on-webpage' : ''} ${topBarShown ? 'visible' : 'autohidden'} topbar-mode-${topBarHidden ? 'hidden' : topBarMode} topbar-style-${settings.topBarStyle === 'pill' ? 'pill' : 'flat'}${topBarHidden ? ` topbar-autohide${topBarShown ? ' topbar-shown' : ''}` : ''}`}
       style={isWebpage ? ({ '--bar-inset-l': '0px' } as React.CSSProperties) : undefined}
+      onPointerEnter={topBarHidden ? startTopBarPeek : undefined}
+      onPointerLeave={topBarHidden ? endTopBarPeek : undefined}
       data-topbar-tint="default"
     >
       {/* Top left: sidebar toggle, site navigation and new tab */}
@@ -1477,12 +1518,12 @@ return (
           insetLeft={pageInsetLeft}
           insetRight={pageInsetRight}
           insetBottom={pageInsetBottom}
-          frameRadius={pageRadius}
+          frameRadius={0}
           homeWidgets={settings.homeWidgets}
           homeBackground={settings.homeBackground}
           dockVisible={settings.rightPinsDockVisible}
           uiScale={settings.uiScale}
-          captureAhead={showSidebar || topBarAutoHideOn}
+          captureAhead={showSidebar || topBarHidden}
           onUpdateHomeWidgets={(homeWidgets) => void updateSettings({ homeWidgets })}
         />
       </div>

@@ -30,7 +30,6 @@ mod vpn;
 mod widgets;
 mod window_state;
 #[cfg(windows)]
-mod clip_win;
 #[cfg(windows)]
 mod edge_watch;
 #[cfg(windows)]
@@ -196,7 +195,6 @@ pub fn run() {
             commands::open_dropped_paths,
             commands::set_viewport,
             commands::viewport_capture,
-            commands::set_viewport_hole,
             commands::ui_cursor,
             commands::viewport_freeze,
             commands::viewport_thaw,

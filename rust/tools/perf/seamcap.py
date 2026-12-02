@@ -17,51 +17,35 @@ import os
 import sys
 import time
 
-from PIL import Image, ImageGrab
+from PIL import Image
+
+from shot import grab, main_window
 
 user32 = ctypes.windll.user32
 user32.SetProcessDPIAware()
-
-
-def window_rect(pid: int):
-    found = []
-
-    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
-    def cb(hwnd, _):
-        p = wt.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
-        if p.value == pid and user32.IsWindowVisible(hwnd):
-            r = wt.RECT()
-            user32.GetWindowRect(hwnd, ctypes.byref(r))
-            if r.right - r.left > 400 and r.bottom - r.top > 300:
-                found.append((r.left, r.top, r.right, r.bottom))
-        return True
-
-    user32.EnumWindows(cb, 0)
-    return max(found, key=lambda r: (r[2] - r[0]) * (r[3] - r[1])) if found else None
 
 
 def main():
     pid, seconds, out = int(sys.argv[1]), float(sys.argv[2]), sys.argv[3]
     width = int(sys.argv[4]) if len(sys.argv) > 4 else 640
     os.makedirs(out, exist_ok=True)
-    rect = None
+    found = None
     for _ in range(100):
-        rect = window_rect(pid)
-        if rect:
+        found = main_window(pid)
+        if found:
             break
         time.sleep(0.05)
-    if not rect:
+    if not found:
         sys.exit("window not found")
-    l, t, r, b = rect
-    # Keep the pointer away from the left edge, which reveals the sidebar.
-    user32.SetCursorPos(r - 40, (t + b) // 2)
-    time.sleep(0.3)
-    bbox = (l, t, min(r, l + width), b)
+    hwnd, ww, wh = found
+    # The window's own pixels (PrintWindow with PW_RENDERFULLCONTENT composes
+    # its DirectComposition content, pages included), never the screen: a
+    # screen grab records whatever is on top, which may not be this app.
+    bbox = (0, 0, min(ww, width), wh)
     frames = []
     end = time.perf_counter() + seconds
     while time.perf_counter() < end:
-        frames.append((time.time() * 1000, ImageGrab.grab(bbox=bbox)))
+        frames.append((time.time() * 1000, grab(hwnd, ww, wh).crop(bbox)))
     with open(os.path.join(out, "frames.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["n", "epoch_ms"])
