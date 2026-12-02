@@ -637,7 +637,7 @@ impl TabHost {
             // space swipe took focus from the sidebar (and with it the
             // touchpad), so the next swipe went to the page.
             .focused(false)
-            .background_color(tauri::webview::Color(255, 255, 255, 255))
+            .background_color(app.page_background())
             .browser_extensions_enabled(true)
             .initialization_script(PAGE_SCRIPT)
             .initialization_script(crate::extensions::WEBSTORE_SCRIPT)

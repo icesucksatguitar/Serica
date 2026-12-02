@@ -9,8 +9,6 @@
 
 .settings-overlay {
   background-color: var(--ui-scrim);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   padding: var(--space-6);
   animation: ui-fade-in var(--dur-enter) ease both;
 }

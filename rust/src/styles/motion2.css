@@ -110,8 +110,6 @@ textarea {
 .modal-overlay,
 .settings2-overlay,
 .history-modal-overlay {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
   background-color: rgba(8, 8, 10, 0.36);
 }
 [data-theme='light'] :is(.modal-overlay, .settings2-overlay, .history-modal-overlay) {
@@ -143,8 +141,6 @@ textarea {
    backdrop blur only cost work on every frame of the entrance and flickered
    as the page behind was swapped for its snapshot. */
 :is(.mcp-drawer, .s2-head, .nsb-preview, .settings2, .sheet, .modal-content-card, .command-bar-card-wrapper, .nsb-menu, .theme-popover-card, .whats-new) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
 }
 .s2-head {
   background: var(--ui-bg);

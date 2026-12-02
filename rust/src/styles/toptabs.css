@@ -130,9 +130,8 @@
   height: 30px;
   padding: 0 3px;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--theme-fg) 6%, transparent);
+  background: color-mix(in srgb, var(--theme-fg) 6%, var(--bg-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-fg) 8%, transparent);
-  backdrop-filter: blur(12px) saturate(140%);
 }
 .ttab-apps-gap {
   width: 1px;

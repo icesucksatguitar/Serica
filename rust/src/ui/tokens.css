@@ -1,0 +1,246 @@
+/*
+ * Serica design tokens: the only place raw colours, sizes, radii, shadows,
+ * durations and easings are written. Everything else uses these variables
+ * (enforced by `npm run lint`, see tools/lint/check-styles.mjs).
+ *
+ * Light is the default; `html[data-theme='dark']` (set before first paint by
+ * the inline script in index.html, then kept by applySpaceTheme) switches.
+ * Every surface is opaque. Alpha is only for hover/active overlays (<= 8%),
+ * the focus ring and the modal scrim.
+ */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('../fonts/geist/Geist-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Geist';
+  src: url('../fonts/geist/Geist-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Geist';
+  src: url('../fonts/geist/Geist-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../fonts/geist/GeistMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../fonts/geist/GeistMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Neutral scale, light (cool slate). 1-2 app backgrounds, 3-5 component
+     backgrounds, 6-8 borders, 9-10 solid, 11-12 text. */
+  --gray-1: #fcfcfd;
+  --gray-2: #f8f9fa;
+  --gray-3: #f0f1f3;
+  --gray-4: #e8eaed;
+  --gray-5: #e1e3e7;
+  --gray-6: #d9dce1;
+  --gray-7: #cdd1d7;
+  --gray-8: #b8bdc5;
+  --gray-9: #8a9099;
+  --gray-10: #6b717a;
+  --gray-11: #5d636c;
+  --gray-12: #1c2024;
+
+  /* Surfaces */
+  --bg-app: var(--gray-2);
+  --bg-surface: var(--gray-1);
+  --bg-elevated: #ffffff;
+  --bg-hover: rgb(16 24 40 / 0.05);
+  --bg-active: rgb(16 24 40 / 0.08);
+  --bg-selected: var(--gray-4);
+  --scrim: rgb(15 17 20 / 0.32);
+
+  /* Borders */
+  --border-subtle: var(--gray-4);
+  --border-default: var(--gray-6);
+  --border-strong: var(--gray-8);
+
+  /* Text (AA on --bg-app: primary 15.6:1, secondary 6.1:1, tertiary 4.7:1) */
+  --text-primary: var(--gray-12);
+  --text-secondary: var(--gray-11);
+  --text-tertiary: var(--gray-10);
+  --text-disabled: var(--gray-8);
+
+  /* Accent: one, used sparingly */
+  --accent: #3b6fe0;
+  --accent-hover: #2f5fcc;
+  --accent-text: #ffffff;
+  --focus-ring: rgb(59 111 224 / 0.4);
+
+  /* Status: for status only */
+  --danger: #d93036;
+  --warning: #b86e00;
+  --success: #1f8a4c;
+
+  /* Elevation: menus and popovers only */
+  --shadow-popover: 0 8px 24px -8px rgb(0 0 0 / 0.18);
+
+  /* Type */
+  --font-sans-stack: 'Geist', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono-stack: 'Geist Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-28: 28px;
+  --text-40: 40px;
+  --leading-11: 16px;
+  --leading-12: 16px;
+  --leading-13: 20px;
+  --leading-14: 20px;
+  --leading-16: 24px;
+  --leading-20: 28px;
+  --leading-28: 34px;
+  --leading-40: 44px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --tracking-16: -0.01em;
+  --tracking-28: -0.02em;
+
+  /* Space (4px grid) */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-14: 56px;
+  --space-20: 80px;
+
+  /* Size */
+  --hit-icon: 28px;
+  --row-height: 32px;
+  --input-height: 36px;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  /* Motion */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* The older stylesheets read these names: point them at Geist. */
+  --font-ui: var(--font-sans-stack);
+  --font-display: var(--font-sans-stack);
+  --font-heading: var(--font-sans-stack);
+  --font-sans: var(--font-sans-stack);
+  --font-family-base: var(--font-sans-stack);
+  --font-mono: var(--font-mono-stack);
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --gray-1: #111214;
+  --gray-2: #18191b;
+  --gray-3: #212225;
+  --gray-4: #27292d;
+  --gray-5: #2e3035;
+  --gray-6: #363a3f;
+  --gray-7: #43474e;
+  --gray-8: #5a6069;
+  --gray-9: #696f78;
+  --gray-10: #8b9099;
+  --gray-11: #b0b4ba;
+  --gray-12: #edeef0;
+
+  --bg-app: var(--gray-1);
+  --bg-surface: var(--gray-2);
+  --bg-elevated: var(--gray-3);
+  --bg-hover: rgb(255 255 255 / 0.05);
+  --bg-active: rgb(255 255 255 / 0.08);
+  --bg-selected: var(--gray-5);
+  --scrim: rgb(0 0 0 / 0.55);
+
+  --border-subtle: var(--gray-4);
+  --border-default: var(--gray-6);
+  --border-strong: var(--gray-8);
+
+  --text-primary: var(--gray-12);
+  --text-secondary: var(--gray-11);
+  --text-tertiary: var(--gray-10);
+  --text-disabled: var(--gray-8);
+
+  --accent: #5b8cf0;
+  --accent-hover: #77a0f3;
+  --accent-text: #0a1633;
+  --focus-ring: rgb(91 140 240 / 0.45);
+
+  --danger: #f2555a;
+  --warning: #f5a524;
+  --success: #3dd68c;
+
+  --shadow-popover: 0 8px 24px -8px rgb(0 0 0 / 0.5);
+}
+
+html {
+  font-family: var(--font-sans-stack);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+}
+
+/* One visible focus ring everywhere; never removed. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Changing digits never shift layout. */
+.tnum,
+time,
+kbd {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms;
+    --dur-fast: 100ms;
+    --dur-base: 100ms;
+    --dur-slow: 100ms;
+  }
+}
+
+html[data-reduce-motion='on'] {
+  --dur-instant: 0ms;
+  --dur-fast: 100ms;
+  --dur-base: 100ms;
+  --dur-slow: 100ms;
+}

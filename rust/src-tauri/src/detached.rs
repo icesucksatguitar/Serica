@@ -100,7 +100,7 @@ pub fn detach(app: &Shared, tab_id: &str, at: Option<(f64, f64)>) -> Result<(), 
     let window = b.build().map_err(|e| e.to_string())?;
     let ui_url = WebviewUrl::App(format!("index.html?detached={}", urlencode(tab_id)).into());
     let ui = match window.add_child(
-        WebviewBuilder::new(format!("{UI_PREFIX}{n}"), ui_url).background_color(tauri::webview::Color(24, 24, 27, 255)),
+        WebviewBuilder::new(format!("{UI_PREFIX}{n}"), ui_url).background_color(app.page_background()),
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(w, TOOLBAR_H),
     ) {

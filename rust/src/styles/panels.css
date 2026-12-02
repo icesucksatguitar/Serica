@@ -232,8 +232,6 @@ select.field {
 
 .vpn-overlay {
   background: var(--ui-scrim);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .vpn-panel {
@@ -411,8 +409,6 @@ select.field {
   background: var(--ui-surface);
   color: var(--ui-fg);
   font-size: var(--text-sm);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow: var(--ui-shadow-float);
   animation: none;
 }
@@ -426,8 +422,6 @@ select.field {
 /* Add-website dialog */
 .pin-add-modal-backdrop {
   background: var(--ui-scrim);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .pin-add-modal-dialog {
@@ -1080,13 +1074,9 @@ button.w-title.link:hover {
 .mcp-drawer-overlay,
 .shield-modal-backdrop {
   background-color: var(--ui-scrim);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .theme-popover-backdrop {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .modal-content-card,
@@ -1103,8 +1093,6 @@ button.w-title.link:hover {
   background-color: var(--ui-surface);
   color: var(--ui-fg);
   box-shadow: var(--ui-shadow-float);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .modal-title {

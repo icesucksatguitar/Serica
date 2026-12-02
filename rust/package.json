@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "node tools/tests/run.mjs",
+    "lint": "node tools/lint/check-styles.mjs",
     "perf": "node tools/perf/measure.mjs --out ../docs/overhaul/perf/latest.json",
     "perf:artifacts": "node tools/perf/artifacts.mjs --out ../docs/overhaul/perf/artifacts"
   },

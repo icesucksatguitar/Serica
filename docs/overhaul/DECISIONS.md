@@ -30,3 +30,15 @@ Today's auto-hide slides the bar over the live page through the same hole mechan
 
 ## D6. Fonts
 Geist Sans / Geist Mono (SIL OFL 1.1), bundled as woff2 from the `geist` npm package, subset to Latin + Latin Extended. The Google Fonts CDN link in `index.html` and the unused display faces are removed.
+
+## D8. Style lint: hard rules plus a ratchet
+
+`npm run lint` (`rust/tools/lint/check-styles.mjs`, no new dependency) fails outright on glass outside `src/onboarding` and on `transition: all`. Raw colours (1,356 left) and layout-property transitions (14) can't all be rewritten in one phase without visual regressions, so they are ratcheted: `tools/lint/baseline.json` holds per-file counts that may only go down, and each later phase lowers them for the files it rebuilds. New code can't add any.
+
+## D9. Opaque window
+
+The main window is no longer `transparent` (`tauri.conf.json`). Its background, the page views' and the detached window's all follow the theme (`Shared::background_for`, the same values as `--bg-app`), set by `set_theme_mode`. Before this, an unpainted page was white and the 8px frame showed the desktop. `index.html` sets the theme from `localStorage['serica_theme_mode']` (written by `applySpaceTheme`) before the first paint, so a light-mode user no longer sees the hard-coded dark theme first.
+
+## D10. Fonts
+
+Geist 1.9.2 (OFL, `src/fonts/geist/OFL.txt`): Sans 400/500/600 and Mono 400/500 as woff2, copied from the `geist` npm package rather than added as a dependency, `font-display: block`. Not subset (no font tooling on the build machine; 290 KB in total, loaded from disk). The Google Fonts CDN links are gone. Inter and the Jacquard faces are still imported in `main.tsx` because the homescreen's greeting styles use them; they go with the homescreen rebuild (Phase 5).

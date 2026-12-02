@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Globe, Lock, RotateCw, X, Undo2 } from 'lucide-react';
 import type { BrowserAppState, TabState } from '../types';
 import '../styles/detached.css';
+import '../ui/tokens.css';
 
 function shownUrl(url: string): string {
   try {

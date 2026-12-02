@@ -461,8 +461,6 @@ body {
   height: calc(100vh - 24px);
   margin: 12px 0 12px 12px;
   background-color: var(--surface) !important;
-  backdrop-filter: blur(24px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
   border: 1px solid var(--border) !important;
   border-radius: var(--radius-lg);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45) !important;
@@ -524,7 +522,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-icon-btn:hover:not(:disabled) {
@@ -595,7 +593,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   padding: 0 10px;
   gap: 8px;
   position: relative;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-omnibox-form:hover {
@@ -706,7 +704,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   cursor: pointer;
   font-size: 13.5px;
   position: relative;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-pinned-tile:hover {
@@ -771,7 +769,7 @@ button:hover:not(:disabled) .pixel-art-icon,
 /* Top Arrow trigger for Tabs Dropdown */
 .arc-tabs-dropdown-trigger {
   color: var(--text-muted);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-tabs-dropdown-trigger .arc-dropdown-chevron {
@@ -795,7 +793,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   flex: 1;
   min-height: 0;
   background: transparent;
-  transition: all 0.25s var(--ease-arc);
+  transition: background-color 0.25s var(--ease-arc), border-color 0.25s var(--ease-arc), color 0.25s var(--ease-arc), opacity 0.25s var(--ease-arc), transform 0.25s var(--ease-arc);
 }
 
 .arc-tabs-section.collapsed {
@@ -868,7 +866,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   gap: 5px;
   padding: 4px 8px;
   border-radius: var(--radius-xs);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-new-tab-btn:hover {
@@ -923,8 +921,6 @@ button:hover:not(:disabled) .pixel-art-icon,
   gap: 14px;
   padding: 12px 14px;
   background-color: var(--surface);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
@@ -1127,8 +1123,6 @@ button:hover:not(:disabled) .pixel-art-icon,
   justify-content: center;
   gap: 6px;
   background-color: var(--surface);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-radius: 9999px;
   padding: 4px 12px;
@@ -1138,7 +1132,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   cursor: pointer;
   margin: 0 auto;
   width: fit-content;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
 }
 
 .arc-stack-toggle-pill:hover {
@@ -1194,7 +1188,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   gap: 3px;
   padding: 2px 6px;
   border-radius: var(--radius-xs);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
 }
 
 .arc-group-collapse-btn:hover {
@@ -1269,7 +1263,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   height: 6px;
   border-radius: 50%;
   opacity: 0.6;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .arc-slider-tick:hover .arc-slider-tick-dot,
@@ -1324,7 +1318,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
 }
 
 .arc-add-space-btn:hover {
@@ -1397,7 +1391,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-util-pill.shield {
@@ -1478,8 +1472,6 @@ button:hover:not(:disabled) .pixel-art-icon,
   left: 14px;
   z-index: 100;
   background-color: var(--bg-surface);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
   color: var(--text-main);
   padding: 6px;
@@ -1489,7 +1481,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   align-items: center;
   justify-content: center;
   box-shadow: var(--shadow-md);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-floating-sidebar-trigger:hover {
@@ -1640,9 +1632,7 @@ webview,
   position: relative;
   padding: 16px 22px;
   border-radius: var(--radius-full);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.16) 62%, transparent 100%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, rgb(255 255 255) 55%, var(--bg-surface)) 0%, color-mix(in srgb, rgb(255 255 255) 16%, var(--bg-surface)) 62%, transparent 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1657,8 +1647,6 @@ webview,
   width: clamp(560px, 55vw, 920px);
   height: 68px;
   background: var(--surface);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
   border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-full);
   display: flex;
@@ -1666,7 +1654,7 @@ webview,
   padding: 0 26px;
   gap: 18px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .homescreen-glass-search-box.dark,
@@ -1787,8 +1775,6 @@ webview,
   height: 24px;
   border-radius: 12px;
   background: rgba(255, 245, 248, 0.92) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1.5px solid rgba(217, 102, 138, 0.28);
   box-shadow: 0 4px 14px rgba(90, 51, 69, 0.08), inset 0 1px 2px rgba(255, 255, 255, 0.8);
   cursor: pointer;
@@ -1876,7 +1862,7 @@ webview,
   font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .homepage-shortcut-pill:hover {
@@ -1929,8 +1915,6 @@ webview,
   position: fixed;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   z-index: 10050;
   -webkit-app-region: no-drag;
   animation: backdropFade 0.2s ease-out;
@@ -1960,8 +1944,6 @@ webview,
   max-width: 95vw;
   max-height: 95vh;
   background-color: var(--surface-solid);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--border);
@@ -2020,8 +2002,6 @@ webview,
   height: 40px;
   border-radius: var(--radius-sm);
   background-color: var(--surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -2029,7 +2009,7 @@ webview,
   color: var(--text-main);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .arc-top-right-btn:hover {
@@ -2048,8 +2028,6 @@ webview,
   padding: 0 14px;
   border-radius: var(--radius-full);
   background-color: var(--surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -2057,7 +2035,7 @@ webview,
   color: var(--text-main);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
   font-family: var(--font-pixel);
   font-size: 14.5px;
 }
@@ -2154,7 +2132,7 @@ webview,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .mcp-drawer-header-btn:hover {
@@ -2204,7 +2182,7 @@ webview,
   padding: 5px;
   border-radius: var(--radius-xs);
   display: flex;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .mcp-drawer-close-btn:hover {
@@ -2238,8 +2216,6 @@ webview,
   align-items: center;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(14, 15, 20, 0.95);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
   flex-shrink: 0;
   z-index: 10;
 }
@@ -2266,7 +2242,7 @@ webview,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
 }
 
@@ -2406,7 +2382,7 @@ webview,
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .assistant-chip:hover {
@@ -2442,7 +2418,7 @@ webview,
   align-items: center;
   gap: 5px;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .assistant-send-btn:hover {
@@ -2550,7 +2526,7 @@ webview,
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
   margin-left: auto;
 }
 
@@ -2800,7 +2776,7 @@ webview,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .tool-card:hover {
@@ -3033,8 +3009,6 @@ webview,
   position: fixed;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   z-index: 10200;
   -webkit-app-region: no-drag;
   display: flex;
@@ -3091,8 +3065,6 @@ webview,
   position: fixed;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   z-index: 10300;
   -webkit-app-region: no-drag;
   display: flex;
@@ -3165,7 +3137,7 @@ webview,
   color: var(--text-main);
   cursor: pointer;
   font-size: 13px;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .palette-item:hover,
@@ -3214,9 +3186,7 @@ input:focus-visible {
   justify-content: space-between;
   gap: 8px;
   border-radius: 17px;
-  background: var(--theme-surface, rgba(24, 24, 27, 0.85));
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  background: var(--theme-surface, color-mix(in srgb, rgb(24 24 27) 85%, var(--bg-surface)));
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-sm);
   font-size: 13px;
@@ -3224,7 +3194,7 @@ input:focus-visible {
   color: var(--theme-fg, #F2F2F3);
   letter-spacing: -0.01em;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
   pointer-events: auto !important;
   -webkit-app-region: no-drag !important;
@@ -3382,7 +3352,7 @@ input:focus-visible {
   height: 28px;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.28);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .hairline-marker.active {
@@ -3411,8 +3381,6 @@ input:focus-visible {
   inset: 0;
   z-index: 110;
   background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
   animation: fadeInBackdrop 0.18s ease;
 }
@@ -3496,7 +3464,7 @@ input:focus-visible {
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: var(--shadow-sm);
   user-select: none;
 }
@@ -3554,7 +3522,7 @@ input:focus-visible {
 }
 
 .deck-action-btn {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, rgb(255 255 255) 8%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
   color: #F2F2F3;
@@ -3565,8 +3533,7 @@ input:focus-visible {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: all 0.15s ease;
-  backdrop-filter: blur(20px);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
 }
 
 .deck-action-btn:hover {
@@ -3586,7 +3553,7 @@ input:focus-visible {
   justify-content: center;
   cursor: pointer;
   border-radius: 8px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
 }
 
 .deck-close-btn:hover {
@@ -3611,9 +3578,7 @@ input:focus-visible {
   width: 46px;
   height: 46px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: color-mix(in srgb, rgb(255 255 255) 6%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   display: flex;
@@ -3623,7 +3588,7 @@ input:focus-visible {
   position: relative;
   box-sizing: border-box;
   flex-shrink: 0;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .pinned-tab-square:hover,
@@ -3713,8 +3678,6 @@ input:focus-visible {
   box-sizing: border-box;
   border-radius: 14px;
   background: rgba(18, 18, 22, 0.94);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
   display: flex;
@@ -3875,7 +3838,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
 }
 
 .mini-win-close-btn:hover {
@@ -3904,9 +3867,7 @@ input:focus-visible {
   position: absolute;
   bottom: 8px;
   right: 8px;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: color-mix(in srgb, rgb(0 0 0) 70%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   padding: 2px 8px;
@@ -4071,8 +4032,6 @@ input:focus-visible {
 [data-theme="light"] .mini-window-card,
 [data-theme="light"] .mini-window-tab-card {
   background: var(--theme-surface-solid, #FFFFFF);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong, rgba(60, 50, 40, 0.16));
   box-shadow: var(--shadow-md, 0 6px 20px rgba(50, 40, 30, 0.08));
 }
@@ -4135,8 +4094,6 @@ input:focus-visible {
 
 [data-theme="light"] .mini-win-domain-pill {
   background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid rgba(28, 25, 23, 0.14);
   color: var(--text-main, #292524);
   box-shadow: 0 2px 8px rgba(50, 40, 30, 0.08);
@@ -4202,9 +4159,7 @@ input:focus-visible {
   position: relative;
   width: 100%;
   height: 42px;
-  background: rgba(24, 24, 28, 0.88);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: color-mix(in srgb, rgb(24 24 28) 88%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 21px;
   padding: 4px;
@@ -4355,7 +4310,6 @@ input:focus-visible {
   padding: 0 16px;
   border-radius: 18px;
   background: rgba(24, 24, 27, 0.92);
-  backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
   display: flex;
@@ -4396,8 +4350,6 @@ input:focus-visible {
   padding: 12px 12px 12px 16px;
   border-radius: 14px;
   background: rgba(24, 24, 27, 0.94);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-strong);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   display: flex;
@@ -4516,8 +4468,6 @@ input:focus-visible {
   padding: 12px;
   border-radius: 14px;
   background: rgba(24, 24, 27, 0.94);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-strong);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   display: flex;
@@ -4658,8 +4608,6 @@ input:focus-visible {
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   z-index: 250;
   display: flex;
   flex-direction: column;
@@ -4670,9 +4618,7 @@ input:focus-visible {
 .command-bar-card-wrapper {
   width: 640px;
   border-radius: 16px;
-  background: rgba(28, 28, 32, 0.90);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: color-mix(in srgb, rgb(28 28 32) 90%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
   overflow: hidden;
@@ -5168,7 +5114,7 @@ input:focus-visible {
   gap: 8px;
   cursor: pointer;
   width: 76px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .newtab-shortcut-card:hover {
@@ -5179,15 +5125,13 @@ input:focus-visible {
   width: 58px;
   height: 58px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: color-mix(in srgb, rgb(255 255 255) 6%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .newtab-shortcut-card:hover .shortcut-card-icon-wrap {
@@ -5262,8 +5206,6 @@ input:focus-visible {
   height: 42px;
   border-radius: 12px;
   background: var(--theme-surface);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px dashed var(--border-strong);
   display: flex;
   align-items: center;
@@ -5273,7 +5215,7 @@ input:focus-visible {
   font-weight: 500;
   color: var(--theme-fg-muted);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
 }
 
 .tab-group-card:hover,
@@ -5448,8 +5390,6 @@ input:focus-visible {
   padding: 0 12px;
   gap: 10px;
   background: var(--theme-bg-canvas);
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
   border-bottom: 0;
   box-shadow: none;
   transform: translateY(0) !important;
@@ -5521,8 +5461,6 @@ input:focus-visible {
   padding: 0 12px;
   border-radius: var(--radius-full);
   background: var(--theme-surface);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
@@ -5532,7 +5470,7 @@ input:focus-visible {
   font-size: 12.5px;
   font-weight: 500;
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .minimal-pill-btn:hover {
@@ -5547,8 +5485,6 @@ input:focus-visible {
   height: 32px;
   border-radius: 9px;
   background: var(--theme-surface);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
@@ -5556,7 +5492,7 @@ input:focus-visible {
   color: var(--theme-fg);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
 }
 
 .minimal-icon-btn:hover {
@@ -5641,7 +5577,7 @@ input:focus-visible {
   gap: 4px;
   white-space: nowrap;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
   flex-shrink: 0;
 }
 
@@ -5730,8 +5666,6 @@ input:focus-visible {
 .floating-media-player {
   border-radius: 16px;
   background: rgba(18, 18, 22, 0.94);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
   overflow: hidden;
@@ -5769,7 +5703,7 @@ input:focus-visible {
   font-weight: 450;
   cursor: pointer;
   margin-top: 14px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .homescreen-reveal-affordance:hover {
@@ -5853,8 +5787,6 @@ input:focus-visible {
   padding: 10px 8px;
   border-radius: 26px;
   background: var(--theme-surface);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
 }
@@ -5934,8 +5866,6 @@ input:focus-visible {
   top: 50%;
   transform: translateY(-50%);
   background: rgba(24, 24, 28, 0.95);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #FFFFFF;
   font-size: 11.5px;
@@ -6026,8 +5956,6 @@ input:focus-visible {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   z-index: 400;
   display: flex;
   align-items: center;
@@ -6038,7 +5966,6 @@ input:focus-visible {
   width: 360px;
   border-radius: 16px;
   background: rgba(20, 20, 24, 0.96);
-  backdrop-filter: blur(28px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
   padding: 20px;
@@ -6178,9 +6105,7 @@ input:focus-visible {
   box-sizing: border-box;
   padding: 10px 14px 12px 14px;
   border-radius: 16px;
-  background: rgba(18, 18, 22, 0.85);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: color-mix(in srgb, rgb(18 18 22) 85%, var(--bg-surface));
   border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -6229,7 +6154,7 @@ input:focus-visible {
   line-height: 1;
   color: #71717A;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
   user-select: none;
   padding: 0 6px;
   border-radius: 6px;
@@ -6711,8 +6636,6 @@ input:focus-visible {
   padding: 0 12px;
   border-radius: var(--radius-full);
   background: var(--theme-surface);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border: 1px solid var(--border-strong);
   color: var(--theme-fg);
   font-family: var(--font-sans);
@@ -6720,7 +6643,7 @@ input:focus-visible {
   font-weight: 500;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   -webkit-app-region: no-drag;
 }
 
@@ -6866,7 +6789,7 @@ input:focus-visible {
   height: 24px;
   border-radius: 0 3px 3px 0;
   background: rgba(255, 255, 255, 0.22);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .tab-hairline-marker.active {
@@ -6900,8 +6823,6 @@ input:focus-visible {
   inset: 0;
   z-index: 124;
   background: rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   animation: fadeInBackdrop 0.2s ease forwards;
   pointer-events: auto;
 }
@@ -6980,8 +6901,6 @@ input:focus-visible {
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   color: var(--theme-fg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   -webkit-app-region: no-drag;
 }
 
@@ -7117,8 +7036,6 @@ input:focus-visible {
   position: fixed;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
   z-index: 10200;
   -webkit-app-region: no-drag;
   display: flex;
@@ -9095,8 +9012,6 @@ input:focus-visible {
 html[data-reduced-effects="on"] *,
 html[data-reduced-effects="on"] *::before,
 html[data-reduced-effects="on"] *::after {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 
 html[data-reduced-effects="on"] .floating-top-chrome-capsule.on-webpage,
