@@ -7,7 +7,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { ArrowLeft, ArrowRight, Home, RotateCw, X } from 'lucide-react';
 import { FloatingUrlPill, type FloatingUrlPillProps } from './FloatingUrlPill';
-import { duration, easing, reduceMotion } from '../ui/tokens';
+import { flipFromRect } from '../ui/motion';
 
 export type SiteControlsVariant = 'topbar' | 'slim' | 'sidebar';
 
@@ -36,16 +36,8 @@ export const SiteControls: React.FC<SiteControlsProps> = ({ variant, canGoBack, 
     if (!el) return;
     // Arriving from another host within a moment: move from there.
     const from = lastRect;
-    if (from && performance.now() - lastAt < 400 && !reduceMotion()) {
-      const to = el.getBoundingClientRect();
-      const dx = from.left - to.left;
-      const dy = from.top - to.top;
-      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
-          duration: duration.base,
-          easing: easing.out,
-        });
-      }
+    if (from && performance.now() - lastAt < 400) {
+      flipFromRect(from, el, { token: 'base', ease: 'out' });
     }
     // Focus follows the controls to their new host.
     if (lastFocus && performance.now() - lastAt < 400) {

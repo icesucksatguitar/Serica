@@ -453,7 +453,6 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
 .nsb-flow-pill.animate {
   transition:
     transform 260ms var(--spring-snap, cubic-bezier(0.32, 0.72, 0, 1)),
-    height 200ms ease,
     opacity 140ms ease;
   will-change: transform;
 }

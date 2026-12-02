@@ -97,6 +97,8 @@ pub struct BrowserSettings {
     pub mcp_server_enabled: bool,
     #[serde(default = "default_mcp_port")]
     pub mcp_server_port: u16,
+    #[serde(default)]
+    pub reduce_motion: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -194,6 +196,7 @@ impl BrowserSettings {
             ("clearCookiesOnExit", Value::is_boolean),
             ("cookieKeepSites", Value::is_array),
             ("mcpServerPort", Value::is_u64),
+            ("reduceMotion", Value::is_boolean),
         ];
         for (key, ok) in typed {
             if obj.get(*key).map(|v| !ok(v)).unwrap_or(false) {
@@ -276,7 +279,7 @@ impl BrowserSettings {
         for k in [
             "adblockEnabled", "zenSleepEnabled", "tabSleepMinutes", "searchEngine", "reducedEffectsMode", "spaceThemes",
             "customThemePresets", "shieldWhitelist", "archiveIntervalHours", "rightPinsDockVisible",
-            "sidebarExpanded", "sidebarAutoHide", "sidebarWidth", "textScale",
+            "sidebarExpanded", "sidebarAutoHide", "sidebarWidth", "textScale", "reduceMotion",
         ] {
             self.extra.remove(k);
         }

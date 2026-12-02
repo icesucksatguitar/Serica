@@ -97,6 +97,8 @@ pub struct App {
     pdf_dark: std::sync::atomic::AtomicBool,
     /// The UI shows a dark theme (dark PDFs follow it; light mode never gets them).
     ui_dark: std::sync::atomic::AtomicBool,
+    /// In-app Reduce motion setting (mirrors Settings > Appearance / Performance).
+    reduce_motion: std::sync::atomic::AtomicBool,
     /// Tabs whose PDF was switched back to its own colors from the top bar.
     pdf_light_tabs: Mutex<std::collections::HashSet<String>>,
     /// Profiles whose cookies were already swept this session ("clear cookies
@@ -233,9 +235,17 @@ impl App {
         if let Some(w) = self.handle.get_window("main") {
             let _ = w.set_background_color(Some(color));
         }
-        for view in self.host.lock().views.values() {
+        let host = self.host.lock();
+        for view in host.views.values() {
             let _ = view.webview.set_background_color(Some(color));
         }
+        if let Some(a) = &host.assistant {
+            let _ = a.webview.set_background_color(Some(color));
+        }
+    }
+
+    pub fn reduce_motion(&self) -> bool {
+        self.reduce_motion.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// The opaque app background (`--bg-app` in src/ui/tokens.css).
@@ -274,6 +284,7 @@ impl App {
         let port = vpn.start_proxy();
         let (tx, rx) = mpsc::channel();
         let pdf_dark = std::sync::atomic::AtomicBool::new(store.settings.pdf_dark_mode);
+        let reduce_motion = std::sync::atomic::AtomicBool::new(store.settings.reduce_motion);
         let block_3pc = store.settings.block_third_party_cookies;
         let app = Arc::new(App {
             handle,
@@ -292,6 +303,7 @@ impl App {
             tx: Mutex::new(tx),
             pdf_dark,
             ui_dark: std::sync::atomic::AtomicBool::new(true),
+            reduce_motion,
             pdf_light_tabs: Mutex::new(Default::default()),
             cookie_swept: Mutex::new(Default::default()),
             focused_page: Mutex::new(None),
@@ -347,6 +359,7 @@ impl App {
                 let s = self.store.lock().settings.clone();
                 self.shields.configure(s.adblock_enabled, &s.shield_whitelist);
                 self.refresh_pdf_dark();
+                self.reduce_motion.store(s.reduce_motion, std::sync::atomic::Ordering::Relaxed);
                 TabHost::sync_cookie_policy(&self, s.block_third_party_cookies);
                 ui_emit(&self.handle, "serica:settings-updated", s);
                 crate::mcp_http::sync(&self);

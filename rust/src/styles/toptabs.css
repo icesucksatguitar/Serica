@@ -213,11 +213,12 @@
   font-weight: 400;
   opacity: 1;
   cursor: default;
-  transition: color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-base) var(--ease-inout);
 }
-/* Only a tab just opened grows in; one that re-mounts stays put. */
+/* Only a tab just opened grows in from zero width via scaleX; one that re-mounts stays put. */
 .arc-app-shell.top-tabs-mode .ttab.is-new {
-  animation: ttab-open var(--dur-glide) var(--spring-glide) both;
+  transform-origin: left center;
+  animation: ttab-open var(--dur-base) var(--ease-out) both;
 }
 /* Hover: a soft rounded wash inset from the tab's edges. */
 .arc-app-shell.top-tabs-mode .ttab:not(.active)::before {
@@ -265,7 +266,7 @@
   color: var(--tt-ink);
   font-weight: 600;
   box-shadow: none;
-  transition: background-color 220ms var(--ease-out), color var(--dur-fast) var(--ease-out);
+  transition: background-color 220ms var(--ease-out), color var(--dur-base) var(--ease-inout);
 }
 .arc-app-shell.top-tabs-mode .ttab.active::before,
 .arc-app-shell.top-tabs-mode .ttab.active::after {
@@ -322,7 +323,7 @@
 @keyframes ttab-open {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.94);
+    transform: scaleX(0.05);
   }
 }
 
@@ -465,16 +466,20 @@
     animation: none;
   }
 }
+html[data-reduce-motion='on'] .arc-app-shell.top-tabs-mode .ttab {
+  animation: none;
+}
 
-/* Closing: the tab folds down toward the strip and fades, then is removed. */
+/* Closing: the tab collapses horizontally via scaleX and fades, then is removed. */
 .arc-app-shell.top-tabs-mode .ttab.closing {
   pointer-events: none;
-  animation: ttab-close 150ms var(--ease-in) both;
+  transform-origin: left center;
+  animation: ttab-close var(--dur-fast) var(--ease-in) both;
 }
 @keyframes ttab-close {
   to {
     opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.92);
+    transform: scaleX(0.05);
   }
 }
 

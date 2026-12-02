@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flipFromRect } from '../ui/motion';
+import { reduceMotion } from '../ui/tokens';
 import {
   Bot,
   ChevronDown,
@@ -226,6 +228,27 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
     scrollRef.current?.querySelector('.ttab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [state.activeTabId]);
 
+  // FLIP neighboring tabs and the + button whenever tabs open, close or reorder.
+  const tabRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const todayOrderKey = view.today.map((t) => t.id).join('|');
+  useLayoutEffect(() => {
+    const strip = scrollRef.current;
+    if (!strip) return;
+    const prev = tabRectsRef.current;
+    const next = new Map<string, DOMRect>();
+    const items = Array.from(strip.querySelectorAll<HTMLElement>('[data-ttab-id], .ttab-new'));
+    for (const el of items) {
+      const key = el.dataset.ttabId ?? '__new__';
+      const rect = el.getBoundingClientRect();
+      next.set(key, rect);
+      const from = prev.get(key);
+      if (from && !el.classList.contains('dragging') && !el.classList.contains('closing')) {
+        flipFromRect(from, el, { token: 'base', ease: 'inout' });
+      }
+    }
+    tabRectsRef.current = next;
+  }, [todayOrderKey, state.activeSpaceId]);
+
   // --- Drag to reorder ---------------------------------------------------------
   // Pointer-captured: the tab follows the pointer along the strip (offset from
   // where it was grabbed), its neighbours slide aside, and the drop moves it.
@@ -396,7 +419,7 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
         n.delete(id);
         return n;
       });
-    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150);
+    }, reduceMotion() ? 0 : 140);
   };
 
   const renderTab = (item: SidebarItemRef, pinned: boolean) => {
