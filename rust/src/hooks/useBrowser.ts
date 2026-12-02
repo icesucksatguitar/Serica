@@ -48,6 +48,7 @@ export function useBrowser() {
   // before it (for an earlier switch, say) must not flip the UI back.
   const pendingSpaceRef = useRef<{ id: string; seq: number } | null>(null);
   const spaceSeqRef = useRef(0);
+  const pendingNewTabSeqRef = useRef(0);
 
   useEffect(() => {
     if (!window.serica) return;
@@ -213,7 +214,41 @@ export function useBrowser() {
   }, []);
 
   const createTab = useCallback((url?: string, spaceId?: string) => {
-    return window.serica?.createTab(url, spaceId);
+    const trimmedUrl = url?.trim();
+    const isBlankNewTab = !trimmedUrl || trimmedUrl === 'serica://newtab';
+    if (isBlankNewTab) {
+      const pendingId = `__pending_newtab_${++pendingNewTabSeqRef.current}`;
+      setState((prev) => {
+        const targetSpace = spaceId ?? prev.activeSpaceId;
+        const placeholder: TabState = {
+          id: pendingId,
+          spaceId: targetSpace,
+          title: 'New Tab',
+          url: 'serica://newtab',
+          isLoading: false,
+          canGoBack: false,
+          canGoForward: false,
+          isPinned: false,
+          isSleeping: false,
+          blockedCount: 0,
+        };
+        return {
+          ...prev,
+          tabs: [...prev.tabs, placeholder],
+          activeTabId: pendingId,
+        };
+      });
+    }
+    const p = window.serica?.createTab(url, spaceId);
+    if (isBlankNewTab && p?.catch) {
+      p.catch(() => {
+        setState((prev) => ({
+          ...prev,
+          tabs: prev.tabs.filter((t) => !t.id.startsWith('__pending_newtab_')),
+        }));
+      });
+    }
+    return p;
   }, []);
 
   const closeTab = useCallback((tabId: string) => {
@@ -222,6 +257,22 @@ export function useBrowser() {
 
   const reopenClosedTab = useCallback(() => {
     return window.serica?.reopenClosedTab?.();
+  }, []);
+
+  const reopenClosedEntry = useCallback((tabId: string) => {
+    return window.serica?.reopenClosedEntry?.(tabId);
+  }, []);
+
+  const dismissClosedEntry = useCallback((tabId: string) => {
+    setState((prev) => ({
+      ...prev,
+      closedTabs: prev.closedTabs?.filter((t) => t.id !== tabId),
+    }));
+    return window.serica?.dismissClosedEntry?.(tabId);
+  }, []);
+
+  const reopenAllClosed = useCallback(() => {
+    return window.serica?.reopenAllClosed?.();
   }, []);
 
   const cycleTab = useCallback((direction: 1 | -1) => {
@@ -448,6 +499,9 @@ export function useBrowser() {
     createTab,
     closeTab,
     reopenClosedTab,
+    reopenClosedEntry,
+    dismissClosedEntry,
+    reopenAllClosed,
     cycleTab,
     selectTab,
     togglePinTab,

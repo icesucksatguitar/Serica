@@ -1,6 +1,6 @@
 # Next: where the overhaul stands, and how to pick it up
 
-Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 4**; Phase 5 (Homescreen, greeting, date & QOL) is next.
+Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 5**; Phase 6 (Settings rebuild & Performance section) is next.
 
 ## Done
 
@@ -13,26 +13,28 @@ Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 4**; Phas
 | `2d830f5` | 3 | Item 4: one `SiteControls` component; `layout.siteControlsHost` picks the top bar, slim bar or sidebar; moves between hosts (FLIP) and keeps focus |
 | `b7f18a1` | 3 | Cleanup of code the hole removal left unused; this file |
 | `ba1fd7c` | 4 | WAAPI motion layer (`src/ui/motion/`): interruptible `animate()`, compositor-only `flip()`/`flipFromRect()`, variant-driven `Presence` (`panel`/`drawer`/`command`/`fade`) with `coversPage` gating, full-chain `reduceMotion` setting & parity rules |
-| (next) | 4 | Panel flash elimination, settled-preview capture & `switch_holding` WAAPI tab-switch crossfade + loading placeholder/progress bar, prewarmed warm-reused native assistant view (`assistant_prewarm`), idle panel/history preloading, module caches |
+| `f86bc24` | 4 | Panel flash elimination, settled-preview capture & `switch_holding` WAAPI tab-switch crossfade + loading placeholder/progress bar, prewarmed warm-reused native assistant view (`assistant_prewarm`), idle panel/history preloading, module caches |
+| `2d419b1` | 5 | Local QOL evaluators (`homeQol.ts`: math, units, tz, `@` tabs, `>` commands, Tab site shortcuts, typo domains, `note:` scratchpad), closed-tab/clipboard backend & bridge APIs, unit tests |
+| (next) | 5 | Rebuilt minimal Homescreen from scratch (`Homescreen.tsx`, `styles/home.css`, old widgets/backgrounds/Jacquard/Inter fonts removed), Geist greeting + boundary crossfade, locale date/time + mini calendar popover, optimistic `<50ms` Ctrl+T focus |
 
-Checks at Phase 4: `tsc` clean; `npm test` 71 passed; `npm run lint` ok; `npm run build` ok; `cargo test --lib` 78 passed (3 ignored); `Serica-Test.exe` 30-cycle panel & tab-switch smoke test passed (1234 frames, 8.3ms median, 0 JS errors).
+Checks at Phase 5: `tsc` clean; `npm test` 64 passed; `npm run lint` ok (1,280 raw colours, 14 layout transitions); `npm run build` ok; `cargo test --lib` 79 passed (3 ignored); `Serica-Test.exe` live smoke test passed (`ctrlT` focus 13ms, 0 JS errors).
 
 ## Behaviour changes a user will notice
 
 - The expanded sidebar now **pushes the page aside** instead of floating over it. Pointing at the left edge still peeks it, over a frozen picture of the page.
 - Pages are **plain rectangles**: no 12px rounded corners.
+- New tabs open to a clean minimal homescreen (Geist greeting, focused 52px search bar without buttons/widgets/wallpapers, quiet locale date + time with hover mini calendar) and support local math, unit conversions, time zones, `@` tab search, `>` commands, `yt`+Tab site shortcuts, typo correction, `note:` scratchpad, recently closed tabs (`Shift+Delete` dismiss), and clipboard URL offer.
 - Menus, settings, command bar, history, shields, extensions, downloads, and the AI panel are prewarmed after first paint and enter via interruptible WAAPI motion only once the viewport cover is ready (no initial blank/half-painted flash, no unmounted cache flicker on reopen).
 - Tab switches hold until the target webview surfaces and crossfade smoothly across a settled snapshot (or calm favicon/title placeholder on uncached loads); pointing at top-bar actions prewarms their chunks.
 - With the top bar hidden, pointing at the top edge peeks it over a frozen page; with the sidebar open, back/forward/reload and the address are at the top of the sidebar.
 
 ## Next steps, in order
 
-1. **Phase 5: Homescreen rebuild, Greeting, Date & QOL** (Items 2, 3, 11, 17).
-2. **Phase 6: Settings rebuild & Performance section** (`browser://settings`, Items 6, 15).
-3. **Phase 7: Performance optimizations & `npm run perf` comparisons** (Item 16 + cursor lockup audit).
-4. **Phase 8: Polish pass & remaining animations** (`POLISH_LOG.md`, light/dark screenshots, Items 10, 14).
-5. **Phase 9: Intro, compact onboarding & interactive tour** (Items 9, §4, 13).
-6. **Phase 10: macOS port (`macos/` Phases 2–9)** + final verification & §8 checklist.
+1. **Phase 6: Settings rebuild & Performance section** (`browser://settings`, Items 6, 15).
+2. **Phase 7: Performance optimizations & `npm run perf` comparisons** (Item 16 + cursor lockup audit).
+3. **Phase 8: Polish pass & remaining animations** (`POLISH_LOG.md`, light/dark screenshots, Items 10, 14).
+4. **Phase 9: Intro, compact onboarding & interactive tour** (Items 9, §4, 13).
+5. **Phase 10: macOS port (`macos/` Phases 2–9)** + final verification & §8 checklist.
 
 Still open from Phase 3's acceptance criteria (for the verification pass): a screen recording with the app in front, to check video playback while toggling, at 125/150/200% scale and in light theme. The probes here capture the window's own pixels, which don't include hardware video planes.
 

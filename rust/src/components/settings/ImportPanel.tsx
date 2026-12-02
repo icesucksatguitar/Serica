@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, FileUp, Loader2 } from 'lucide-react';
 import type { ImportReport, ImportSource } from '../../adapter/tauriBridge';
 import { Switch } from '../Switch';
-import { Segmented } from '../home/WidgetEditor';
+import { Segmented } from '../Segmented';
 
 const BROWSER_ICON: Record<string, string> = {
   chrome: 'google.com/chrome',

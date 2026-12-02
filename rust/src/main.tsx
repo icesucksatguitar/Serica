@@ -1,7 +1,4 @@
 import './adapter/tauriBridge';
-import '@fontsource-variable/inter/opsz.css';
-import '@fontsource/jacquard-24';
-import '@fontsource/jacquarda-bastarda-9';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';

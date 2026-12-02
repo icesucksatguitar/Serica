@@ -65,7 +65,6 @@ import './styles/setup.css';
 import './styles/window-controls.css';
 import './styles/motion.css';
 import './styles/toptabs.css';
-import './styles/home3.css';
 import './styles/sidebar3.css';
 import './styles/settings3.css';
 import './styles/panels2.css';
@@ -148,6 +147,9 @@ export function App() {
     createTab,
     closeTab,
     reopenClosedTab,
+    reopenClosedEntry,
+    dismissClosedEntry,
+    reopenAllClosed,
     selectTab,
     toggleSleepTab,
     selectSpace,
@@ -1488,10 +1490,12 @@ return (
           mediaCommand={mediaCommand}
           userName={userProfile?.name}
           homeSearch={!topTabs}
-          homeSearchBox={newTabAsPage}
           homeGreeting={settings.homeGreeting !== false}
           searchEngine={settings.searchEngine}
-          shieldsBlocked={shieldsBlockedCount}
+          searchQol={settings.searchBarQol}
+          customShortcuts={settings.customSearchShortcuts}
+          closedTabs={state.closedTabs}
+          detachedTabs={state.detachedTabs}
           onFullscreenChange={setIsHtmlFullscreen}
           onPageColor={handlePageColor}
           defaultZoom={settings.textScale}
@@ -1500,12 +1504,56 @@ return (
           insetRight={pageInsetRight}
           insetBottom={pageInsetBottom}
           frameRadius={0}
-          homeWidgets={settings.homeWidgets}
-          homeBackground={settings.homeBackground}
-          dockVisible={settings.rightPinsDockVisible}
-          uiScale={settings.uiScale}
           captureAhead={showSidebar || topBarHidden}
-          onUpdateHomeWidgets={(homeWidgets) => void updateSettings({ homeWidgets })}
+          onOpenNewTab={(url) => void createTab(url, state.activeSpaceId)}
+          onSelectTab={(tabId) => selectTab(tabId)}
+          onReopenClosedEntry={(tabId) => void reopenClosedEntry(tabId)}
+          onDismissClosedEntry={(tabId) => void dismissClosedEntry(tabId)}
+          onReopenAllClosed={() => void reopenAllClosed()}
+          onRunCommand={(cmdId) => {
+            switch (cmdId) {
+              case 'clear-history-hour':
+                void window.serica?.clearHistory?.('hour');
+                return;
+              case 'settings-performance':
+                openSettings('tabs');
+                return;
+              case 'settings':
+                openSettings('general');
+                return;
+              case 'toggle-sidebar':
+                toggleSidebar();
+                return;
+              case 'cycle-topbar':
+                layoutStore.cycleTopBar();
+                return;
+              case 'new-private-window':
+                void window.serica?.createPrivateTab?.();
+                return;
+              case 'reopen-closed-tab':
+                void reopenClosedTab();
+                return;
+              case 'new-tab':
+                openNewTabCommandBar();
+                return;
+              case 'history':
+                setIsHistoryModalOpen(true);
+                return;
+              case 'downloads':
+                setIsDownloadsOpen(true);
+                return;
+              case 'extensions':
+                setIsExtensionsOpen(true);
+                return;
+              case 'shields':
+                setIsShieldModalOpen(true);
+                return;
+              case 'ai-assistant':
+                setMcpInitialTab('assistants');
+                setIsMcpModalOpen(true);
+                return;
+            }
+          }}
         />
       </div>
     </main>

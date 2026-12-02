@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { Space, TabState, ActiveMediaState, SiteAction, type SplitView } from '../types';
+import { Space, TabState, ActiveMediaState, SiteAction, type SearchQolSettings, type CustomSearchShortcut, type SplitView } from '../types';
 import { Homescreen } from './Homescreen';
 import { useSplitDropHint } from '../hooks/splitDrop';
 import { FindBar } from './FindBar';
 import type { PageColorReport } from '../utils/topBarTint';
-import type { HomeBackground, HomeWidgets, UiScale } from '../shared/settings';
+import type { SericaCommandDef } from '../utils/homeQol';
 import { layoutStore } from '../layout/store';
 import { reassertContentBounds } from '../layout/applyLayout';
 import { acquireViewportOverlay, prewarmPageUnderlay, setViewportCovered, setViewportPrewarmHandler, useReservedPageBottom, useViewportOverlayCount } from '../hooks/useViewportOverlay';
@@ -49,11 +49,16 @@ interface BrowserViewportProps {
   /** Outer corner radius of the framed webpage card (0 in fullscreen). */
   frameRadius?: number;
   homeGreeting?: boolean;
-  homeWidgets?: HomeWidgets;
-  onUpdateHomeWidgets?: (next: HomeWidgets) => void;
-  homeBackground?: HomeBackground;
-  dockVisible?: boolean;
-  uiScale?: UiScale;
+  searchQol?: SearchQolSettings;
+  customShortcuts?: CustomSearchShortcut[];
+  closedTabs?: TabState[];
+  detachedTabs?: string[];
+  onOpenNewTab?: (url: string) => void;
+  onSelectTab?: (tabId: string) => void;
+  onRunCommand?: (id: SericaCommandDef['id']) => void;
+  onReopenClosedEntry?: (tabId: string) => void;
+  onDismissClosedEntry?: (tabId: string) => void;
+  onReopenAllClosed?: () => void;
   /** Panels slide over the live page (auto-hide sidebar or top bar): keep a capture of it ready. */
   captureAhead?: boolean;
   /** The active tab's split view (both tabs are web pages), and the other pane's tab. */
@@ -215,16 +220,14 @@ const SplitChrome: React.FC<{ split: SplitView; activeId: string; panes: { h: nu
 export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   activeTab,
   tabs = [],
+  spaces = [],
   isDarkMode = false,
   onNavigate,
-  onOpenCommandBar,
   onMediaStateChange,
   mediaCommand,
   userName,
   homeSearch = true,
-  shieldsBlocked,
-  homeSearchBox,
-  searchEngine,
+  searchEngine = 'google',
   onFullscreenChange,
   onPageColor,
   insetLeft = 0,
@@ -232,13 +235,18 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   insetBottom = 0,
   frameRadius = 0,
   homeGreeting = true,
+  searchQol,
+  customShortcuts,
+  closedTabs = [],
+  detachedTabs = [],
+  onOpenNewTab,
+  onSelectTab,
+  onRunCommand,
+  onReopenClosedEntry,
+  onDismissClosedEntry,
+  onReopenAllClosed,
   defaultZoom = 1,
   contentTop = 44,
-  homeWidgets,
-  onUpdateHomeWidgets,
-  homeBackground,
-  dockVisible,
-  uiScale,
   captureAhead = false,
   split = null,
   partnerTab,
@@ -901,24 +909,28 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
 
       {isNewTab && (
         <Homescreen
-          onNavigate={onNavigate}
-          onOpenCommandBar={onOpenCommandBar}
-          tabs={tabs}
-          widgets={homeWidgets}
-          onUpdateWidgets={onUpdateHomeWidgets}
-          background={homeBackground}
-          uiScale={uiScale}
-          dockVisible={dockVisible}
+          tabId={activeTab?.id}
           userName={userName}
-          searchTrigger={homeSearch}
-          shieldsBlocked={shieldsBlocked}
-          searchBox={homeSearchBox}
           searchEngine={searchEngine}
           showGreeting={homeGreeting}
+          searchQol={searchQol}
+          customShortcuts={customShortcuts}
+          searchTrigger={homeSearch}
+          tabs={tabs}
+          spaces={spaces}
+          closedTabs={closedTabs}
+          detachedTabs={detachedTabs}
           insetLeft={insetLeft}
           insetRight={insetRight}
           insetTop={contentTop}
           insetBottom={effectiveBottom}
+          onNavigate={onNavigate}
+          onOpenNewTab={onOpenNewTab}
+          onSelectTab={onSelectTab}
+          onRunCommand={onRunCommand}
+          onReopenClosedEntry={onReopenClosedEntry}
+          onDismissClosedEntry={onDismissClosedEntry}
+          onReopenAllClosed={onReopenAllClosed}
         />
       )}
 

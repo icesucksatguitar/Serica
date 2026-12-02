@@ -15,8 +15,8 @@
    ========================================================================== */
 
 :root {
-  --font-ui: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI Variable Text', system-ui, sans-serif;
-  --font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI Variable Display', system-ui, sans-serif;
+  --font-ui: var(--font-sans-stack);
+  --font-display: var(--font-sans-stack);
   --font-family-base: var(--font-ui);
   --font-heading: var(--font-display);
   --font-sans: var(--font-ui);
