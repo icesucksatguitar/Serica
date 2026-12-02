@@ -3,6 +3,7 @@
 // Hard rules (any occurrence fails):
 //   - backdrop-filter / blur() outside src/onboarding (no glass in the interface)
 //   - `transition: all`
+//   - setViewport() outside src/layout/applyLayout.ts (one owner of page bounds)
 //
 // Ratcheted rules (counts per file may only go down; tools/lint/baseline.json
 // records today's counts, `npm run lint -- --update-baseline` lowers them):
@@ -35,6 +36,9 @@ const stripComments = (text, css) =>
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;
 const LAYOUT_TRANSITION = /transition(?:-property)?\s*:[^;]*\b(width|height|top|left|right|bottom|margin[\w-]*|padding[\w-]*)\b/;
 
+// The only files that may call setViewport (the page's native bounds).
+const BOUNDS_OWNERS = new Set(['src/layout/applyLayout.ts', 'src/adapter/tauriBridge.ts', 'src/types.ts']);
+
 const errors = [];
 const counts = {};
 
@@ -50,6 +54,9 @@ for (const f of files) {
     const at = `${rel(f)}:${i + 1}`;
     if (!isOnboarding(f) && /backdrop-filter|backdropFilter|\bblur\(/.test(line)) {
       errors.push(`${at}  glass (backdrop-filter/blur) is only allowed in src/onboarding`);
+    }
+    if (!css && /\bsetViewport\b\s*(\?\.)?\s*\(/.test(line) && !BOUNDS_OWNERS.has(rel(f))) {
+      errors.push(`${at}  page bounds are set only by src/layout/applyLayout.ts (brief item 8)`);
     }
     if (/transition\s*:\s*all\b/.test(line) || /transition:\s*'all\b/.test(line)) {
       errors.push(`${at}  transition: all — name the properties`);

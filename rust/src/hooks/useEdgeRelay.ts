@@ -11,7 +11,8 @@
 // pointer events the strips used to give it.
 import { useEffect } from 'react';
 import { SIDEBAR_EDGE_PX } from '../shared/layout';
-import { TOP_BAR_REVEAL_STRIP } from './useTopBarAutoHide';
+/** The top edge strip that peeks a hidden top bar (inside the 8px frame). */
+const TOP_BAR_REVEAL_STRIP = 6;
 
 /** Width of the dock's reveal zone at the right edge (.right-pins-edge-hover-zone). */
 const DOCK_EDGE_PX = 6;

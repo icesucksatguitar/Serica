@@ -116,14 +116,10 @@ pub fn detach(app: &Shared, tab_id: &str, at: Option<(f64, f64)>) -> Result<(), 
     // gets a new one in this window.
     let existing = {
         let mut host = app.host.lock();
-        #[cfg(windows)]
-        let clipper = host.clipper.clone();
         host.views.get_mut(tab_id).map(|v| {
             v.detached = true;
             v.shown = false;
             v.hidden_at = None;
-            #[cfg(windows)]
-            clipper.forget(v.webview.label());
             v.webview.clone()
         })
     };
@@ -140,7 +136,6 @@ pub fn detach(app: &Shared, tab_id: &str, at: Option<(f64, f64)>) -> Result<(), 
             }
             #[cfg(windows)]
             {
-                crate::webview_win::clear_clip_region(&page);
                 crate::webview_win::set_background(&page, false);
             }
             TabHost::apply_bounds(&page, page_bounds);
@@ -224,11 +219,6 @@ pub fn reattach(app: &Shared, tab_id: &str) -> Result<(), String> {
         let _ = page.hide();
         if let Err(e) = page.reparent(&main) {
             tracing::error!("could not move {tab_id} back: {e}");
-        }
-        #[cfg(windows)]
-        {
-            let clipper = app.host.lock().clipper.clone();
-            crate::webview_win::register_clip_window(&page, clipper);
         }
     }
     let _ = win.window.destroy();

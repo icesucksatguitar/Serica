@@ -211,11 +211,19 @@ export async function firstPaintEpoch(ui) {
  * user's would. Works from either the setup window or the browser interface.
  */
 export async function finishSetup(ui) {
-  await ui.eval(`window.serica.updateSettings({ userProfile: { name: 'Test' }, tourDone: true }).then(() => true)`);
-  await ui.eval(`(window.serica.onboardingFinish ? window.serica.onboardingFinish() : Promise.resolve()).catch(() => null).then(() => true)`);
-  await ui.eval(`window.serica.updateSettings({ setupVersion: 99 }).then(() => true)`);
-  await ui.eval(`localStorage.setItem('serica_sidebar_guide_v1', '1'), true`);
-  // "What's new" opens when the last version seen differs from this one.
-  await ui.eval(`window.serica.getUpdateStatus().then((s) => (localStorage.setItem('serica_last_seen_version', s.currentVersion), true))`);
+  // The interface may still be starting: give it a moment, and let no step's
+  // rejection (Tauri rejects with plain strings) abort the others.
+  await sleep(1200);
+  const step = (js) => ui.eval(`Promise.resolve().then(() => ${js}).then(() => true, (e) => 'failed: ' + String(e))`);
+  const results = [
+    await step(`window.serica.updateSettings({ userProfile: { name: 'Test' }, tourDone: true })`),
+    await step(`window.serica.onboardingFinish ? window.serica.onboardingFinish() : null`),
+    await step(`window.serica.updateSettings({ setupVersion: 99 })`),
+    await step(`localStorage.setItem('serica_sidebar_guide_v1', '1')`),
+    // "What's new" opens when the last version seen differs from this one.
+    await step(`window.serica.getUpdateStatus().then((s) => localStorage.setItem('serica_last_seen_version', s.currentVersion))`),
+  ];
+  const failed = results.filter((r) => r !== true);
+  if (failed.length) log('setup steps failed:', failed.join('; '));
 }
 

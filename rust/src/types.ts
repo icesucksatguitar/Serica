@@ -267,11 +267,6 @@ export interface SericaAPI {
   tabAction?: (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => Promise<void>;
   navigateTab?: (tabId: string, url: string) => Promise<void>;
   setSplitRatio?: (tabId: string, ratio: number, commit?: boolean) => Promise<boolean>;
-  setViewportHole?: (
-    id: string,
-    rect: [number, number, number, number],
-    opts?: { from?: [number, number, number, number]; ms?: number; ease?: [number, number, number, number]; remove?: boolean; lead?: number; radius?: number },
-  ) => Promise<void>;
   /** Cursor over the app window: `[x, y, clientWidth]` in physical px, or null when outside. */
   uiCursor?: () => Promise<[number, number, number] | null>;
   freezeViewport?: (capture?: boolean) => Promise<string | null>;
@@ -405,6 +400,7 @@ export interface SericaAPI {
   onCloseActiveTab?: (cb: () => void) => () => void;
   onOpenCommandBar?: (cb: (opts?: { newTab?: boolean }) => void) => () => void;
   onToggleTabs?: (cb: () => void) => () => void;
+  onCycleTopBar?: (cb: () => void) => () => void;
   onEscapePressed?: (cb: () => void) => () => void;
   onAuthHandoffRequired?: (cb: (notice: AuthHandoffNotice) => void) => () => void;
   openAuthHandoff?: (handoffId: string) => Promise<AuthHandoffResult>;

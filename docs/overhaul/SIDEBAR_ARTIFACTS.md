@@ -57,3 +57,13 @@ DECISIONS.md D3 and D4:
 - The region/underlay mechanism, the always-on rounded region and the global overlay flag are deleted.
 
 Acceptance is checked with the same probe: zero dark bands, zero blank columns and zero frozen strips over the same 16-toggle script, at 100/125/150/200% scale.
+
+## After the fix (Phase 3)
+
+Same probe (`npm run perf:artifacts`: YouTube 60fps playing muted, 6 slow and 10 rapid Ctrl+S toggles), on the Phase 3 build: the sidebar docks (reserve-then-reveal), and there are no holes, underlays, window regions or global overlay flag.
+
+- 187 frames over 9 s. No dark bands, no blank column at the sidebar edge, no stale strips, nothing of the desktop showing through. The only non-page area beside the page is the planned `--bg-app` strip the sidebar slides into ([rapid toggles](screens/after/sidebar-rapid-toggles-phase3.jpg), [slow toggles](screens/after/sidebar-slow-toggles-phase3.jpg)).
+- The page moves once at the start of an open and once at the end of a close; YouTube relayouts its player at those two moments, as in any browser whose sidebar docks.
+- After the last of 10 rapid toggles (every slide interrupted) the machine settled in the right state with no backlog.
+
+Caveat: these frames come from `PrintWindow` (the window's own composited content), because a screen grab records whatever window is on top, and once that was another app. PrintWindow doesn't see hardware video overlay planes, so the video looks still in the frames. Checking playback smoothness and overlay behaviour needs a screen recording with the app in front: still open for the final verification pass (brief §6), along with 125/150/200% scale and light theme.

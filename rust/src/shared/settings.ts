@@ -122,8 +122,12 @@ export interface BrowserSettings {
   tabLayout: TabLayout;
   topBarStyle: TopBarStyle;
   newTabStyle: NewTabStyle;
-  /** On web pages, hide the top bar until the pointer reaches the top edge. */
+  /** 0.5.9 and before: hide the top bar on websites. Read once into topBarMode. */
   topBarAutoHide: boolean;
+  /** The top bar: full (40px), slim (32px) or hidden. Ctrl+Shift+B cycles. */
+  topBarMode: 'full' | 'slim' | 'hidden';
+  /** The full sidebar was left open (docked). */
+  sidebarOpen: boolean;
   /** Block cookies from sites other than the one in the address bar. */
   blockThirdPartyCookies: boolean;
   /** Delete cookies when Serica closes, except for `cookieKeepSites`. */
@@ -471,6 +475,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   topBarStyle: 'flat' as TopBarStyle,
   newTabStyle: 'floating' as NewTabStyle,
   topBarAutoHide: false,
+  topBarMode: 'full' as 'full' | 'slim' | 'hidden',
+  sidebarOpen: false,
   blockThirdPartyCookies: false,
   clearCookiesOnExit: false,
   cookieKeepSites: [] as string[],
@@ -672,6 +678,13 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     newTabStyle: source.newTabStyle === 'page' ? 'page' : 'floating',
     topBarAutoHide:
       typeof source.topBarAutoHide === 'boolean' ? source.topBarAutoHide : DEFAULT_SETTINGS.topBarAutoHide,
+    topBarMode:
+      source.topBarMode === 'full' || source.topBarMode === 'slim' || source.topBarMode === 'hidden'
+        ? source.topBarMode
+        : source.topBarAutoHide === true
+          ? 'hidden'
+          : 'full',
+    sidebarOpen: source.sidebarOpen === true,
     blockThirdPartyCookies: source.blockThirdPartyCookies === true,
     clearCookiesOnExit: source.clearCookiesOnExit === true,
     cookieKeepSites: Array.isArray(source.cookieKeepSites)

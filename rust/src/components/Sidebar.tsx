@@ -52,7 +52,9 @@ import { TabPreviewCard } from './TabPreviewCard';
 import { SpaceMenu } from './SpaceMenu';
 import { GuideTour, type GuideStep } from './GuideTour';
 import { addSettledBlurListener } from '../utils/settledBlur';
-import { type HoleRect, preparePageUnderlay, prewarmPageUnderlay, refreshPageCapture, removeViewportHole, setPageUnderlay, setViewportHole, useElementHole } from '../hooks/useViewportOverlay';
+import { prewarmPageUnderlay, useElementHole, useViewportCovered, useViewportOverlay } from '../hooks/useViewportOverlay';
+import { layoutStore, useLayoutState } from '../layout/store';
+import { clampWidth } from '../layout/machine';
 
 /** The auto-hide sidebar's slide (keep in step with `.nsb.autohide` in sidebar.css). */
 const SLIDE_IN_MS = 320;
@@ -396,6 +398,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     setIsResizing(true);
     startXRef.current = e.clientX;
     startWidthRef.current = sidebarWidth ?? 240;
+    layoutStore.send('DRAG_START');
   };
 
   useEffect(() => {
@@ -407,15 +410,14 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     // (high-polling mice) would otherwise queue up work and stutter.
     let frame = 0;
     let pendingWidth: number | null = null;
-    const widthAt = (clientX: number) =>
-      Math.max(160, Math.min(520, Math.round(startWidthRef.current + clientX - startXRef.current)));
+    const widthAt = (clientX: number) => clampWidth(startWidthRef.current + clientX - startXRef.current);
 
     const onMouseMove = (e: MouseEvent) => {
       pendingWidth = widthAt(e.clientX);
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (pendingWidth !== null) onUpdateSidebarWidth?.(pendingWidth);
+        if (pendingWidth !== null) layoutStore.send('DRAG_MOVE', { width: pendingWidth });
         pendingWidth = null;
       });
     };
@@ -427,7 +429,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       setIsResizing(false);
       document.body.classList.remove('sidebar-resizing-active');
       const finalWidth = widthAt(e.clientX);
-      onUpdateSidebarWidth?.(finalWidth);
+      layoutStore.send('DRAG_MOVE', { width: finalWidth });
+      layoutStore.send('DRAG_END');
       onUpdateSidebarState({ sidebarWidth: finalWidth });
     };
 
@@ -435,6 +438,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     window.addEventListener('mouseup', onMouseUp);
     return () => {
       cancelAnimationFrame(frame);
+      layoutStore.send('DRAG_END');
       document.body.classList.remove('sidebar-resizing-active');
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -576,225 +580,38 @@ const SidebarImpl: React.FC<SidebarProps> = ({
 
   // An open context menu keeps an auto-hidden sidebar visible.
   // An active drag keeps it visible too.
-  const isOverOrActive = overSidebar || isMenuOrDragOpen || autoHideRevealed || pinnedOpen || guideOpen;
+  const isOverOrActive = overSidebar || isMenuOrDragOpen || autoHideRevealed || guideOpen;
   const visible = sidebarVisibility(autoHide, pointerX, isOverOrActive);
-  // The sidebar shows only once the page under it is clipped (the backend
-  // confirms the hole is applied), so it never appears beneath the page.
-  const [holeReady, setHoleReady] = useState(false);
-  // Over a live page the clip is cut and restored in one step: the page's
-  // window region is set on the app's main thread, which can stall for tens
-  // of ms (a page loading), so a clip animated step by step falls behind the
-  // sidebar's slide and the page draws over it. Instead a snapshot of the
-  // page goes beneath it first, the clip is cut in one step (nothing visibly
-  // changes), and the sidebar slides over the snapshot; closing runs the
-  // same steps backwards.
-  // A page playing video changes every frame: the snapshot the sidebar
-  // slides over must be fresh, or the video beside it showed a frame from up
-  // to a minute ago (or black, with none ready yet). A muted video plays
-  // without the engine reporting audio, so the page is also asked, as the
-  // pointer heads for the left edge, and a fresh capture is started then.
-  const [videoPlaying, setVideoPlaying] = useState<{ tabId: string; playing: boolean } | null>(null);
-  const activeTabForMedia = state.tabs.find((t) => t.id === state.activeTabId);
-  const audioPlaying = Boolean(activeTabForMedia?.hasActiveMedia);
+  // Layout comes from the store (src/layout): open, the sidebar docks
+  // beside the page; the pointer at the edge peeks it over a frozen snapshot
+  // of the page. Nothing is drawn over a live page (DECISIONS D3, D4).
+  const phase = useLayoutState().sidebar.phase;
   useEffect(() => {
-    const api = window.serica;
-    const tabId = state.activeTabId;
-    if (!autoHide || !livePage || !tabId || !api?.onEdgeApproach || !api.getMediaState) return;
-    let alive = true;
-    const check = () => {
-      void api.getMediaState!(tabId)
-        .catch(() => null)
-        .then((r: { isPlaying?: boolean; hasVideo?: boolean } | null) => {
-          const playing = Boolean(r?.isPlaying && r?.hasVideo);
-          if (alive) setVideoPlaying({ tabId, playing });
-          if (alive && playing) refreshPageCapture(tabId);
-        });
-    };
-    check();
-    const off = api.onEdgeApproach((edge) => {
-      if (edge !== 'left') return;
-      if (audioPlayingRef.current) refreshPageCapture(tabId);
-      check();
-    });
-    return () => {
-      alive = false;
-      off?.();
-    };
-  }, [autoHide, livePage, state.activeTabId]);
-  const pagePlaying = audioPlaying || (videoPlaying?.tabId === state.activeTabId && videoPlaying.playing);
-  const audioPlayingRef = useRef(audioPlaying);
-  audioPlayingRef.current = audioPlaying;
-  const pagePlayingRef = useRef(pagePlaying);
-  pagePlayingRef.current = pagePlaying;
-  const instant = Boolean(livePage);
-  const shown = autoHide ? (instant ? holeReady : visible && holeReady) : true;
-
-  // Floating sidebar sits 8px from top/left/bottom so top-bar controls absorb into its toolbar row.
+    if (!autoHide) return;
+    layoutStore.send(visible ? 'HOVER_EDGE' : 'LEAVE');
+  }, [autoHide, visible]);
+  // A peek or a resize draws the sidebar over the page: freeze it meanwhile.
+  useViewportOverlay(Boolean(livePage) && autoHide && (phase === 'peeking' || phase === 'resizing'));
+  const pageCovered = useViewportCovered();
+  const shown = !autoHide || (phase !== 'closed' && phase !== 'closing' && (phase !== 'peeking' || !livePage || pageCovered));
   const webpage = Boolean(onWebpage ?? livePage);
   const edgeInset = SIDEBAR_INSET;
-  const [snap, setSnap] = useState(false);
-  const holeWidth = effWidth + SIDEBAR_INSET + 18;
-  const sbTopPx = () => {
-    const raw = rootRef.current ? parseFloat(getComputedStyle(rootRef.current).top) : NaN;
-    return Number.isFinite(raw) ? Math.max(0, raw) : SIDEBAR_INSET;
+  // The slide (a CSS transform) has finished: the machine settles, and a
+  // closed sidebar gives its room back to the page.
+  const onSlideEnd = (e: React.TransitionEvent<HTMLElement>) => {
+    if (e.target === e.currentTarget && e.propertyName === 'transform') layoutStore.send('ANIMATION_END');
   };
-  const holeShown = useRef(false);
-  const holeSeq = useRef(0);
-  const fitHole = () => {
-    const el = rootRef.current;
-    if (!el) return setViewportHole('sidebar', [0, 0, holeWidth, 100000]);
-    const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-    return setViewportHole('sidebar', [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight], { radius });
-  };
-  useLayoutEffect(() => {
-    if (!autoHide) {
-      if (holeShown.current) removeViewportHole('sidebar');
-      setPageUnderlay('sidebar');
-      holeShown.current = false;
-      setHoleReady(true);
-      return;
-    }
-    const H = 100000;
-    const seq = ++holeSeq.current;
-    const current = () => seq === holeSeq.current;
-    const opening = visible && !holeShown.current;
-    const closing = !visible && holeShown.current;
-    const sbTop = sbTopPx();
-    const sidebarHole: HoleRect = [SIDEBAR_INSET, sbTop, effWidth, Math.max(120, window.innerHeight - sbTop - SIDEBAR_INSET)];
-    if (instant && opening) {
-      void (async () => {
-        const playing = pagePlayingRef.current;
-        const ready = await preparePageUnderlay('sidebar', [0, 0, holeWidth, window.innerHeight], playing ? FRESH_VIDEO_CAPTURE : undefined);
-        if (!current()) return;
-        if (!ready) {
-          // One step: the sidebar is drawn in place (still under the page)
-          // first, then the cut reveals it, so the hole is never empty.
-          setSnap(true);
-          setHoleReady(true);
-          await nextFrames();
-          if (!current()) return;
-          await fitHole();
-          if (current()) setPageUnderlay('sidebar');
-          return;
-        }
-        await setViewportHole('sidebar', [0, 0, holeWidth, H]);
-        if (!current()) return;
-        setSnap(false);
-        setHoleReady(true); // slides in over the snapshot
-        await sleepMs(SLIDE_IN_MS + 40);
-        if (!current()) return;
-        await fitHole();
-        if (current()) setPageUnderlay('sidebar');
-      })();
-    } else if (instant && closing) {
-      void (async () => {
-        const playing = pagePlayingRef.current;
-        const ready = await preparePageUnderlay('sidebar', sidebarHole, playing ? FRESH_VIDEO_CAPTURE : undefined);
-        if (!current()) return;
-        if (!ready) {
-          // One step: the page covers the sidebar again first, then it goes.
-          await setViewportHole('sidebar', [0, 0, 0, 0], { remove: true });
-          if (!current()) return;
-          setPageUnderlay('sidebar');
-          setPageUnderlay('sidebar-lib');
-          setSnap(true);
-          setHoleReady(false);
-          return;
-        }
-        await setViewportHole('sidebar', [0, 0, holeWidth, H]);
-        if (!current()) return;
-        setSnap(false);
-        setHoleReady(false); // slides out over the snapshot
-        await sleepMs(SLIDE_OUT_MS + 20);
-        if (!current()) return;
-        await setViewportHole('sidebar', [0, 0, 0, 0], { remove: true });
-        if (current()) {
-          setPageUnderlay('sidebar');
-          setPageUnderlay('sidebar-lib');
-        }
-      })();
-    } else if (instant) {
-      // A resize while open, or nothing to undo.
-      setPageUnderlay('sidebar');
-      if (visible) {
-        void fitHole().then(() => {
-          if (current()) setHoleReady(true);
-        });
-      } else {
-        setHoleReady(false);
-      }
-    } else if (visible) {
-      // A snapshot slide cut short (the page started playing) leaves none behind.
-      setPageUnderlay('sidebar');
-      const anim = opening ? { from: [0, 0, -24, H] as HoleRect, ms: SLIDE_IN_MS, ease: [0.32, 0.72, 0, 1] as [number, number, number, number], lead: 8 } : undefined;
-      void setViewportHole('sidebar', [0, 0, holeWidth, H], anim).then(async () => {
-        if (!current()) return;
-        setHoleReady(true);
-        await sleepMs((anim?.ms ?? 0) + 40);
-        if (current()) await fitHole();
-      });
-    } else {
-      setPageUnderlay('sidebar');
-      setHoleReady(false);
-      if (holeShown.current) {
-        void setViewportHole('sidebar', [0, 0, -24, H], { from: [0, 0, holeWidth, H], ms: SLIDE_OUT_MS, ease: [0.4, 0, 0.2, 1], lead: -12, remove: true });
-      }
-    }
-    holeShown.current = visible;
-  }, [autoHide, visible, holeWidth, effWidth, instant]);
-  useEffect(
-    () => () => {
-      removeViewportHole('sidebar');
-      setPageUnderlay('sidebar');
-    },
-    [],
-  );
-  // The fitted cut-out follows the window's height once the sidebar has settled open.
-  useEffect(() => {
-    if (!autoHide || !visible || !holeReady) return;
-    let raf = 0;
-    const onResize = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => void fitHole());
-    };
-    window.addEventListener('resize', onResize);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', onResize);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoHide, visible, holeReady]);
 
   // Opening or closing the Library changes the sidebar's width, and the page's
   // cut-out has to follow. The strip between the two widths is covered with a
   // capture of the page first, so for the moment the sidebar and the cut-out
   // disagree it shows the page, never the empty (black) page area.
-  const libSeq = useRef(0);
   const openLibrary = async (next: boolean) => {
-    const seq = ++libSeq.current;
-    const el = rootRef.current;
-    const base = sidebarWidth ?? 240;
-    const to = next ? Math.max(base, LIBRARY_WIDTH) : base;
-    if (!autoHide || !instant || !shown || !el || el.offsetWidth === to) {
-      setLibraryOpen(next);
-      return;
-    }
-    const from = el.offsetWidth;
-    const lo = Math.min(from, to);
-    const hi = Math.max(from, to);
-    const sbTop = sbTopPx();
-    await preparePageUnderlay('sidebar-lib', [el.offsetLeft + lo - 2, sbTop, hi - lo + 4, Math.max(120, window.innerHeight - sbTop - SIDEBAR_INSET)]);
-    if (seq !== libSeq.current) return;
-    if (next) {
-      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-      await setViewportHole('sidebar', [el.offsetLeft, el.offsetTop, to, el.offsetHeight], { radius });
-      if (seq !== libSeq.current || !holeShown.current) return;
-    }
     setLibraryOpen(next);
-    await sleepMs(260);
-    if (seq === libSeq.current) setPageUnderlay('sidebar-lib');
   };
-  useEffect(() => () => setPageUnderlay('sidebar-lib'), []);
+  // The Library is wider than the sidebar (or opens beside the rail) and
+  // covers part of the page: the page is frozen while it's open.
+  useViewportOverlay(Boolean(livePage) && libraryOpen && (!autoHide || LIBRARY_WIDTH > (sidebarWidth ?? 240)));
   // When sidebar closes, reset Library so reopening always shows the tabs list.
   useEffect(() => {
     if (!shown && libraryOpen) setLibraryOpen(false);
@@ -811,29 +628,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [libraryOpen]);
-
-  // When Library opens from the docked collapsed rail over a live webpage,
-  // punch a viewport hole for the 380px Library panel so the page doesn't cover it.
-  useLayoutEffect(() => {
-    if (autoHide || !livePage || !libraryOpen) {
-      removeViewportHole('sidebar-lib-panel');
-      return;
-    }
-    const lib = rootRef.current?.querySelector<HTMLElement>('.lib');
-    if (!lib) return;
-    const syncHole = () => {
-      const r = lib.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      const radius = parseFloat(getComputedStyle(lib).borderTopLeftRadius) || 0;
-      void setViewportHole('sidebar-lib-panel', [r.left, r.top, r.width, r.height], { radius });
-    };
-    syncHole();
-    window.addEventListener('resize', syncHole);
-    return () => {
-      window.removeEventListener('resize', syncHole);
-      removeViewportHole('sidebar-lib-panel');
-    };
-  }, [autoHide, livePage, libraryOpen]);
 
   // The top bar's left buttons (sidebar toggle, back/forward/reload/home,
   // new tab) move into the open sidebar's toolbar row. Clear absorption
@@ -881,25 +675,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     onRequestClose?.();
   }, [onRequestClose]);
 
-  // A pinned-open sidebar closes on Escape or a press outside it.
-  useEffect(() => {
-    if (!pinnedOpen) return;
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Element | null;
-      if (t?.closest('.nsb, .nsb-menu, .nsb-preview, .guide-card, [data-sidebar-toggle]')) return;
-      onRequestClose?.();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onRequestClose?.();
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [pinnedOpen, onRequestClose]);
-
   // Over a live page the UI gets no pointer events (the page is a separate
   // native window), so it cannot see the pointer leave the sidebar or click
   // the page. While the sidebar is open there, the OS cursor is polled: once
@@ -932,47 +707,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     }
     setGuideOpen(true);
   }, [shown]);
-  useEffect(() => {
-    if (!autoHide || !shown || !livePage || !window.serica?.uiCursor) return;
-    let alive = true;
-    let timer = 0;
-    let armed = false;
-    let outsideSince: number | null = null;
-    const insideUi = (x: number, y: number) => {
-      const sb = rootRef.current?.getBoundingClientRect();
-      if (sb && x <= sb.right + 4 && y >= sb.top - 4 && y <= sb.bottom + 4) return true;
-      for (const el of document.querySelectorAll('.nsb-menu, .nsb-preview')) {
-        const r = el.getBoundingClientRect();
-        if (x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) return true;
-      }
-      return false;
-    };
-    const tick = async () => {
-      const c = await window.serica!.uiCursor!().catch(() => null);
-      if (!alive) return;
-      const k = c && c[2] > 0 ? window.innerWidth / c[2] : 0;
-      const inside = c !== null && k > 0 && insideUi(c[0] * k, c[1] * k);
-      const now = performance.now();
-      if (inside || busyRef.current) {
-        armed = armed || inside;
-        outsideSince = null;
-      } else if (armed) {
-        if (outsideSince === null) {
-          outsideSince = now;
-          prewarmPageUnderlay(); // for the slide out
-        } else if (now - outsideSince >= HIDE_DELAY_MS) {
-          dismiss();
-          return;
-        }
-      }
-      timer = window.setTimeout(tick, 40);
-    };
-    timer = window.setTimeout(tick, 40);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [autoHide, shown, livePage, effWidth, edgeInset, dismiss]);
   const hidePreview = preview.hide;
   const previewKey = preview.state?.target.key;
   useEffect(() => {
@@ -1581,7 +1315,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     drag.dragging ? 'dragging' : '',
     autoHide ? 'autohide' : '',
     webpage ? 'on-webpage' : '',
-    snap ? 'nsb-snap' : '',
     shown ? 'visible' : 'hidden',
     className ?? '',
   ]
@@ -1656,6 +1389,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       <aside
         ref={rootRef}
         className={rootClass}
+        onTransitionEnd={onSlideEnd}
         aria-label="Sidebar"
         aria-hidden={!shown}
         style={{
