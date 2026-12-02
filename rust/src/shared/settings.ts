@@ -14,14 +14,30 @@ import {
 
 export type { CustomSpaceThemePreset, SpaceTheme, SpaceThemesMap };
 
-export type SearchEngineId = 'google' | 'duckduckgo' | 'bing' | 'brave';
+export type SearchEngineId =
+  | 'google'
+  | 'perplexity'
+  | 'kagi'
+  | 'duckduckgo'
+  | 'brave'
+  | 'bing'
+  | 'ecosia'
+  | 'startpage'
+  | 'qwant'
+  | 'yahoo';
 
 export const SEARCH_ENGINES: Readonly<Record<SearchEngineId, { readonly label: string; readonly prefix: string }>> =
   Object.freeze({
     google: Object.freeze({ label: 'Google', prefix: 'https://www.google.com/search?q=' }),
+    perplexity: Object.freeze({ label: 'Perplexity', prefix: 'https://www.perplexity.ai/search?q=' }),
+    kagi: Object.freeze({ label: 'Kagi', prefix: 'https://kagi.com/search?q=' }),
     duckduckgo: Object.freeze({ label: 'DuckDuckGo', prefix: 'https://duckduckgo.com/?q=' }),
-    bing: Object.freeze({ label: 'Bing', prefix: 'https://www.bing.com/search?q=' }),
     brave: Object.freeze({ label: 'Brave Search', prefix: 'https://search.brave.com/search?q=' }),
+    bing: Object.freeze({ label: 'Bing', prefix: 'https://www.bing.com/search?q=' }),
+    ecosia: Object.freeze({ label: 'Ecosia', prefix: 'https://www.ecosia.org/search?q=' }),
+    startpage: Object.freeze({ label: 'Startpage', prefix: 'https://www.startpage.com/do/search?query=' }),
+    qwant: Object.freeze({ label: 'Qwant', prefix: 'https://www.qwant.com/?q=' }),
+    yahoo: Object.freeze({ label: 'Yahoo', prefix: 'https://search.yahoo.com/search?p=' }),
   });
 
 export type ReducedEffectsMode = 'auto' | 'on' | 'off';
@@ -129,6 +145,8 @@ export interface BrowserSettings {
   textScale: number;
   /** Widgets and clock on the new-tab page. */
   homeWidgets: HomeWidgets;
+  /** Whether the homepage greeting headline is shown above search. */
+  homeGreeting: boolean;
   /** What fills the new-tab page. */
   homeBackground: HomeBackground;
   /** Version of the setup screen last completed (0: never). */
@@ -466,6 +484,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   sidebarWidth: 240,
   textScale: 1,
   homeWidgets: DEFAULT_HOME_WIDGETS,
+  homeGreeting: true,
   homeBackground: DEFAULT_HOME_BACKGROUND,
   setupVersion: 0,
   tourDone: false,
@@ -505,6 +524,66 @@ function encodeQuery(query: string): string {
 export function buildSearchUrl(engine: SearchEngineId, query: string): string {
   const id: SearchEngineId = isSearchEngineId(engine) ? engine : DEFAULT_SETTINGS.searchEngine;
   return SEARCH_ENGINES[id].prefix + encodeQuery(query);
+}
+
+const MEDIA_SITE_DOMAINS = [
+  'youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+  'twitch.tv',
+  'netflix.com',
+  'primevideo.com',
+  'disneyplus.com',
+  'hulu.com',
+  'max.com',
+  'hbomax.com',
+  'crunchyroll.com',
+  'vimeo.com',
+  'dailymotion.com',
+  'bilibili.com',
+  'kick.com',
+  'rumble.com',
+  'nebula.tv',
+  'floatplane.com',
+  'plex.tv',
+  'spotify.com',
+  'soundcloud.com',
+  'hotstar.com',
+  'jiocinema.com',
+  'sonyliv.com',
+  'zee5.com',
+  'peacocktv.com',
+  'paramountplus.com',
+  'mubi.com',
+  'criterionchannel.com',
+  'dropout.tv',
+  'curiositystream.com',
+  'ted.com',
+  'loom.com',
+  'streamable.com',
+  'odysee.com',
+  'tubitv.com',
+  'pluto.tv',
+  'fubo.tv',
+  'sling.com',
+  'tv.apple.com',
+  'music.apple.com',
+];
+
+export function isMediaSiteUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (MEDIA_SITE_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`))) return true;
+    if (host.startsWith('amazon.') || host.includes('.amazon.')) {
+      const p = parsed.pathname.toLowerCase();
+      return p.startsWith('/gp/video') || p.startsWith('/prime-video');
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeSearchEngine(value: unknown): SearchEngineId {
@@ -612,6 +691,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     sidebarAutoHide: boolOr(source.sidebarAutoHide, DEFAULT_SETTINGS.sidebarAutoHide),
     textScale: normalizeTextScale(source.textScale),
     homeWidgets: normalizeHomeWidgets(source.homeWidgets),
+    homeGreeting: boolOr(source.homeGreeting, DEFAULT_SETTINGS.homeGreeting),
     homeBackground: normalizeHomeBackground(source.homeBackground),
     setupVersion: typeof source.setupVersion === 'number' && Number.isFinite(source.setupVersion) ? Math.max(0, Math.floor(source.setupVersion)) : 0,
     tourDone: source.tourDone === true,

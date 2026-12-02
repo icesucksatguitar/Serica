@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Search, Shield } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Globe, History, Search, Shield } from 'lucide-react';
 import {
   DEFAULT_HOME_BACKGROUND,
   DEFAULT_HOME_WIDGETS,
   DEFAULT_UI_SCALE,
+  SEARCH_ENGINES,
   buildSearchUrl,
   homeBackgroundCss,
   homeRow,
@@ -13,12 +14,15 @@ import {
   type UiScale,
   type WidgetSize,
 } from '../shared/settings';
+import type { HistoryEntry, TabState } from '../types';
+import { rankUrlSuggestions, resolveAddressInput } from '../utils/urlAutocomplete';
 import { WidgetView, widgetMeta } from './home/widgets';
 import { hexLuminance } from '../shared/spaceTheme';
 
 interface HomescreenProps {
   onNavigate: (url: string) => void;
   onOpenCommandBar?: () => void;
+  tabs?: TabState[];
   widgets?: HomeWidgets;
   onUpdateWidgets?: (next: HomeWidgets) => void;
   background?: HomeBackground;
@@ -27,6 +31,13 @@ interface HomescreenProps {
   dockVisible?: boolean;
   /** The name the greeting uses. */
   userName?: string;
+  /** Toggle greeting visibility (Settings › Appearance › New tab). */
+  showGreeting?: boolean;
+  /** Visible canvas insets so the greeting sits dead-center between chrome margins. */
+  insetLeft?: number;
+  insetRight?: number;
+  insetTop?: number;
+  insetBottom?: number;
   /** The magnifier that opens into a search field (sidebar layout; top tabs have the address bar). */
   searchTrigger?: boolean;
   /** Trackers Serica Shields has blocked, shown at the bottom centre. */
@@ -37,14 +48,6 @@ interface HomescreenProps {
    */
   searchBox?: boolean;
   searchEngine?: SearchEngineId;
-}
-
-/** What was typed, as an address: a URL, a host, or a search. */
-function toAddress(input: string, engine: SearchEngineId): string {
-  const t = input.trim();
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^(about|serica|neutrino):/i.test(t)) return t;
-  if (!/\s/.test(t) && (/^[^/]+\.[a-z]{2,}(?::\d+)?(\/.*)?$/i.test(t) || /^localhost(:\d+)?(\/.*)?$/i.test(t))) return `https://${t}`;
-  return buildSearchUrl(engine, t);
 }
 
 /** The bundled Serica Special artworks (oil-pastel re-paintings of 1789-1794 scenes). */
@@ -177,29 +180,110 @@ function useMinute(): Date {
  * circle to the full bar on a spring, so the circle becomes the field rather
  * than being swapped for it. Escape or leaving it empty closes it again.
  */
-const HomeSearch: React.FC<{ onSubmit: (text: string) => void; openSignal: number; seed: string; startOpen?: boolean }> = ({ onSubmit, openSignal, seed, startOpen = false }) => {
+const HomeSearch: React.FC<{
+  onSubmit: (url: string) => void;
+  openSignal: number;
+  seed: string;
+  startOpen?: boolean;
+  searchEngine?: SearchEngineId;
+  tabs?: TabState[];
+}> = ({ onSubmit, openSignal, seed, startOpen = false, searchEngine = 'google', tabs = [] }) => {
   const [open, setOpen] = useState(startOpen);
   const [text, setText] = useState('');
+  const [historyRows, setHistoryRows] = useState<HistoryEntry[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (!openSignal) return;
     setOpen(true);
     setText((t) => t + seed);
   }, [openSignal, seed]);
+
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   }, [open]);
+
+  useEffect(() => {
+    const q = text.trim();
+    if (!open || !q || !window.serica?.historySuggest) {
+      setHistoryRows([]);
+      return;
+    }
+    let alive = true;
+    const t = window.setTimeout(() => {
+      void window.serica?.historySuggest?.(q, 6)
+        .then((rows) => {
+          if (alive && Array.isArray(rows)) setHistoryRows(rows);
+        })
+        .catch(() => {});
+    }, 55);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [open, text]);
+
+  const ranked = useMemo(
+    () => rankUrlSuggestions({ query: text, history: historyRows, tabs, limit: 5 }),
+    [text, historyRows, tabs],
+  );
+  const trimmed = text.trim();
+  const engineMeta = SEARCH_ENGINES[searchEngine] ?? SEARCH_ENGINES.google;
+  const rows = useMemo(() => {
+    if (!trimmed) return [];
+    const list: Array<{ id: string; title: string; subtitle: string; url: string; kind: 'history' | 'tab' | 'site' | 'search' }> =
+      ranked.suggestions.map((s) => ({
+        id: s.id,
+        title: s.title,
+        subtitle: s.subtitle,
+        url: s.url,
+        kind: s.kind,
+      }));
+    const searchUrl = buildSearchUrl(searchEngine, trimmed);
+    if (!list.some((r) => r.url === searchUrl)) {
+      list.push({
+        id: 'home-search-engine',
+        title: `Search "${trimmed}"`,
+        subtitle: engineMeta.label,
+        url: searchUrl,
+        kind: 'search',
+      });
+    }
+    return list;
+  }, [trimmed, ranked.suggestions, searchEngine, engineMeta.label]);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [text]);
+
   const close = () => {
     setText('');
+    setSelectedIdx(0);
     if (!startOpen) setOpen(false);
   };
+
+  const commit = (overrideUrl?: string) => {
+    if (overrideUrl) {
+      onSubmit(overrideUrl);
+      return;
+    }
+    if (!trimmed) return;
+    const chosen = rows[selectedIdx];
+    if (chosen) {
+      onSubmit(chosen.url);
+      return;
+    }
+    onSubmit(resolveAddressInput(trimmed, searchEngine, ranked.topCompletionUrl ? `https://${ranked.topCompletionUrl}` : null));
+  };
+
   return (
     <form
       className={`home-search${open ? ' open' : ''}`}
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
-        if (text.trim()) onSubmit(text.trim());
+        commit();
       }}
     >
       <div className="home-search-surface" aria-hidden="true" />
@@ -212,27 +296,75 @@ const HomeSearch: React.FC<{ onSubmit: (text: string) => void; openSignal: numbe
         onClick={() => setOpen(true)}
         onFocus={() => setOpen(true)}
       >
-        <Search size={18} strokeWidth={2} aria-hidden="true" />
+        <Search size={15} strokeWidth={1.35} aria-hidden="true" />
       </button>
-      <input
-        ref={inputRef}
-        className="home-search-input"
-        type="text"
-        value={text}
-        tabIndex={open ? 0 : -1}
-        placeholder="Search or enter address"
-        spellCheck={false}
-        autoComplete="off"
-        aria-label="Search or enter address"
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
-          }
-        }}
-        onBlur={() => !text && !startOpen && setOpen(false)}
-      />
+      <div className="home-search-field">
+        {open && ranked.ghostSuffix && (
+          <div className="home-search-ghost" aria-hidden="true">
+            <span className="home-search-ghost-typed">{text}</span>
+            <span className="home-search-ghost-fill">{ranked.ghostSuffix}</span>
+          </div>
+        )}
+        <input
+          ref={inputRef}
+          className="home-search-input"
+          type="text"
+          value={text}
+          tabIndex={open ? 0 : -1}
+          placeholder={`Search ${engineMeta.label} or enter address`}
+          spellCheck={false}
+          autoComplete="off"
+          aria-label="Search or enter address"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              close();
+            } else if (
+              (e.key === 'Tab' || (e.key === 'ArrowRight' && e.currentTarget.selectionStart === text.length)) &&
+              ranked.ghostSuffix
+            ) {
+              e.preventDefault();
+              setText(ranked.topCompletionUrl ?? text + ranked.ghostSuffix);
+            } else if (e.key === 'ArrowDown' && rows.length > 0) {
+              e.preventDefault();
+              setSelectedIdx((i) => (i + 1) % rows.length);
+            } else if (e.key === 'ArrowUp' && rows.length > 0) {
+              e.preventDefault();
+              setSelectedIdx((i) => (i - 1 + rows.length) % rows.length);
+            }
+          }}
+          onBlur={(e) => {
+            const next = e.relatedTarget as HTMLElement | null;
+            if (next?.closest('.home-search-suggest')) return;
+            if (!text && !startOpen) setOpen(false);
+          }}
+        />
+      </div>
+      {open && rows.length > 0 && (
+        <div className="home-search-suggest" role="listbox" aria-label="Suggestions">
+          {rows.map((r, idx) => (
+            <button
+              key={r.id}
+              type="button"
+              role="option"
+              aria-selected={idx === selectedIdx}
+              className={`home-suggest-row${idx === selectedIdx ? ' active' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                commit(r.url);
+              }}
+              onMouseEnter={() => setSelectedIdx(idx)}
+            >
+              <span className="home-suggest-icon">
+                {r.kind === 'history' ? <History size={13} strokeWidth={1.6} /> : r.kind === 'search' ? <Search size={13} strokeWidth={1.6} /> : <Globe size={13} strokeWidth={1.6} />}
+              </span>
+              <span className="home-suggest-title">{r.title}</span>
+              <span className="home-suggest-sub">{r.subtitle}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </form>
   );
 };
@@ -283,16 +415,22 @@ const HomeWidgetRow: React.FC<{ widgets: HomeWidgets; onUpdate: (next: HomeWidge
 export const Homescreen: React.FC<HomescreenProps> = ({
   onNavigate,
   onOpenCommandBar,
+  tabs = [],
   widgets = DEFAULT_HOME_WIDGETS,
   onUpdateWidgets,
   background = DEFAULT_HOME_BACKGROUND,
   uiScale = DEFAULT_UI_SCALE,
   dockVisible = false,
   userName,
+  showGreeting = true,
+  insetLeft = 0,
+  insetRight = 0,
+  insetTop = 0,
+  insetBottom = 0,
   searchTrigger = true,
   shieldsBlocked,
   searchBox = false,
-  searchEngine,
+  searchEngine = 'google',
 }) => {
   const showSearch = searchTrigger || searchBox;
   // The greeting, search and widgets rise in once per session. Every later
@@ -303,7 +441,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     const t = window.setTimeout(() => root.setAttribute('data-home-seen', ''), 1200);
     return () => window.clearTimeout(t);
   }, []);
-  const submit = (text: string) => onNavigate(searchEngine ? toAddress(text, searchEngine) : text);
+  const submit = (target: string) => onNavigate(resolveAddressInput(target, searchEngine));
   const now = useMinute();
   const themeDark = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== 'light';
   const lightInk = wantsLightInk(background, themeDark);
@@ -331,25 +469,72 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   const greeting = greetingFor(now, userName);
 
   return (
-    <div className={`home2 home3${dockVisible ? ' with-dock' : ''}`} data-ink={lightInk ? 'light' : 'dark'} data-bg={background.mode}>
+    <div
+      className={`home2 home3${dockVisible ? ' with-dock' : ''}`}
+      data-ink={lightInk ? 'light' : 'dark'}
+      data-bg={background.mode}
+      style={
+        {
+          '--home-l': `${insetLeft}px`,
+          '--home-r': `${insetRight}px`,
+          '--home-t': `${insetTop}px`,
+          '--home-b': `${insetBottom}px`,
+        } as React.CSSProperties
+      }
+    >
       <HomeBackdrop bg={background} />
 
-      {/* The greeting sits at the true centre of the page; search and widgets hang below it. */}
+      {/* Centered strictly within the open canvas bounds; greeting or search sits dead center. */}
       <div className="home-center">
         <div className="home-anchor">
-          <h1 className="home-greeting">
-            {greeting.part}
-            {greeting.who && (
-              <>
-                ,{' '}
-                <span className="home-greeting-name">{greeting.who}</span>
-              </>
-            )}
-          </h1>
-          <div className="home-below">
-            {showSearch && <HomeSearch onSubmit={submit} openSignal={openSignal} seed={seed} startOpen={searchBox} />}
-            {widgets.enabled && onUpdateWidgets && <HomeWidgetRow widgets={widgets} onUpdate={onUpdateWidgets} onOpen={onNavigate} scale={uiScale.widgets} />}
-          </div>
+          {showGreeting ? (
+            <>
+              <h1 className="home-greeting">
+                {greeting.part}
+                {greeting.who && (
+                  <>
+                    ,{' '}
+                    <span className="home-greeting-name">{greeting.who}</span>
+                  </>
+                )}
+              </h1>
+              <div className="home-below">
+                {showSearch && (
+                  <HomeSearch
+                    onSubmit={submit}
+                    openSignal={openSignal}
+                    seed={seed}
+                    startOpen={searchBox}
+                    searchEngine={searchEngine}
+                    tabs={tabs}
+                  />
+                )}
+                {widgets.enabled && onUpdateWidgets && (
+                  <HomeWidgetRow widgets={widgets} onUpdate={onUpdateWidgets} onOpen={onNavigate} scale={uiScale.widgets} />
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              {showSearch ? (
+                <HomeSearch
+                  onSubmit={submit}
+                  openSignal={openSignal}
+                  seed={seed}
+                  startOpen={searchBox}
+                  searchEngine={searchEngine}
+                  tabs={tabs}
+                />
+              ) : (
+                <div className="home-greeting-placeholder" aria-hidden="true" />
+              )}
+              {widgets.enabled && onUpdateWidgets && (
+                <div className="home-below">
+                  <HomeWidgetRow widgets={widgets} onUpdate={onUpdateWidgets} onOpen={onNavigate} scale={uiScale.widgets} />
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
 

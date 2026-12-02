@@ -205,6 +205,9 @@ export function useBrowser() {
         window.dispatchEvent(new CustomEvent('serica:open-vpn'));
         return;
       }
+      if (/^https?:\/\//i.test(url.trim())) {
+        window.dispatchEvent(new CustomEvent('serica:navigating', { detail: { url: url.trim() } }));
+      }
     }
     window.serica?.navigate(url);
   }, []);
@@ -225,8 +228,8 @@ export function useBrowser() {
     return window.serica?.cycleTab?.(direction);
   }, []);
 
-  const selectTab = useCallback((tabId: string) => {
-    window.serica?.selectTab(tabId);
+  const selectTab = useCallback((tabId: string, opts?: { keepUiFocus?: boolean }) => {
+    window.serica?.selectTab(tabId, opts?.keepUiFocus);
     setState((prev) => ({
       ...prev,
       activeTabId: tabId,

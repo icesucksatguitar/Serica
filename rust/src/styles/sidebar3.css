@@ -128,8 +128,88 @@
   }
 }
 
-/* The active tab is marked by its selected fill alone (its side stripe was
-   removed from sidebar.css). Labels and hints use the muted ink (AA). */
+[data-theme="light"] .nsb-flow-pill {
+  background: rgba(0, 0, 0, 0.065);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+.nsb-pane.current .nsb-tab.active,
+[data-theme='light'] .nsb-pane.current .nsb-tab.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Collapsed icon rail: outranks theme.css `.arc-app-shell .nsb.app-sidebar`
+   (top: 0; left: 0) so the rail docks below the top bar and beside the framed page. */
+.arc-app-shell .nsb.app-sidebar.collapsed,
+.nsb.collapsed {
+  top: var(--sb-top, 40px);
+  bottom: var(--shell-pad, 8px);
+  left: var(--shell-pad, 8px);
+  width: var(--nsb-width-collapsed);
+  height: auto;
+  padding: 10px 6px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+[data-theme='light'] .arc-app-shell .nsb.app-sidebar.collapsed,
+[data-theme='light'] .nsb.collapsed {
+  box-shadow: 0 8px 24px rgba(20, 20, 30, 0.1);
+}
+.nsb.collapsed .nsb-header {
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  gap: 6px;
+}
+.nsb.collapsed .nsb-space-title {
+  flex: none;
+  justify-content: center;
+  padding: 0;
+  gap: 0;
+}
+.nsb.collapsed .nsb-header-actions {
+  opacity: 1;
+  justify-content: center;
+}
+.nsb.collapsed .nsb-top-apps {
+  flex-direction: column;
+  align-items: stretch;
+}
+.nsb.collapsed .nsb-favorites {
+  grid-template-columns: 1fr;
+  width: 100%;
+}
+.nsb.collapsed .nsb-fav {
+  width: 100%;
+  height: 34px;
+}
+.nsb.collapsed .nsb-apps-add {
+  width: 100%;
+  height: 32px;
+}
+.nsb.collapsed .nsb-tab,
+.nsb.collapsed .nsb-new-tab,
+.nsb.collapsed .nsb-folder-header {
+  justify-content: center;
+  padding: 0;
+  gap: 0;
+}
+.nsb.collapsed .nsb-foot-spacer {
+  display: none;
+}
+
+/* Collapsed rail keeps Library usable if triggered by shortcut or state. */
+.nsb.collapsed .lib {
+  top: 0;
+  left: 0;
+  width: 380px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+}
 .nsb-pinned-section-label {
   color: var(--ui-fg-muted);
 }
@@ -158,7 +238,7 @@
   border: 0;
   border-radius: 14px;
   box-shadow: 0 0 0 1px var(--ui-line), 0 18px 48px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
-  padding-top: calc(var(--topbar-h, 35px) + 8px);
+  padding-top: calc(var(--topbar-h, 40px) + 8px);
   overflow: hidden;
 }
 [data-theme='light'] .nsb.autohide {
@@ -168,7 +248,8 @@
   transform: translate3d(calc(-100% - 40px), 0, 0);
 }
 .nsb.autohide .nsb-chrome-row {
-  height: calc(var(--topbar-h, 35px) + 4px);
+  display: block;
+  height: calc(var(--topbar-h, 40px) + 4px);
   border-bottom: 0;
 }
 
@@ -275,17 +356,46 @@
   min-height: 0;
   padding: 8px 8px 8px 0;
 }
+.lib-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.lib-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-fg) 6%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+  color: var(--ui-fg-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex: none;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.lib-back-btn:hover {
+  background: var(--ui-hover);
+  color: var(--ui-fg);
+}
 .lib-search {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
+  min-width: 0;
   height: 36px;
   padding: 0 12px;
   border-radius: 10px;
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--ui-line);
   color: var(--ui-fg-muted);
-  flex: none;
 }
 .lib-search:focus-within {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 35%, transparent);

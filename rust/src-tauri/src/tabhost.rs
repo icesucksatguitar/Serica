@@ -108,15 +108,93 @@ pub fn pip_enter_js() -> String {
   {MEDIA_FIND_JS}
   if (document.pictureInPictureElement) return true;
   if (!document.pictureInPictureEnabled) return false;
-  const vs = __sericaMedia().filter((v) => v.tagName === 'VIDEO' && !v.paused && !v.ended && v.readyState >= 2);
+  const vs = __sericaMedia().filter((v) =>
+    v.tagName === 'VIDEO' &&
+    !v.paused &&
+    !v.ended &&
+    v.readyState >= 2 &&
+    !v.muted &&
+    (v.volume ?? 1) > 0 &&
+    !v.loop &&
+    (v.duration === Infinity || isNaN(v.duration) || v.duration >= 15)
+  );
   if (!vs.length) return false;
   vs.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
   const v = vs[0];
-  if (v.clientWidth * v.clientHeight < 200 * 112) return false;
+  if (v.clientWidth * v.clientHeight < 260 * 146) return false;
   if (v.disablePictureInPicture) v.disablePictureInPicture = false;
   try {{ await v.requestPictureInPicture(); return true; }} catch (e) {{ return false; }}
 }})()"#
     )
+}
+
+/// Hosts that are dedicated video/streaming/media destinations where
+/// auto Picture-in-Picture miniplayer makes sense when leaving an actively playing tab.
+pub fn is_media_site(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    let Some(host) = parsed.host_str().map(|h| h.to_ascii_lowercase()) else {
+        return false;
+    };
+    let matches_domain = |domain: &str| host == domain || host.ends_with(&format!(".{domain}"));
+    const MEDIA_DOMAINS: &[&str] = &[
+        "youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "twitch.tv",
+        "netflix.com",
+        "primevideo.com",
+        "disneyplus.com",
+        "hulu.com",
+        "max.com",
+        "hbomax.com",
+        "crunchyroll.com",
+        "vimeo.com",
+        "dailymotion.com",
+        "bilibili.com",
+        "kick.com",
+        "rumble.com",
+        "nebula.tv",
+        "floatplane.com",
+        "plex.tv",
+        "spotify.com",
+        "soundcloud.com",
+        "hotstar.com",
+        "jiocinema.com",
+        "sonyliv.com",
+        "zee5.com",
+        "peacocktv.com",
+        "paramountplus.com",
+        "mubi.com",
+        "criterionchannel.com",
+        "dropout.tv",
+        "curiositystream.com",
+        "ted.com",
+        "loom.com",
+        "streamable.com",
+        "odysee.com",
+        "tubitv.com",
+        "pluto.tv",
+        "fubo.tv",
+        "sling.com",
+        "tv.apple.com",
+        "music.apple.com",
+    ];
+    if MEDIA_DOMAINS.iter().any(|d| matches_domain(d)) {
+        return true;
+    }
+    // Amazon Prime Video pages hosted under regional amazon.* domains.
+    if host.contains(".amazon.") || host.starts_with("amazon.") {
+        let p = parsed.path().to_ascii_lowercase();
+        if p.starts_with("/gp/video") || p.starts_with("/prime-video") {
+            return true;
+        }
+    }
+    false
 }
 
 /// Brings a picture-in-picture video back into its page. Runs right as the tab
@@ -215,6 +293,8 @@ pub struct TabHost {
     #[cfg(windows)]
     pub clipper: std::sync::Arc<crate::clip_win::Clipper>,
     pub bounds: Option<Bounds>,
+    /// Outer corner radius (CSS px) applied to the framed webpage HWND.
+    pub corner_radius: f64,
     /// False while a UI overlay covers the viewport.
     pub visible: bool,
     pub active: Option<String>,
@@ -500,6 +580,7 @@ impl TabHost {
             #[cfg(windows)]
             clipper: crate::clip_win::Clipper::new(),
             bounds: None,
+            corner_radius: 0.0,
             visible: true,
             active: None,
             split: None,
@@ -522,8 +603,11 @@ impl TabHost {
 
     fn browser_args(&self) -> String {
         // Background services Serica doesn't use: each costs memory, wakeups or network.
+        // Disable DirectComposition hardware video overlays (MPO planes) so HTML5 video stays
+        // in Chromium's main compositor surface—preventing tear/distortion against GDI SetWindowRgn
+        // cuts and avoiding blank frames during CapturePreview.
         let mut args = String::from(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,InterestFeedContentSuggestions,SpareRendererForSitePerProcess --no-pings",
+            "--disable-direct-composition-video-overlays --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,InterestFeedContentSuggestions,SpareRendererForSitePerProcess --no-pings",
         );
         // Thin overlay scrollbars on pages (shown while scrolling), as in Edge
         // and Chrome on Windows 11, instead of the classic always-on track.
@@ -666,6 +750,7 @@ impl TabHost {
             profile: String,
             zoom: f64,
             private: bool,
+            audible: bool,
         }
         let (wants, active, auto_pip, text_scale, split): (HashMap<String, Want>, Option<String>, bool, f64, Option<crate::model::Split>) = {
             let s = app.store.lock();
@@ -680,6 +765,7 @@ impl TabHost {
                         live: t.wants_webview(),
                         profile: s.space_profile(&t.space_id),
                         private: t.private,
+                        audible: t.has_active_media,
                         // Zoom is per site; other pages keep the tab's own.
                         zoom: if crate::settings::zoom_site(&t.url).is_some() {
                             s.settings.zoom_for(&t.url)
@@ -755,23 +841,13 @@ impl TabHost {
                 }
             }
         }
+        // Pass 1: show incoming views before hiding outgoing views so tab switches
+        // never expose the underlying empty stage for a split second.
         for (id, v) in host.views.iter_mut() {
             if v.detached {
                 continue;
             }
             let should_show = visible && on_screen(id);
-            // Leaving a playing video for another tab: keep watching it in a
-            // mini player (also when the page was under a dialog at the time,
-            // e.g. switching from the command bar). Not when UI only covers
-            // the page for a moment: the tab is still the one in use.
-            // Not gated on the tab's audio flag (WebView2's "playing audio"):
-            // a muted or silent video never sets it, which made the mini player
-            // appear only some of the time. The script itself looks for a
-            // playing video and does nothing when there is none.
-            #[cfg(windows)]
-            if auto_pip && previous.as_ref() == Some(id) && active.as_ref() != Some(id) && !should_show {
-                Self::pip_on_leave(app, id.clone(), v.webview.clone());
-            }
             if should_show {
                 if let Some(b) = pane(id) {
                     Self::apply_bounds(&v.webview, b);
@@ -792,7 +868,25 @@ impl TabHost {
                     #[cfg(windows)]
                     crate::webview_win::media_eval(&v.webview, id.clone(), PIP_EXIT_JS.to_string(), false, |_| {});
                 }
-            } else if v.shown {
+            }
+        }
+        // Pass 2: trigger miniplayer only on dedicated media sites with active media,
+        // snapshot the leaving tab, and hide outgoing views.
+        for (id, v) in host.views.iter_mut() {
+            if v.detached {
+                continue;
+            }
+            let should_show = visible && on_screen(id);
+            #[cfg(windows)]
+            if auto_pip
+                && previous.as_ref() == Some(id)
+                && active.as_ref() != Some(id)
+                && !should_show
+                && wants.get(id).is_some_and(|w| w.audible && is_media_site(&w.url))
+            {
+                Self::pip_on_leave(app, id.clone(), v.webview.clone());
+            }
+            if !should_show && v.shown {
                 // Snapshot the page we're leaving for hover previews.
                 if previous.as_ref() == Some(id) {
                     previews_to_capture.push((id.clone(), v.webview.clone()));
@@ -998,12 +1092,13 @@ impl TabHost {
         Self::webview(app, &id)
     }
 
-    pub fn set_bounds(app: &Shared, b: Bounds) {
+    pub fn set_bounds(app: &Shared, b: Bounds, corner_radius: f64) {
         // An extension's side panel follows the window's height.
         crate::ext_popup::relayout(app);
         let z = app.store.lock().settings.text_scale;
         let mut host = app.host.lock();
         host.bounds = Some(b);
+        host.corner_radius = if corner_radius.is_finite() && corner_radius > 0.0 { corner_radius } else { 0.0 };
         let first = host.views.is_empty();
         let split = host.split.clone();
         // Always apply (the UI already dedupes): this also repairs a native
@@ -1037,10 +1132,10 @@ impl TabHost {
                     Some(sp) if sp.has(id) => pane_bounds(b, sp.ratio, &sp.left == id, z),
                     _ => b,
                 };
-                (v.webview.label().to_string(), (r.x, r.y))
+                (v.webview.label().to_string(), (r.x, r.y, r.w, r.h))
             })
             .collect();
-        host.clipper.set_pages(pages, z)
+        host.clipper.set_pages(pages, z, host.corner_radius)
     }
 
     /// Applies the current holes to every page view on screen.
@@ -1335,5 +1430,25 @@ impl TabHost {
 
     pub fn assistant_webview(app: &Shared) -> Option<Webview> {
         app.host.lock().assistant.as_ref().map(|(w, _)| w.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_media_site;
+
+    #[test]
+    fn recognizes_media_sites_and_excludes_general_pages() {
+        assert!(is_media_site("https://www.youtube.com/watch?v=kslVCIxyU8Q"));
+        assert!(is_media_site("https://music.youtube.com/watch?v=123"));
+        assert!(is_media_site("https://www.twitch.tv/shroud"));
+        assert!(is_media_site("https://www.netflix.com/watch/12345"));
+        assert!(is_media_site("https://www.amazon.com/gp/video/detail/B000"));
+
+        assert!(!is_media_site("https://github.com/features"));
+        assert!(!is_media_site("https://stripe.com/"));
+        assert!(!is_media_site("https://claude.ai/new"));
+        assert!(!is_media_site("https://chatgpt.com/"));
+        assert!(!is_media_site("https://www.amazon.com/dp/B000123"));
     }
 }

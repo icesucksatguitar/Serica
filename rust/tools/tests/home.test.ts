@@ -1,7 +1,7 @@
 // Tests for the new tab's widget row: four slots, wide widgets take two.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { freeSlots, homeRow, normalizeSettings, withOrder, type WidgetItem } from '../../src/shared/settings';
+import { SEARCH_ENGINES, buildSearchUrl, freeSlots, homeRow, normalizeSettings, withOrder, type WidgetItem } from '../../src/shared/settings';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => {
@@ -39,6 +39,21 @@ test('widgets are off for new installs and on for people who had some', () => {
   assert.equal(had.homeWidgets.enabled, true);
   const off = normalizeSettings({ homeWidgets: { enabled: false, items: [{ id: 'n1', kind: 'notes', size: 's', x: 0, y: 0 }] } });
   assert.equal(off.homeWidgets.enabled, false);
+});
+
+test('homeGreeting defaults on and persists false toggle', () => {
+  assert.equal(normalizeSettings({}).homeGreeting, true);
+  assert.equal(normalizeSettings({ homeGreeting: false }).homeGreeting, false);
+  assert.equal(normalizeSettings({ homeGreeting: 'yes' }).homeGreeting, true);
+});
+
+test('extended search engines normalize and build search URLs', () => {
+  for (const id of ['google', 'perplexity', 'kagi', 'duckduckgo', 'brave', 'bing', 'ecosia', 'startpage', 'qwant', 'yahoo'] as const) {
+    assert.ok(SEARCH_ENGINES[id]);
+    assert.equal(normalizeSettings({ searchEngine: id }).searchEngine, id);
+    assert.equal(buildSearchUrl(id, 'hello world'), `${SEARCH_ENGINES[id].prefix}hello%20world`);
+  }
+  assert.equal(normalizeSettings({ searchEngine: 'unknown-engine' }).searchEngine, 'google');
 });
 
 console.log(`\n${passed} passed`);

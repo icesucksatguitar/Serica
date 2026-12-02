@@ -61,8 +61,8 @@ export const tauriBridge = {
   openDevtools: () => invoke<void>('open_devtools'),
 
   // Native viewport (tab webviews are positioned over this rectangle)
-  setViewport: (x: number, y: number, width: number, height: number) =>
-    invoke<void>('set_viewport', { x, y, width, height }),
+  setViewport: (x: number, y: number, width: number, height: number, radius?: number) =>
+    invoke<void>('set_viewport', { x, y, width, height, radius: radius ?? null }),
   captureViewport: (tabId?: string) => invoke<string | null>('viewport_capture', { tabId: tabId ?? null }),
   // Split view
   splitTabs: (dragged: string, target: string, left: boolean) => invoke<boolean>('split_tabs', { dragged, target, left }),
@@ -104,7 +104,7 @@ export const tauriBridge = {
   createPrivateTab: (url?: string) => invoke<any>('create_private_tab', { url: url ?? null }),
   updateTab: (tabId: string, partial: any) => invoke<void>('update_tab', { tabId, partial }),
   closeTab: (tabId: string) => invoke<void>('close_tab', { tabId }),
-  selectTab: (tabId: string) => invoke<void>('select_tab', { tabId }),
+  selectTab: (tabId: string, keepUiFocus?: boolean) => invoke<void>('select_tab', { tabId, keepUiFocus: keepUiFocus ?? null }),
   togglePinTab: (tabId: string) => invoke<void>('toggle_pin_tab', { tabId }),
   toggleSleepTab: (tabId: string) => invoke<void>('toggle_sleep_tab', { tabId }),
   reorderTabs: (draggedTabId: string, targetTabId: string) => invoke<void>('reorder_tabs', { draggedTabId, targetTabId }),

@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { TabState, Space } from '../types';
-import { SEARCH_ENGINES, SearchEngineId, buildSearchUrl } from '../shared/settings';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { HistoryEntry, TabState, Space } from '../types';
+import { SEARCH_ENGINES, SearchEngineId } from '../shared/settings';
+import { rankUrlSuggestions, resolveAddressInput } from '../utils/urlAutocomplete';
 
 interface CommandBarProps {
   isOpen: boolean;
@@ -32,63 +33,6 @@ interface CommandBarProps {
   onOpenArchive?: () => void;
 }
 
-// Top global and productivity web domains for instant autocompletion
-const POPULAR_DOMAINS: string[] = [
-  'youtube.com',
-  'google.com',
-  'github.com',
-  'reddit.com',
-  'twitter.com',
-  'x.com',
-  'wikipedia.org',
-  'amazon.com',
-  'netflix.com',
-  'chatgpt.com',
-  'claude.ai',
-  'instagram.com',
-  'facebook.com',
-  'linkedin.com',
-  'spotify.com',
-  'twitch.tv',
-  'discord.com',
-  'stackoverflow.com',
-  'pinterest.com',
-  'yahoo.com',
-  'microsoft.com',
-  'apple.com',
-  'duckduckgo.com',
-  'notion.so',
-  'figma.com',
-  'pw.live',
-  'gmail.com',
-  'maps.google.com',
-  'gemini.google.com',
-  'openai.com',
-  'medium.com',
-  'substack.com',
-  'quora.com',
-  'ebay.com',
-  'imdb.com',
-  'whatsapp.com',
-  'telegram.org',
-  'coursera.org',
-  'udemy.com',
-];
-
-// Common short prefixes & abbreviations
-const SHORTCUT_MAP: Record<string, string> = {
-  yt: 'youtube.com',
-  gh: 'github.com',
-  rd: 'reddit.com',
-  tw: 'twitter.com',
-  fb: 'facebook.com',
-  ig: 'instagram.com',
-  sp: 'spotify.com',
-  nf: 'netflix.com',
-  gpt: 'chatgpt.com',
-  gm: 'gmail.com',
-};
-
 export const CommandBar: React.FC<CommandBarProps> = ({
   isOpen,
   tabs,
@@ -118,50 +62,36 @@ export const CommandBar: React.FC<CommandBarProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [historyRows, setHistoryRows] = useState<HistoryEntry[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Normalize query for fuzzy and trailing character tolerance (e.g. "you-" -> "you")
-  const cleanQ = query.trim().toLowerCase().replace(/[-_/\\]+$/, '');
-
-  // Find best domain autocomplete suggestion
-  const matchedDomain = (() => {
-    if (!cleanQ || cleanQ.startsWith('>') || cleanQ.includes(' ')) return null;
-
-    // Direct shortcut check
-    if (SHORTCUT_MAP[cleanQ]) return SHORTCUT_MAP[cleanQ];
-
-    // Check open tabs domains first
-    for (const t of tabs) {
-      if (t.url) {
-        try {
-          const h = new URL(t.url).hostname.replace(/^www\./, '').toLowerCase();
-          if (h.startsWith(cleanQ) || h.split('.')[0].startsWith(cleanQ)) {
-            return h;
-          }
-        } catch { }
-      }
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!isOpen || !trimmed || trimmed.startsWith('>') || !window.serica?.historySuggest) {
+      setHistoryRows([]);
+      return;
     }
+    let alive = true;
+    const t = window.setTimeout(() => {
+      void window.serica?.historySuggest?.(trimmed, 8)
+        .then((rows) => {
+          if (alive && Array.isArray(rows)) setHistoryRows(rows);
+        })
+        .catch(() => {});
+    }, 45);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [isOpen, query]);
 
-    // Match popular domains
-    for (const d of POPULAR_DOMAINS) {
-      const nameWithoutTld = d.split('.')[0];
-      if (d.startsWith(cleanQ) || nameWithoutTld.startsWith(cleanQ)) {
-        return d;
-      }
-    }
-
-    return null;
-  })();
-
-  // Compute ghost autocomplete suffix (e.g., query="you" matchedDomain="youtube.com" -> suffix="tube.com")
-  const ghostSuffix = (() => {
-    if (!matchedDomain || !cleanQ) return '';
-    const norm = cleanQ.replace(/^https?:\/\//, '').replace(/^www\./, '');
-    if (matchedDomain.startsWith(norm)) {
-      return matchedDomain.slice(norm.length);
-    }
-    return '';
-  })();
+  const ranked = useMemo(
+    () => rankUrlSuggestions({ query, history: historyRows, tabs, limit: 6 }),
+    [query, historyRows, tabs],
+  );
+  const matchedDomain = ranked.topDomain;
+  const completionText = ranked.topCompletionUrl ?? matchedDomain;
+  const ghostSuffix = ranked.ghostSuffix;
 
   useEffect(() => {
     if (isOpen) {
@@ -386,16 +316,17 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     action: () => void;
   }> = [];
 
-  // Priority 1: Instant Site Domain Autocomplete (e.g. typing "you-" or "you" -> youtube.com)
-  if (matchedDomain) {
+  // Ranked history, tab-domain, and popular URL suggestions
+  for (const s of ranked.suggestions) {
     items.push({
-      type: 'url',
-      id: `autocomplete-${matchedDomain}`,
-      title: matchedDomain,
-      subline: `https://${matchedDomain}`,
-      hint: 'Tab to fill · ↵ to visit',
+      type: s.kind === 'tab' ? 'tab' : 'url',
+      id: `suggest-${s.id}`,
+      title: s.title,
+      subline: s.subtitle,
+      hint: s.kind === 'history' ? 'History · ↵' : s.kind === 'tab' ? 'Open tab' : 'Tab to fill · ↵',
+      favicon: s.favicon,
       action: () => {
-        onNavigate(`https://${matchedDomain}`);
+        onNavigate(s.url);
         onClose();
       },
     });
@@ -411,19 +342,12 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     items.push({
       type: 'url',
       id: 'item-navigate',
-      title: `Navigate to "${trimmed}"`,
+      title: `Search "${trimmed}"`,
       subline: willSearch ? `Search with ${engineLabel}` : 'Go to URL',
       hint: '↵ to go',
       action: () => {
-        let target = trimmed;
-        if (matchedDomain && (target.toLowerCase() === cleanQ || target.endsWith('-'))) {
-          target = 'https://' + matchedDomain;
-        } else if (looksLikeHost) {
-          target = 'https://' + target;
-        } else if (willSearch) {
-          target = buildSearchUrl(searchEngine, target);
-        }
-        onNavigate(target);
+        const autoUrl = ranked.suggestions[0]?.kind === 'site' && ranked.ghostSuffix ? ranked.suggestions[0].url : null;
+        onNavigate(resolveAddressInput(trimmed, searchEngine, autoUrl));
         onClose();
       },
     });
@@ -484,9 +408,9 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     if (e.key === 'Escape') {
       onClose();
     } else if (e.key === 'Tab' || (e.key === 'ArrowRight' && inputRef.current?.selectionStart === query.length)) {
-      if (matchedDomain) {
+      if (completionText) {
         e.preventDefault();
-        setQuery(matchedDomain);
+        setQuery(completionText);
         setSelectedIndex(0);
         return;
       }

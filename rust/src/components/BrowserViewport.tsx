@@ -39,6 +39,11 @@ interface BrowserViewportProps {
   /** Strips at the page edges kept free for hover-reveal zones (auto-hide sidebar, pins dock). */
   insetLeft?: number;
   insetRight?: number;
+  /** Padding below the framed webpage canvas (window bottom margin). */
+  insetBottom?: number;
+  /** Outer corner radius of the framed webpage card (0 in fullscreen). */
+  frameRadius?: number;
+  homeGreeting?: boolean;
   homeWidgets?: HomeWidgets;
   onUpdateHomeWidgets?: (next: HomeWidgets) => void;
   homeBackground?: HomeBackground;
@@ -78,6 +83,19 @@ function decodeImage(src: string): Promise<void> {
   const img = new Image();
   img.src = src;
   return img.decode().catch(() => undefined);
+}
+
+/** Synchronous in-memory last-frame cache per tab so tab switches paint frame 0 with no white gap. */
+const PREVIEW_CACHE_LIMIT = 32;
+const previewCache = new Map<string, string>();
+function cachePreview(tabId: string | undefined, img: string | null | undefined): void {
+  if (!tabId || !img) return;
+  previewCache.delete(tabId);
+  previewCache.set(tabId, img);
+  if (previewCache.size > PREVIEW_CACHE_LIMIT) {
+    const oldest = previewCache.keys().next().value;
+    if (oldest !== undefined) previewCache.delete(oldest);
+  }
 }
 
 const SLOW = Symbol('slow');
@@ -226,6 +244,9 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   onPageColor,
   insetLeft = 0,
   insetRight = 0,
+  insetBottom = 0,
+  frameRadius = 0,
+  homeGreeting = true,
   defaultZoom = 1,
   contentTop = 44,
   homeWidgets,
@@ -261,14 +282,15 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   const isWebPage = Boolean(activeTab && isWebUrl(activeTab.url) && !activeTab.isSleeping && !activeTab.unloaded);
   const findVisible = isFindOpen && isWebPage;
   const reservedBottom = useReservedPageBottom();
+  const effectiveBottom = Math.max(insetBottom, reservedBottom);
 
   // ---- Report the page rectangle to the tab host (CSS px; the host applies the text size).
   // Computed from the layout rather than measured, so it is the same on the
   // new-tab page as on a site (a page created from the new-tab page starts in
   // the right place) and space/overlay animations never move the page.
   const pageTop = contentTop + (findVisible ? FIND_BAR_INSET : 0);
-  const geometryRef = useRef({ left: insetLeft, right: insetRight, top: pageTop, bottom: reservedBottom });
-  geometryRef.current = { left: insetLeft, right: insetRight, top: pageTop, bottom: reservedBottom };
+  const geometryRef = useRef({ left: insetLeft, right: insetRight, top: pageTop, bottom: effectiveBottom, radius: frameRadius });
+  geometryRef.current = { left: insetLeft, right: insetRight, top: pageTop, bottom: effectiveBottom, radius: frameRadius };
   const lastBounds = useRef('');
   const reportBounds = useCallback(() => {
     if (!window.serica?.setViewport) return;
@@ -278,16 +300,17 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
       Math.round(g.top),
       Math.max(0, Math.round(window.innerWidth - g.left - g.right)),
       Math.max(0, Math.round(window.innerHeight - g.top - g.bottom)),
+      Math.round(g.radius),
     ];
     const key = b.join(',');
     if (key === lastBounds.current) return;
     lastBounds.current = key;
-    void window.serica.setViewport(b[0], b[1], b[2], b[3]);
+    void window.serica.setViewport(b[0], b[1], b[2], b[3], b[4]);
   }, []);
 
   useLayoutEffect(() => {
     reportBounds();
-  }, [reportBounds, insetLeft, insetRight, pageTop, reservedBottom]);
+  }, [reportBounds, insetLeft, insetRight, pageTop, effectiveBottom, frameRadius]);
 
   // Where captures drawn under sliding panels go, and which page they show:
   // the page area, or each pane of a split.
@@ -302,7 +325,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
         return;
       }
       const w = Math.max(0, window.innerWidth - insetLeft - insetRight);
-      const h = Math.max(0, window.innerHeight - pageTop - reservedBottom);
+      const h = Math.max(0, window.innerHeight - pageTop - effectiveBottom);
       const at = (tabId: string, key: string, r: PaneRect): UnderlayPane => ({ tabId, key, left: insetLeft + r.x, top: pageTop + r.y, width: r.w, height: r.h });
       const activeId = underlayKey.split('|')[0];
       if (partnerKey) {
@@ -318,20 +341,20 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, [underlayKey, partnerKey, splitRatio, leftId, insetLeft, insetRight, pageTop, reservedBottom]);
+  }, [underlayKey, partnerKey, splitRatio, leftId, insetLeft, insetRight, pageTop, effectiveBottom]);
 
   // The page area's size (CSS px), for laying out a split's panes.
   const [areaSize, setAreaSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const update = () => {
       const w = Math.max(0, window.innerWidth - insetLeft - insetRight);
-      const h = Math.max(0, window.innerHeight - pageTop - reservedBottom);
+      const h = Math.max(0, window.innerHeight - pageTop - effectiveBottom);
       setAreaSize((s) => (s.w === w && s.h === h ? s : { w, h }));
     };
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, [insetLeft, insetRight, pageTop, reservedBottom]);
+  }, [insetLeft, insetRight, pageTop, effectiveBottom]);
   const splitPanes =
     isWebPage && split && partnerTab && activeTab
       ? {
@@ -477,6 +500,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             if (img && wantFrozenRef.current) {
               if (!ready) await decodeImage(img);
               if (partnerImg) await decodeImage(partnerImg);
+              cachePreview(activeTabRef.current?.id, img);
               setFrozenImage(img);
               setFrozenPartner(partnerImg ?? null);
               await nextPaint();
@@ -522,15 +546,19 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   const wakeSawLoad = useRef(false);
   const isWebTab = Boolean(activeTab && isWebUrl(activeTab.url));
   const isAsleep = Boolean(activeTab?.isSleeping || activeTab?.unloaded);
-  useEffect(() => {
+  // Seed cached last frame before first paint so tab switching has zero split-second flash.
+  useLayoutEffect(() => {
     const id = activeTab?.id;
     wakeSawLoad.current = false;
     if (!id || !isWebTab) {
       setWakeImage(null);
       return;
     }
+    const cached = previewCache.get(id);
+    if (cached) setWakeImage({ tabId: id, img: cached });
     let cancelled = false;
     void window.serica?.getTabPreview?.(id).then((img) => {
+      if (typeof img === 'string' && img) cachePreview(id, img);
       if (!cancelled && typeof img === 'string' && img) setWakeImage({ tabId: id, img });
     });
     return () => {
@@ -549,17 +577,13 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     }
     // A woken tab has loaded: drop the image once its first frame is surely
     // painted. A tab that was awake covers it at once; drop it later anyway.
-    const t = window.setTimeout(() => setWakeImage(null), wakeSawLoad.current ? 700 : 5000);
+    const t = window.setTimeout(() => setWakeImage(null), wakeSawLoad.current ? 700 : 1200);
     return () => window.clearTimeout(t);
   }, [wakeImage, activeTabLoading]);
   const placeholder = wakeImage && wakeImage.tabId === activeTab?.id ? wakeImage.img : null;
 
-  // A page opened in a new tab (or from the new tab page) has nothing to
-  // show until it first paints: the page area went theme colour, then black
-  // (the page being built), then white (blank), then the site. The page
-  // stays covered by one calm surface until it has loaded, then shows once.
-  // Tabs that were already open (restored, or woken from sleep) keep their
-  // last capture instead (see wakeImage).
+  // Cover initial page loads AND CommandBar / Google searches until painted so
+  // WebView2 never flashes raw white/blank intermediate frames.
   const knownUrls = useRef<Map<string, string> | null>(null);
   if (!knownUrls.current) knownUrls.current = new Map(tabs.map((t) => [t.id, t.url]));
   const [loadCover, setLoadCover] = useState<string | null>(null);
@@ -578,15 +602,28 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab?.id, activeTab?.url]);
   useEffect(() => {
+    const onNavigating = (e: Event) => {
+      const id = activeTabRef.current?.id;
+      const targetUrl = (e as CustomEvent<{ url?: string }>).detail?.url;
+      if (!id || !targetUrl || !isWebUrl(targetUrl)) return;
+      const cur = activeTabRef.current?.url ?? '';
+      // Ignore pure hash scrolls within the same document.
+      if (cur.split('#')[0] === targetUrl.split('#')[0]) return;
+      loadCoverRef.current = isWebUrl(cur) ? null : id;
+      coverSawLoad.current = false;
+      setLoadCover(id);
+    };
+    window.addEventListener('serica:navigating', onNavigating);
+    return () => window.removeEventListener('serica:navigating', onNavigating);
+  }, []);
+  useEffect(() => {
     if (!loadCover) return;
     if (loadCover !== activeTab?.id || !isWebPage) {
       setLoadCover(null);
       return;
     }
     if (activeTabLoading) coverSawLoad.current = true;
-    // Loaded: a moment for its first frame, then the page shows. A page that
-    // never reports loading, or a slow site, shows as it is after a while.
-    const ms = activeTabLoading ? 1800 : coverSawLoad.current ? 350 : 1500;
+    const ms = activeTabLoading ? 1800 : coverSawLoad.current ? 260 : 900;
     const t = window.setTimeout(() => setLoadCover(null), ms);
     return () => window.clearTimeout(t);
   }, [loadCover, activeTab?.id, isWebPage, activeTabLoading]);
@@ -792,13 +829,14 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
       {/* The native page is placed exactly over this element. */}
       <div
         ref={pageAreaRef}
-        className="native-page-area"
+        className={`native-page-area${isWebPage && frameRadius > 0 ? ' framed' : ''}`}
         style={{
           position: 'absolute',
           left: insetLeft,
           right: insetRight,
-          bottom: reservedBottom,
+          bottom: effectiveBottom,
           top: findVisible ? FIND_BAR_INSET : 0,
+          borderRadius: frameRadius > 0 ? `${frameRadius}px` : undefined,
           pointerEvents: isWebPage ? 'auto' : 'none',
           // Seen only at the moving edge of UI cut out of the page: match the sidebar.
           backgroundColor: isWebPage ? 'var(--theme-bg-canvas)' : 'transparent',
@@ -814,7 +852,13 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             src={(frozenImage || placeholder)!}
             alt=""
             draggable={false}
-            style={{ position: 'absolute', ...(splitPanes ? rectStyle(splitPanes.active) : { inset: 0, width: '100%', height: '100%' }), objectFit: 'fill', pointerEvents: 'none' }}
+            style={{
+              position: 'absolute',
+              ...(splitPanes ? rectStyle(splitPanes.active) : { inset: 0, width: '100%', height: '100%' }),
+              borderRadius: frameRadius > 0 ? `${frameRadius}px` : undefined,
+              objectFit: 'fill',
+              pointerEvents: 'none',
+            }}
           />
         )}
         {splitPanes && frozenImage && frozenPartner && (
@@ -846,6 +890,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
         <Homescreen
           onNavigate={onNavigate}
           onOpenCommandBar={onOpenCommandBar}
+          tabs={tabs}
           widgets={homeWidgets}
           onUpdateWidgets={onUpdateHomeWidgets}
           background={homeBackground}
@@ -856,6 +901,11 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           shieldsBlocked={shieldsBlocked}
           searchBox={homeSearchBox}
           searchEngine={searchEngine}
+          showGreeting={homeGreeting}
+          insetLeft={insetLeft}
+          insetRight={insetRight}
+          insetTop={contentTop}
+          insetBottom={effectiveBottom}
         />
       )}
     </div>

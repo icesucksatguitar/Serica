@@ -1131,9 +1131,15 @@ const HIDDEN_MENU_ITEMS: &[&str] =
 
 fn search_engine_label(id: &str) -> &'static str {
     match id {
+        "perplexity" => "Perplexity",
+        "kagi" => "Kagi",
         "duckduckgo" => "DuckDuckGo",
-        "bing" => "Bing",
         "brave" => "Brave",
+        "bing" => "Bing",
+        "ecosia" => "Ecosia",
+        "startpage" => "Startpage",
+        "qwant" => "Qwant",
+        "yahoo" => "Yahoo",
         _ => "Google",
     }
 }
