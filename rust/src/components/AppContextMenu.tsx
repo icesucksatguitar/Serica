@@ -1,5 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { Clipboard, ClipboardPaste, Copy, Redo2, Scissors, TextSelect, Undo2 } from 'lucide-react';
+import { Check, Clipboard, ClipboardPaste, Copy, Redo2, Scissors, TextSelect, Undo2 } from 'lucide-react';
+import { layoutStore } from '../layout/store';
+import type { TopBarMode } from '../layout/computeLayout';
 import { useElementHole } from '../hooks/useViewportOverlay';
 
 /**
@@ -17,7 +19,15 @@ interface MenuState {
   editable: Editable | null;
   hasSelection: boolean;
   readOnly: boolean;
+  /** Right-clicked the top bar itself: its mode menu. */
+  topBar: boolean;
 }
+
+const TOPBAR_MODES: { mode: TopBarMode; label: string }[] = [
+  { mode: 'full', label: 'Full top bar' },
+  { mode: 'slim', label: 'Slim top bar' },
+  { mode: 'hidden', label: 'Hide the top bar' },
+];
 
 const WIDTH = 200;
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'email', 'tel', 'password', 'number', '']);
@@ -57,7 +67,8 @@ export function AppContextMenu() {
       e.preventDefault();
       const editable = editableOf(e.target);
       const hasSelection = selectionIn(editable);
-      if (!editable && !hasSelection) {
+      const topBar = !editable && !hasSelection && e.target instanceof Element && !!e.target.closest('.floating-top-chrome-capsule');
+      if (!editable && !hasSelection && !topBar) {
         setMenu(null);
         return;
       }
@@ -65,7 +76,7 @@ export function AppContextMenu() {
         !!editable &&
         ((editable as HTMLInputElement).readOnly || (editable as HTMLInputElement).disabled);
       if (editable && document.activeElement !== editable) editable.focus();
-      setMenu({ x: e.clientX, y: e.clientY, editable, hasSelection, readOnly });
+      setMenu({ x: e.clientX, y: e.clientY, editable, hasSelection, readOnly, topBar });
     };
     window.addEventListener('contextmenu', onContextMenu);
     return () => window.removeEventListener('contextmenu', onContextMenu);
@@ -146,7 +157,17 @@ export function AppContextMenu() {
       onMouseDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {editable ? (
+      {menu.topBar ? (
+        TOPBAR_MODES.map(({ mode, label }, i) => (
+          <Item
+            key={mode}
+            icon={layoutStore.get().topBar === mode ? <Check size={13} /> : <span style={{ width: 13 }} />}
+            label={label}
+            hint={i === 0 ? 'Ctrl+Shift+B' : undefined}
+            onClick={run(() => layoutStore.setTopBar(mode))}
+          />
+        ))
+      ) : editable ? (
         <>
           <Item icon={<Undo2 size={13} />} label="Undo" hint="Ctrl+Z" disabled={!canWrite} onClick={exec('undo')} />
           <Item icon={<Redo2 size={13} />} label="Redo" hint="Ctrl+Y" disabled={!canWrite} onClick={exec('redo')} />

@@ -602,3 +602,27 @@ body.split-dropping .nsb-drag-ghost {
   transform: scale(0.97);
 }
 
+
+/* ---- Slim top bar (brief item 5) -------------------------------------------
+   32px: 24px controls, the address as one quiet line (domain + path in
+   12px secondary text) that becomes the editable field when clicked or on
+   Ctrl+L (the command bar opens over it, as from the full bar). */
+.floating-top-chrome-capsule.topbar-mode-slim {
+  --topbar-control-h: 24px;
+  gap: var(--space-2);
+}
+.floating-top-chrome-capsule.topbar-mode-slim .site-nav-btn {
+  width: 24px;
+  height: 24px;
+}
+.floating-top-chrome-capsule.topbar-mode-slim .top-floating-url-pill {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  font-size: var(--text-12);
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+}
+.floating-top-chrome-capsule.topbar-mode-slim .top-floating-url-pill:hover {
+  background: var(--bg-hover);
+}
