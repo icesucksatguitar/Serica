@@ -99,6 +99,36 @@ pub struct BrowserSettings {
     pub mcp_server_port: u16,
     #[serde(default)]
     pub reduce_motion: bool,
+    #[serde(default)]
+    pub never_sleep_sites: Vec<String>,
+    #[serde(default = "yes")]
+    pub hardware_acceleration: bool,
+    #[serde(default = "yes")]
+    pub smooth_scrolling: bool,
+    #[serde(default = "default_preload_mode")]
+    pub preload_mode: String,
+    #[serde(default)]
+    pub fps_overlay: bool,
+    #[serde(default = "default_startup_behavior")]
+    pub startup_behavior: String,
+    #[serde(default)]
+    pub downloads_path: Option<String>,
+    #[serde(default)]
+    pub ask_where_to_save: bool,
+    #[serde(default = "default_accent_preset")]
+    pub accent_preset: String,
+    #[serde(default = "default_sidebar_position")]
+    pub sidebar_position: String,
+    #[serde(default = "default_interface_density")]
+    pub interface_density: String,
+    #[serde(default = "yes")]
+    pub tab_hover_previews: bool,
+    #[serde(default = "yes")]
+    pub search_suggestions: bool,
+    #[serde(default = "default_close_tab_focus")]
+    pub close_tab_focus: String,
+    #[serde(default)]
+    pub custom_shortcuts: std::collections::BTreeMap<String, String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -128,7 +158,25 @@ pub const TEXT_SCALES: [f64; 4] = [0.9, 1.0, 1.1, 1.25];
 fn default_text_scale() -> f64 {
     1.0
 }
-pub const TAB_SLEEP_MINUTES: [u32; 6] = [15, 30, 60, 120, 240, 720];
+fn default_preload_mode() -> String {
+    "hover".into()
+}
+fn default_startup_behavior() -> String {
+    "restore".into()
+}
+fn default_accent_preset() -> String {
+    "cobalt".into()
+}
+fn default_sidebar_position() -> String {
+    "left".into()
+}
+fn default_interface_density() -> String {
+    "comfortable".into()
+}
+fn default_close_tab_focus() -> String {
+    "adjacent".into()
+}
+pub const TAB_SLEEP_MINUTES: [u32; 7] = [5, 15, 30, 60, 120, 240, 720];
 fn default_tab_sleep_minutes() -> u32 {
     60
 }
@@ -197,6 +245,21 @@ impl BrowserSettings {
             ("cookieKeepSites", Value::is_array),
             ("mcpServerPort", Value::is_u64),
             ("reduceMotion", Value::is_boolean),
+            ("neverSleepSites", Value::is_array),
+            ("hardwareAcceleration", Value::is_boolean),
+            ("smoothScrolling", Value::is_boolean),
+            ("preloadMode", Value::is_string),
+            ("fpsOverlay", Value::is_boolean),
+            ("startupBehavior", Value::is_string),
+            ("downloadsPath", Value::is_string),
+            ("askWhereToSave", Value::is_boolean),
+            ("accentPreset", Value::is_string),
+            ("sidebarPosition", Value::is_string),
+            ("interfaceDensity", Value::is_string),
+            ("tabHoverPreviews", Value::is_boolean),
+            ("searchSuggestions", Value::is_boolean),
+            ("closeTabFocus", Value::is_string),
+            ("customShortcuts", Value::is_object),
             ("homeGreeting", Value::is_boolean),
             ("newTabStyle", Value::is_string),
             ("searchBarQol", Value::is_object),
@@ -279,11 +342,45 @@ impl BrowserSettings {
             .map(|h| normalize_host(h))
             .filter(|h| !h.is_empty() && seen.insert(h.clone()))
             .collect();
+        let mut seen_sleep = std::collections::HashSet::new();
+        self.never_sleep_sites = self
+            .never_sleep_sites
+            .iter()
+            .map(|h| normalize_host(h))
+            .filter(|h| !h.is_empty() && seen_sleep.insert(h.clone()))
+            .collect();
+        if !matches!(self.preload_mode.as_str(), "off" | "hover" | "aggressive") {
+            self.preload_mode = default_preload_mode();
+        }
+        if !matches!(self.startup_behavior.as_str(), "restore" | "newtab") {
+            self.startup_behavior = default_startup_behavior();
+        }
+        if !matches!(self.accent_preset.as_str(), "system" | "cobalt" | "slate" | "sage" | "amber" | "rose") {
+            self.accent_preset = default_accent_preset();
+        }
+        if !matches!(self.sidebar_position.as_str(), "left" | "right") {
+            self.sidebar_position = default_sidebar_position();
+        }
+        if !matches!(self.interface_density.as_str(), "comfortable" | "compact") {
+            self.interface_density = default_interface_density();
+        }
+        if !matches!(self.close_tab_focus.as_str(), "adjacent" | "recent") {
+            self.close_tab_focus = default_close_tab_focus();
+        }
+        self.downloads_path = self
+            .downloads_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty() && std::path::Path::new(p).is_dir())
+            .map(str::to_string);
         // Typed keys must never also live in `extra`, or they'd be serialized twice.
         for k in [
             "adblockEnabled", "zenSleepEnabled", "tabSleepMinutes", "searchEngine", "reducedEffectsMode", "spaceThemes",
             "customThemePresets", "shieldWhitelist", "archiveIntervalHours", "rightPinsDockVisible",
             "sidebarExpanded", "sidebarAutoHide", "sidebarWidth", "textScale", "reduceMotion",
+            "neverSleepSites", "hardwareAcceleration", "smoothScrolling", "preloadMode", "fpsOverlay",
+            "startupBehavior", "downloadsPath", "askWhereToSave", "accentPreset", "sidebarPosition", "interfaceDensity",
+            "tabHoverPreviews", "searchSuggestions", "closeTabFocus", "customShortcuts",
         ] {
             self.extra.remove(k);
         }
@@ -492,6 +589,63 @@ mod tests {
         let kagi = BrowserSettings::from_value(json!({ "searchEngine": "kagi" }));
         assert_eq!(kagi.search_engine, "kagi");
     }
+
+    #[test]
+    fn phase6_performance_and_behavior_settings_validate() {
+        let s = BrowserSettings::from_value(json!({
+            "tabSleepMinutes": 5,
+            "neverSleepSites": ["https://Meet.Google.com/abc", "localhost", "meet.google.com"],
+            "hardwareAcceleration": false,
+            "smoothScrolling": false,
+            "preloadMode": "bogus",
+            "startupBehavior": "newtab",
+            "accentPreset": "sage",
+            "sidebarPosition": "right",
+            "interfaceDensity": "compact",
+            "closeTabFocus": "recent",
+            "fpsOverlay": true
+        }));
+        assert_eq!(s.tab_sleep_minutes, 5);
+        assert_eq!(s.never_sleep_sites, vec!["meet.google.com".to_string(), "localhost".to_string()]);
+        assert!(!s.hardware_acceleration);
+        assert!(!s.smooth_scrolling);
+        assert_eq!(s.preload_mode, "hover");
+        assert_eq!(s.startup_behavior, "newtab");
+        assert_eq!(s.accent_preset, "sage");
+        assert_eq!(s.sidebar_position, "right");
+        assert_eq!(s.interface_density, "compact");
+        assert_eq!(s.close_tab_focus, "recent");
+        assert!(s.fps_overlay);
+    }
+}
+
+/// Reads startup browser-engine flags `(hardware_acceleration, smooth_scrolling)` from `settings.json`
+/// before WebView2 initializes.
+pub fn read_startup_flags(data_dir: &std::path::Path) -> (bool, bool) {
+    let path = data_dir.join("settings.json");
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return (true, true);
+    };
+    let Ok(v) = serde_json::from_str::<Value>(&raw) else {
+        return (true, true);
+    };
+    let hw = v.get("hardwareAcceleration").and_then(Value::as_bool).unwrap_or(true);
+    let smooth = v.get("smoothScrolling").and_then(Value::as_bool).unwrap_or(true);
+    (hw, smooth)
+}
+
+/// True when `url`'s host matches `host` or is a subdomain of any normalized host in `sites`.
+pub fn url_matches_sites(url: &str, sites: &[String]) -> bool {
+    if sites.is_empty() {
+        return false;
+    }
+    let Some(host) = zoom_site(url) else {
+        return false;
+    };
+    sites.iter().any(|s| {
+        let bare = s.trim_start_matches("www.");
+        host == bare || host.ends_with(&format!(".{bare}"))
+    })
 }
 
 /// The site a page's zoom is remembered for: its host without `www.`, for

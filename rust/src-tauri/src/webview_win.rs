@@ -11,7 +11,23 @@ use base64::Engine as _;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::OnceLock;
+use parking_lot::Mutex;
 use tauri::Webview;
+
+static TAB_PIDS: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+
+fn tab_pids() -> &'static Mutex<HashMap<String, u32>> {
+    TAB_PIDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn tab_browser_pid(tab_id: &str) -> Option<u32> {
+    tab_pids().lock().get(tab_id).copied()
+}
+
+pub fn remove_tab_pid(tab_id: &str) {
+    tab_pids().lock().remove(tab_id);
+}
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
 use windows::core::{Interface, HSTRING, PWSTR};
@@ -190,6 +206,11 @@ unsafe fn install(
             let _ = s4.SetIsPasswordAutosaveEnabled(true);
             let _ = s4.SetIsGeneralAutofillEnabled(true);
         }
+    }
+
+    let mut browser_pid = 0u32;
+    if core.BrowserProcessId(&mut browser_pid).is_ok() && browser_pid != 0 {
+        tab_pids().lock().insert(tab_id.clone(), browser_pid);
     }
 
     if let Err(e) = install_context_menu(&app, &tab_id, &core, &controller) {

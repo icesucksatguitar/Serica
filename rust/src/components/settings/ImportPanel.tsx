@@ -96,7 +96,7 @@ export const ImportPanel: React.FC<{ compact?: boolean; onDone?: (r: ImportRepor
   return (
     <div className={`import-panel${compact ? ' compact' : ''}`}>
       {sources.length === 0 ? (
-        <p className="s2-note">No other browser was found on this PC. You can still import a password export file.</p>
+        <p className="set-state-msg">No other browser was found on this PC. You can still import a password export file.</p>
       ) : (
         <>
           <div className="import-sources" role="radiogroup" aria-label="Browser">
@@ -122,7 +122,7 @@ export const ImportPanel: React.FC<{ compact?: boolean; onDone?: (r: ImportRepor
           {source && source.profiles.length > 1 && (
             <label className="import-row">
               <span>Profile</span>
-              <select className="input select" value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+              <select className="set-select" value={profileId} onChange={(e) => setProfileId(e.target.value)}>
                 {source.profiles.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -156,7 +156,7 @@ export const ImportPanel: React.FC<{ compact?: boolean; onDone?: (r: ImportRepor
             <Segmented label="Bring it into" value={asNew ? 'new' : 'current'} options={[{ value: 'current', label: 'This profile' }, { value: 'new', label: 'A new profile' }]} onChange={(v) => setAsNew(v === 'new')} />
           </div>
           <div className="import-actions">
-            <button type="button" className="btn btn-primary" disabled={busy || !source || !(what.bookmarks || what.history || what.passwords)} onClick={run}>
+            <button type="button" className="set-btn primary" disabled={busy || !source || !(what.bookmarks || what.history || what.passwords)} onClick={run}>
               {busy ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
               {busy ? 'Bringing it over…' : `Import from ${source?.name ?? ''}`}
             </button>
@@ -165,12 +165,12 @@ export const ImportPanel: React.FC<{ compact?: boolean; onDone?: (r: ImportRepor
         </>
       )}
       <div className="import-file">
-        <button type="button" className="btn btn-quiet" disabled={busy} onClick={importFile}>
+        <button type="button" className="set-btn" disabled={busy} onClick={importFile}>
           <FileUp size={13} aria-hidden="true" /> Import passwords from a file…
         </button>
         <span className="import-hint">A CSV export from Chrome, Edge, Firefox, Bitwarden or 1Password</span>
       </div>
-      {error && <p className="wed-error">{error}</p>}
+      {error && <p className="import-warn">{error}</p>}
       {report && (
         <div className="import-report" role="status">
           <Check size={14} aria-hidden="true" />

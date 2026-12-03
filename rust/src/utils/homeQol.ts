@@ -988,6 +988,7 @@ export function formatScratchNotesExport(notes: readonly ScratchNote[]): string 
 
 export function normalizeDirectNavigation(raw: string, searchEngine: SearchEngineId): string {
   const trimmed = raw.trim();
+  if (/^browser:\/\//i.test(trimmed)) return `serica://${trimmed.slice('browser://'.length).toLowerCase()}`;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) return trimmed;
   if (!/\s/.test(trimmed) && (trimmed.includes('.') || trimmed === 'localhost' || trimmed.startsWith('localhost:'))) {
     return `https://${trimmed}`;

@@ -151,6 +151,10 @@ export interface SidebarProps {
   scale?: number;
   /** Called with whether the sidebar is on screen (auto-hide mode). */
   onShownChange?: (shown: boolean) => void;
+  /** Whether background tabs show thumbnail previews on hover. */
+  hoverPreviews?: boolean;
+  /** Which window edge the sidebar attaches to. */
+  side?: 'left' | 'right';
   /** Site controls, when the layout makes the sidebar their host (top bar hidden). */
   siteControls?: React.ReactNode;
 }
@@ -376,6 +380,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   livePage = false,
   scale = 1,
   onShownChange,
+  hoverPreviews = true,
+  side = 'left',
   siteControls,
 }) => {
   // --- Sidebar Resizing (R12.11) -------------------------------------------
@@ -406,7 +412,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     // (high-polling mice) would otherwise queue up work and stutter.
     let frame = 0;
     let pendingWidth: number | null = null;
-    const widthAt = (clientX: number) => clampWidth(startWidthRef.current + clientX - startXRef.current);
+    const widthAt = (clientX: number) =>
+      clampWidth(startWidthRef.current + (side === 'right' ? startXRef.current - clientX : clientX - startXRef.current));
 
     const onMouseMove = (e: MouseEvent) => {
       pendingWidth = widthAt(e.clientX);
@@ -439,7 +446,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [isResizing, onUpdateSidebarWidth, onUpdateSidebarState]);
+  }, [isResizing, onUpdateSidebarWidth, onUpdateSidebarState, side]);
 
   // Drag and drop (R17): renders the optimistic layout while dragging/committing.
   const drag = useSidebarDrag(state, actions.moveTab);
@@ -448,13 +455,18 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const { activeSpaceId, activeTabId } = state;
 
   // --- Auto-hide (R12.4) -----------------------------------------------------
-  // Only whether the pointer is at the window's left edge matters, so the
+  // Only whether the pointer is at the window's active edge matters, so the
   // position is kept as "at the edge" (0) or "elsewhere" (edge + 1): moving
   // the mouse anywhere else no longer re-renders the whole sidebar per event.
   const [pointerX, setPointerXRaw] = useState<number | null>(null);
   const setPointerX = useCallback((x: number | null) => {
-    setPointerXRaw(x === null ? null : x <= SIDEBAR_EDGE_PX ? 0 : SIDEBAR_EDGE_PX + 1);
-  }, []);
+    if (x === null) {
+      setPointerXRaw(null);
+      return;
+    }
+    const dist = side === 'right' ? window.innerWidth - x : x;
+    setPointerXRaw(dist <= SIDEBAR_EDGE_PX ? 0 : SIDEBAR_EDGE_PX + 1);
+  }, [side]);
   const [overSidebar, setOverSidebar] = useState(false);
   const [autoHideRevealed, setAutoHideRevealed] = useState(false);
   const revealedRef = useRef(false);
@@ -516,9 +528,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     const targetWidth = (expanded ? (sidebarWidth ?? 240) : 56) + 24;
     const onMove = (e: MouseEvent) => {
       setPointerX(e.clientX);
-      if (e.clientX <= SIDEBAR_EDGE_PX) {
+      const atEdge = side === 'right' ? window.innerWidth - e.clientX <= SIDEBAR_EDGE_PX : e.clientX <= SIDEBAR_EDGE_PX;
+      const pastExit = side === 'right' ? e.clientX < window.innerWidth - targetWidth : e.clientX > targetWidth;
+      if (atEdge) {
         if (!revealedRef.current) revealSidebar();
-      } else if (e.clientX > targetWidth && !overSidebar) {
+      } else if (pastExit && !overSidebar) {
         // Once per exit, not per event: each call also starts a page capture.
         if (revealedRef.current && autoHideTimerRef.current === null) scheduleHideSidebar();
       } else if (autoHideTimerRef.current !== null) {
@@ -540,7 +554,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         window.clearTimeout(autoHideTimerRef.current);
       }
     };
-  }, [autoHide, expanded, sidebarWidth, overSidebar, revealSidebar, scheduleHideSidebar, cancelHideSidebar]);
+  }, [autoHide, expanded, sidebarWidth, side, overSidebar, setPointerX, revealSidebar, scheduleHideSidebar, cancelHideSidebar]);
 
   useEffect(() => {
     if (!spaceMenu) return;
@@ -630,16 +644,16 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // immediately if switching to the docked collapsed rail (`!autoHide`).
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (!autoHide) {
+    if (!autoHide || side === 'right') {
       root.style.removeProperty('--sidebar-cover');
       root.classList.remove('sidebar-covering');
-      onShownChange?.(false);
+      onShownChange?.(side === 'right' ? shown : false);
       return;
     }
     root.style.setProperty('--sidebar-cover', shown ? `${effWidth + edgeInset}px` : '0px');
     root.classList.toggle('sidebar-covering', shown);
     onShownChange?.(shown);
-  }, [autoHide, shown, effWidth, edgeInset, onShownChange]);
+  }, [autoHide, side, shown, effWidth, edgeInset, onShownChange]);
   useEffect(
     () => () => {
       document.documentElement.style.removeProperty('--sidebar-cover');
@@ -650,7 +664,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
 
   // --- Hover previews (R18.1, R18.2) -------------------------------------------
   // Nothing shows while dragging, while a context menu is open or while the sidebar is hidden.
-  const preview = useHoverPreview(drag.dragging || menu !== null || folderMenu !== null || spaceMenu !== null || !shown);
+  const preview = useHoverPreview(!hoverPreviews || drag.dragging || menu !== null || folderMenu !== null || spaceMenu !== null || !shown);
   // Menus show through the live page too.
   const [menuEl, setMenuEl] = useState<HTMLDivElement | null>(null);
   const [folderMenuEl, setFolderMenuEl] = useState<HTMLDivElement | null>(null);
@@ -1371,6 +1385,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       {autoHide && (
         <div
           className="nsb-edge-zone"
+          data-side={side}
           aria-hidden="true"
           onMouseEnter={(e) => {
             setPointerX(e.clientX);
@@ -1385,6 +1400,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       <aside
         ref={rootRef}
         className={rootClass}
+        data-side={side}
         onTransitionEnd={onSlideEnd}
         aria-label="Sidebar"
         aria-hidden={!shown}
@@ -1412,8 +1428,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           />
         )}
         {/* The toolbar row: the top bar's left controls rest here while the
-            sidebar is open (see chrome.css, "absorption"). */}
-        {autoHide && <div className="nsb-chrome-row" aria-hidden="true" />}
+            left-side sidebar is open (see chrome.css, "absorption"). */}
+        {autoHide && side === 'left' && <div className="nsb-chrome-row" aria-hidden="true" />}
         {siteControls && <div className="nsb-site-controls">{siteControls}</div>}
         {/* Active space: name, icon and color (R13.6) */}
         <div className="nsb-header">

@@ -222,6 +222,36 @@ export interface BrowserSettings {
   glassPanels: boolean;
   /** Reduces UI motion to short opacity fades. */
   reduceMotion?: boolean;
+  /** Domains that Memory Saver will never put to sleep. */
+  neverSleepSites?: string[];
+  /** Enable hardware GPU acceleration (requires relaunch on change). */
+  hardwareAcceleration?: boolean;
+  /** Enable smooth scrolling in webviews (requires relaunch on change). */
+  smoothScrolling?: boolean;
+  /** Page preloading mode ('off' | 'hover' | 'aggressive'). */
+  preloadMode?: PreloadMode;
+  /** Developer HUD showing FPS and long task counter. */
+  fpsOverlay?: boolean;
+  /** What tabs open on startup. */
+  startupBehavior?: StartupBehavior;
+  /** Custom downloads folder path (null uses system Downloads). */
+  downloadsPath?: string | null;
+  /** Ask where to save each download. */
+  askWhereToSave?: boolean;
+  /** Global accent preset. */
+  accentPreset?: AccentPreset;
+  /** Which side the docked sidebar attaches to. */
+  sidebarPosition?: SidebarPosition;
+  /** Chrome row/spacing density. */
+  interfaceDensity?: InterfaceDensity;
+  /** Show thumbnail preview cards when hovering tabs. */
+  tabHoverPreviews?: boolean;
+  /** Show URL & search suggestions when typing. */
+  searchSuggestions?: boolean;
+  /** Which tab receives focus when closing the active tab. */
+  closeTabFocus?: CloseTabFocus;
+  /** User-rebound keyboard shortcuts keyed by ShortcutDef.id. */
+  customShortcuts?: Record<string, string>;
   /** Item 17 search-bar QOL features on the homescreen (each toggleable in Settings > Search). */
   searchBarQol?: SearchQolSettings;
   /** User-defined site search shortcuts for Tab-to-search (e.g. yt -> YouTube). */
@@ -527,10 +557,26 @@ export type ArchiveIntervalHours = 12 | 24 | 168 | 720 | 'never';
 
 export const ARCHIVE_INTERVAL_OPTIONS: readonly ArchiveIntervalHours[] = Object.freeze([12, 24, 168, 720, 'never']);
 
-/** How long an unused background tab stays awake (minutes). Mirrors `TAB_SLEEP_MINUTES` in settings.rs. */
-export type TabSleepMinutes = 15 | 30 | 60 | 120 | 240 | 720;
+export type PreloadMode = 'off' | 'hover' | 'aggressive';
+export type StartupBehavior = 'restore' | 'newtab';
+export type AccentPreset = 'system' | 'cobalt' | 'slate' | 'sage' | 'amber' | 'rose';
+export type SidebarPosition = 'left' | 'right';
+export type InterfaceDensity = 'comfortable' | 'compact';
+export type CloseTabFocus = 'adjacent' | 'recent';
 
-export const TAB_SLEEP_OPTIONS: readonly TabSleepMinutes[] = Object.freeze([15, 30, 60, 120, 240, 720]);
+export const ACCENT_PRESETS: Readonly<Record<AccentPreset, { readonly label: string }>> = Object.freeze({
+  system: { label: 'System' },
+  cobalt: { label: 'Cobalt' },
+  slate: { label: 'Slate' },
+  sage: { label: 'Sage' },
+  amber: { label: 'Amber' },
+  rose: { label: 'Rose' },
+});
+
+/** How long an unused background tab stays awake (minutes). Mirrors `TAB_SLEEP_MINUTES` in settings.rs. */
+export type TabSleepMinutes = 5 | 15 | 30 | 60 | 120 | 240 | 720;
+
+export const TAB_SLEEP_OPTIONS: readonly TabSleepMinutes[] = Object.freeze([5, 15, 30, 60, 120, 240, 720]);
 
 export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   adblockEnabled: true,
@@ -563,6 +609,21 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   tourDone: false,
   glassPanels: false,
   reduceMotion: false,
+  neverSleepSites: [] as string[],
+  hardwareAcceleration: true,
+  smoothScrolling: true,
+  preloadMode: 'hover' as PreloadMode,
+  fpsOverlay: false,
+  startupBehavior: 'restore' as StartupBehavior,
+  downloadsPath: null as string | null,
+  askWhereToSave: false,
+  accentPreset: 'cobalt' as AccentPreset,
+  sidebarPosition: 'left' as SidebarPosition,
+  interfaceDensity: 'comfortable' as InterfaceDensity,
+  tabHoverPreviews: true,
+  searchSuggestions: true,
+  closeTabFocus: 'adjacent' as CloseTabFocus,
+  customShortcuts: {} as Record<string, string>,
   searchBarQol: DEFAULT_SEARCH_QOL,
   customSearchShortcuts: [] as CustomSearchShortcut[],
   uiScale: DEFAULT_UI_SCALE,
@@ -780,6 +841,31 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     tourDone: source.tourDone === true,
     glassPanels: source.glassPanels === true,
     reduceMotion: source.reduceMotion === true,
+    neverSleepSites: normalizeShieldWhitelist(source.neverSleepSites),
+    hardwareAcceleration: source.hardwareAcceleration !== false,
+    smoothScrolling: source.smoothScrolling !== false,
+    preloadMode: source.preloadMode === 'off' || source.preloadMode === 'aggressive' ? source.preloadMode : 'hover',
+    fpsOverlay: source.fpsOverlay === true,
+    startupBehavior: source.startupBehavior === 'newtab' ? 'newtab' : 'restore',
+    downloadsPath: typeof source.downloadsPath === 'string' && source.downloadsPath.trim() ? source.downloadsPath.trim() : null,
+    askWhereToSave: source.askWhereToSave === true,
+    accentPreset:
+      typeof source.accentPreset === 'string' && hasOwn(ACCENT_PRESETS, source.accentPreset)
+        ? (source.accentPreset as AccentPreset)
+        : 'cobalt',
+    sidebarPosition: source.sidebarPosition === 'right' ? 'right' : 'left',
+    interfaceDensity: source.interfaceDensity === 'compact' ? 'compact' : 'comfortable',
+    tabHoverPreviews: source.tabHoverPreviews !== false,
+    searchSuggestions: source.searchSuggestions !== false,
+    closeTabFocus: source.closeTabFocus === 'recent' ? 'recent' : 'adjacent',
+    customShortcuts:
+      source.customShortcuts && typeof source.customShortcuts === 'object' && !Array.isArray(source.customShortcuts)
+        ? Object.fromEntries(
+            Object.entries(source.customShortcuts as Record<string, unknown>).filter(
+              ([k, v]) => typeof k === 'string' && typeof v === 'string' && v.trim().length > 0
+            ) as [string, string][]
+          )
+        : {},
     searchBarQol: normalizeSearchQol(source.searchBarQol),
     customSearchShortcuts: normalizeCustomSearchShortcuts(source.customSearchShortcuts),
     uiScale: normalizeUiScale(source.uiScale),

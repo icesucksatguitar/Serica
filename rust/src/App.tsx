@@ -25,7 +25,11 @@ import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
 import { prewarmPageUnderlay, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
 import { Presence } from './ui/motion';
-import type { SettingsPage } from './components/settings/parts';
+import type { SettingsSectionId } from './components/settings/settingsData';
+import { buildSettingsUrl, isSettingsUrl } from './components/settings/settingsData';
+import { matchesShortcut } from './shared/shortcuts';
+import { FpsOverlay } from './components/settings/FpsOverlay';
+import { prewarmSettingsPage } from './components/BrowserViewport';
 import { layoutStore, parseTopBarMode, useLayout, useLayoutState } from './layout/store';
 import { useApplyLayout } from './layout/applyLayout';
 import { isOpenish } from './layout/machine';
@@ -59,14 +63,12 @@ import './styles/foundation.css';
 import './styles/features.css';
 import './styles/chrome.css';
 import './styles/home.css';
-import './styles/settings2.css';
 import './styles/ai.css';
 import './styles/setup.css';
 import './styles/window-controls.css';
 import './styles/motion.css';
 import './styles/toptabs.css';
 import './styles/sidebar3.css';
-import './styles/settings3.css';
 import './styles/panels2.css';
 import './styles/motion2.css';
 // Last: the design tokens win over the older stylesheets.
@@ -87,6 +89,7 @@ function preloadPanels(): void {
     for (const load of PANEL_LOADERS) {
       void load().catch(() => null);
     }
+    prewarmSettingsPage();
     void window.serica?.assistantPrewarm?.().catch(() => null);
   });
 }
@@ -105,9 +108,6 @@ const McpModal = lazy(panel(() =>
 ));
 const ThemeStudio = lazy(panel(() =>
   import('./components/ThemeStudio').then((m) => ({ default: m.ThemeStudio }))
-));
-const Settings2 = lazy(panel(() =>
-  import('./components/settings/Settings2').then((m) => ({ default: m.Settings2 }))
 ));
 const DownloadsPanel = lazy(panel(() =>
   import('./components/DownloadsPanel').then((m) => ({ default: m.DownloadsPanel }))
@@ -162,12 +162,37 @@ export function App() {
   const { activeProfile } = useProfiles();
 
   const { settings, updateSettings, isLoaded: settingsLoaded } = useSettings();
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage>('general');
-  const openSettings = useCallback((page?: SettingsPage) => {
-    setSettingsPage(page ?? 'general');
-    setIsSettingsOpen(true);
-  }, []);
+  const openSettings = useCallback(
+    (section?: SettingsSectionId | string) => {
+      const targetUrl = buildSettingsUrl(
+        typeof section === 'string' ? (section as SettingsSectionId) : 'general'
+      );
+      setIsCommandBarOpen(false);
+      setIsArchiveOpen(false);
+      setIsHistoryModalOpen(false);
+      setIsDownloadsOpen(false);
+      setIsExtensionsOpen(false);
+      setIsVpnModalOpen(false);
+      setIsShieldModalOpen(false);
+      setIsThemeModalOpen(false);
+
+      const existing =
+        state.tabs.find((t) => t.spaceId === state.activeSpaceId && isSettingsUrl(t.url)) ||
+        state.tabs.find((t) => isSettingsUrl(t.url));
+      if (existing) {
+        if (existing.spaceId !== state.activeSpaceId) {
+          selectSpace(existing.spaceId);
+        }
+        selectTab(existing.id);
+        if (existing.url !== targetUrl) {
+          void window.serica?.navigateTab?.(existing.id, targetUrl);
+        }
+        return;
+      }
+      void createTab(targetUrl, state.activeSpaceId);
+    },
+    [state.tabs, state.activeSpaceId, selectSpace, selectTab, navigate, createTab, setIsCommandBarOpen]
+  );
 
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isExtensionsOpen, setIsExtensionsOpen] = useState(false);
@@ -260,11 +285,10 @@ export function App() {
   });
 
 
-  // Display name edited in the Settings panel; same key and shape WelcomeModal writes.
+  // Display name edited in Settings -> General; updates userProfile & greeting instantly.
   const handleUserNameChange = useCallback(
     (name: string) => {
       const trimmed = name.trim();
-      if (!trimmed) return;
       setUserProfile((prev) => {
         const base: UserProfile = prev ?? {
           name: trimmed,
@@ -322,12 +346,12 @@ export function App() {
     } catch { }
   }, [settings.reduceMotion]);
 
-
-  // Active webpage detection: on web pages, the viewport is pulled down below the top bar
-  // so window controls, tabs, and site navigation controls never collide.
+  // Active webpage detection: internal serica:// pages (newtab, settings) are rendered cleanly inside Chrome.
   const isWebpage = Boolean(
     activeTab?.url &&
-    activeTab.url !== 'serica://newtab' && activeTab.url !== 'neutrino://newtab' &&
+    !activeTab.url.startsWith('serica://') &&
+    !activeTab.url.startsWith('browser://') &&
+    !activeTab.url.startsWith('neutrino://') &&
     activeTab.url !== 'about:blank'
   );
   const [isHtmlFullscreen, setIsHtmlFullscreen] = useState(false);
@@ -410,6 +434,41 @@ export function App() {
       return true;
     }
   });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-density', settings.interfaceDensity === 'compact' ? 'compact' : 'comfortable');
+    root.setAttribute('data-accent', settings.accentPreset ?? 'cobalt');
+    root.setAttribute('data-sidebar-side', settings.sidebarPosition === 'right' ? 'right' : 'left');
+  }, [settings.accentPreset, settings.interfaceDensity, settings.sidebarPosition]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const clearInlineAccent = () => {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-hover');
+      root.style.removeProperty('--accent-text');
+      root.style.removeProperty('--focus-ring');
+    };
+    if (settings.accentPreset !== 'system') {
+      clearInlineAccent();
+      return;
+    }
+    let alive = true;
+    void window.serica?.getSystemAccent?.().then((pal) => {
+      if (!alive || !pal) {
+        clearInlineAccent();
+        return;
+      }
+      root.style.setProperty('--accent', isDarkMode ? pal.dark : pal.light);
+      root.style.setProperty('--accent-hover', isDarkMode ? pal.darkHover : pal.lightHover);
+      root.style.setProperty('--accent-text', isDarkMode ? pal.darkText : pal.lightText);
+      root.style.setProperty('--focus-ring', isDarkMode ? pal.focusRingDark : pal.focusRingLight);
+    }).catch(() => clearInlineAccent());
+    return () => {
+      alive = false;
+    };
+  }, [settings.accentPreset, isDarkMode]);
 
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
@@ -678,7 +737,6 @@ export function App() {
     const unsubIpcEsc = window.serica?.onEscapePressed?.(() => {
       setIsCommandBarOpen(false);
       setIsArchiveOpen(false);
-      setIsSettingsOpen(false);
       setIsThemeModalOpen(false);
       setIsHistoryModalOpen(false);
       setIsExtensionsOpen(false);
@@ -687,7 +745,7 @@ export function App() {
     });
     // Ctrl+Comma while a webview has focus (main process before-input-event)
     const unsubIpcSettings = window.serica?.onOpenSettings?.(() => {
-      setIsSettingsOpen(true);
+      openSettings('general');
     });
     const unsubIpcHistory = window.serica?.onOpenHistory?.(() => {
       setIsHistoryModalOpen(true);
@@ -699,10 +757,10 @@ export function App() {
     const unsubIpcSpaceSwitched = window.serica?.onSpaceSwitched?.(() => {
       triggerThemeCrossFade();
     });
-    // neutrino://settings, neutrino://history, neutrino://vpn from useBrowser.navigate
+    // Custom/default shortcut matching: any keybinding set in Settings -> Shortcuts is honored here.
     const handleOpenSettingsEvent = (e: Event) => {
       const page = (e as CustomEvent).detail;
-      openSettings(typeof page === 'string' ? (page as SettingsPage) : undefined);
+      openSettings(typeof page === 'string' ? (page as SettingsSectionId) : undefined);
     };
     const handleOpenMcpEvent = (e: Event) => {
       const tab = (e as CustomEvent).detail;
@@ -882,7 +940,6 @@ useEffect(() => {
     if (e.key === 'Escape' && !e.defaultPrevented) {
       // Close the topmost panel; the command bar handles its own Escape.
       setIsArchiveOpen(false);
-      setIsSettingsOpen(false);
       setIsThemeModalOpen(false);
       setIsHistoryModalOpen(false);
       setIsExtensionsOpen(false);
@@ -892,94 +949,90 @@ useEffect(() => {
       setIsMcpModalOpen(false);
       return;
     }
-    if (e.ctrlKey || e.metaKey) {
-      const key = e.key.toLowerCase();
-      if (key === 'w') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        if (state.activeTabId) {
-          closeTab(state.activeTabId);
-        }
-      } else if (key === 'n' && e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        void window.serica?.createPrivateTab?.();
-      } else if (key === 't' && e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        void reopenClosedTab();
-      } else if (key === 't') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        openNewTabCommandBar();
-      } else if (key === 'k' || key === 'l') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setIsCommandBarOpen((prev) => !prev);
-      } else if (key === 'a' && e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        setMcpInitialTab('assistants');
-        setIsMcpModalOpen((open) => !open);
-      } else if (key === 'b' && e.shiftKey) {
-        // Top bar: full -> slim -> hidden (a page with focus sends this from Rust).
-        e.preventDefault();
-        e.stopPropagation();
-        layoutStore.cycleTopBar();
-      } else if (key === 'e' || key === 's') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        toggleSidebar();
-      } else if (key === 'r') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        dispatchSiteAction(e.shiftKey ? 'hard-reload' : 'reload');
-      } else if (key === ',') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setIsCommandBarOpen(false);
-        setIsSettingsOpen(true);
-      } else if (key === 'o' && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setIsCommandBarOpen(false);
-        void window.serica?.openFile?.().catch(() => {});
-      } else if (key === 'j') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setIsCommandBarOpen(false);
-        setIsDownloadsOpen((prev) => !prev);
-      } else if (key === 'h') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setIsCommandBarOpen(false);
-        setIsHistoryModalOpen((prev) => !prev);
-      } else if (key === 'f') {
-        e.preventDefault();
-        dispatchSiteAction('open-find');
-      } else if (key === 'tab' || key === 'pagedown' || key === 'pageup') {
-        e.preventDefault();
-        const back = (key === 'tab' && e.shiftKey) || key === 'pageup';
-        void window.serica?.cycleTab?.(back ? -1 : 1);
-      } else if (key === '=' || key === '+') {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'in' }));
-      } else if (key === '-') {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'out' }));
-      } else if (key === '0') {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'reset' }));
-      }
+    const cs = settings.customShortcuts;
+    if (matchesShortcut(e, 'close-tab', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (state.activeTabId) closeTab(state.activeTabId);
+    } else if (matchesShortcut(e, 'new-private-tab', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      void window.serica?.createPrivateTab?.();
+    } else if (matchesShortcut(e, 'reopen-closed', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      void reopenClosedTab();
+    } else if (matchesShortcut(e, 'new-tab', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      openNewTabCommandBar();
+    } else if (matchesShortcut(e, 'command-bar', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      setIsCommandBarOpen((prev) => !prev);
+    } else if (matchesShortcut(e, 'ai-assistant', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      setMcpInitialTab('assistants');
+      setIsMcpModalOpen((open) => !open);
+    } else if (matchesShortcut(e, 'cycle-topbar', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      layoutStore.cycleTopBar();
+    } else if (matchesShortcut(e, 'toggle-sidebar', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      toggleSidebar();
+    } else if (matchesShortcut(e, 'reload', cs) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      dispatchSiteAction(e.shiftKey ? 'hard-reload' : 'reload');
+    } else if (matchesShortcut(e, 'open-settings', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      openSettings('general');
+    } else if (matchesShortcut(e, 'open-file', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      setIsCommandBarOpen(false);
+      void window.serica?.openFile?.().catch(() => {});
+    } else if (matchesShortcut(e, 'downloads', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      setIsCommandBarOpen(false);
+      setIsDownloadsOpen((prev) => !prev);
+    } else if (matchesShortcut(e, 'history', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      setIsCommandBarOpen(false);
+      setIsHistoryModalOpen((prev) => !prev);
+    } else if (matchesShortcut(e, 'find', cs)) {
+      e.preventDefault();
+      dispatchSiteAction('open-find');
+    } else if (matchesShortcut(e, 'prev-tab', cs) || ((e.ctrlKey || e.metaKey) && e.key === 'PageUp')) {
+      e.preventDefault();
+      void window.serica?.cycleTab?.(-1);
+    } else if (matchesShortcut(e, 'next-tab', cs) || ((e.ctrlKey || e.metaKey) && e.key === 'PageDown')) {
+      e.preventDefault();
+      void window.serica?.cycleTab?.(1);
+    } else if (matchesShortcut(e, 'zoom-in', cs)) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'in' }));
+    } else if (matchesShortcut(e, 'zoom-out', cs)) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'out' }));
+    } else if (matchesShortcut(e, 'zoom-reset', cs)) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'reset' }));
     } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
@@ -996,7 +1049,7 @@ useEffect(() => {
 
   window.addEventListener('keydown', handleGlobalKeyDown, true);
   return () => window.removeEventListener('keydown', handleGlobalKeyDown, true);
-}, [state.activeTabId, closeTab, openNewTabCommandBar, toggleSidebar, reopenClosedTab, dispatchSiteAction]);
+}, [state.activeTabId, closeTab, openNewTabCommandBar, toggleSidebar, reopenClosedTab, dispatchSiteAction, settings.customShortcuts, openSettings]);
 
 
 const shieldsBlockedCount =
@@ -1093,6 +1146,7 @@ const showTopTabs = topTabs && !isHtmlFullscreen;
 // sidebar and the top bar never overlap, and only applyLayout moves the page.
 const showSidebar = !isHtmlFullscreen && !topTabs;
 const sidebarExpanded = settings.sidebarExpanded !== false;
+const sidebarSide = settings.sidebarPosition === 'right' ? 'right' : 'left';
 const collapsedSidebar = showSidebar && !sidebarExpanded;
 useLayoutEffect(() => {
   layoutStore.set({ tabLayout: topTabs ? 'top' : 'sidebar' });
@@ -1103,6 +1157,9 @@ useLayoutEffect(() => {
 useLayoutEffect(() => {
   layoutStore.setSidebarStyle(sidebarExpanded ? 'full' : 'rail');
 }, [sidebarExpanded]);
+useLayoutEffect(() => {
+  layoutStore.setSidebarSide(sidebarSide);
+}, [sidebarSide]);
 const pageInsetLeft = layout.content.x;
 const pageInsetRight = Math.max(0, layoutState.window.w - layout.content.x - layout.content.w);
 const pageInsetBottom = isHtmlFullscreen ? 0 : SHELL_PAD;
@@ -1334,6 +1391,7 @@ return (
         onSelectSpace={handleSelectSpace}
         onNewTab={openNewTabCommandBar}
         onSearchTabs={() => setIsCommandBarOpen(true)}
+        hoverPreviews={settings.tabHoverPreviews !== false}
         actions={browser}
         windowControls={windowControls}
       />
@@ -1355,6 +1413,8 @@ return (
         onUpdateSidebarWidth={setSidebarWidth}
         onUpdateSidebarState={updateSidebarSettings}
         scale={settings.uiScale?.sidebar ?? 1}
+        hoverPreviews={settings.tabHoverPreviews !== false}
+        side={sidebarSide}
         siteControls={layout.siteControlsHost === 'sidebar' ? <SiteControls {...siteControlsProps('sidebar')} /> : undefined}
       />
     )}
@@ -1491,11 +1551,22 @@ return (
           userName={userProfile?.name}
           homeSearch={!topTabs}
           homeGreeting={settings.homeGreeting !== false}
+          searchSuggestions={settings.searchSuggestions !== false}
           searchEngine={settings.searchEngine}
           searchQol={settings.searchBarQol}
           customShortcuts={settings.customSearchShortcuts}
           closedTabs={state.closedTabs}
           detachedTabs={state.detachedTabs}
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          themeMode={activeSpaceTheme.mode}
+          onSetThemeMode={setSpaceMode}
+          onOpenThemeStudio={() => setIsThemeModalOpen(true)}
+          onUserNameChange={handleUserNameChange}
+          onRunSetup={() => void window.serica?.onboardingOpen?.()}
+          onStartTour={() => window.dispatchEvent(new CustomEvent('serica:start-tour'))}
+          onSleepTab={toggleSleepTab}
+          toolActions={toolActions}
           onFullscreenChange={setIsHtmlFullscreen}
           onPageColor={handlePageColor}
           defaultZoom={settings.textScale}
@@ -1516,7 +1587,7 @@ return (
                 void window.serica?.clearHistory?.('hour');
                 return;
               case 'settings-performance':
-                openSettings('tabs');
+                openSettings('performance');
                 return;
               case 'settings':
                 openSettings('general');
@@ -1621,6 +1692,7 @@ return (
           onOpenTheme={() => setIsThemeModalOpen(true)}
           onOpenShields={() => setIsShieldModalOpen(true)}
           searchEngine={settings.searchEngine}
+          searchSuggestions={settings.searchSuggestions !== false}
           onOpenSettings={openSettings}
           onOpenHistory={() => setIsHistoryModalOpen(true)}
           onOpenVpn={() => setIsVpnModalOpen(true)}
@@ -1716,25 +1788,6 @@ return (
       </Suspense>
     </Presence>
 
-    {/* Browser Settings Panel (gear / Ctrl+, / Command Bar / neutrino://settings) */}
-    <Presence open={isSettingsOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
-      <Suspense fallback={null}>
-        <Settings2
-          onClose={() => setIsSettingsOpen(false)}
-          settings={settings}
-          onUpdateSettings={updateSettings}
-          mode={activeSpaceTheme.mode}
-          onSetMode={setSpaceMode}
-          onOpenThemeStudio={() => setIsThemeModalOpen(true)}
-          tabs={state.tabs}
-          initialPage={settingsPage}
-          toolActions={toolActions}
-          onRunSetup={() => void window.serica?.onboardingOpen?.()}
-          onStartTour={() => window.dispatchEvent(new CustomEvent('serica:start-tour'))}
-        />
-      </Suspense>
-    </Presence>
-
     {/* MCP Drawer (Right-Side) */}
     <Presence open={isMcpModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="drawer">
       <Suspense fallback={null}>
@@ -1763,6 +1816,8 @@ return (
         />
       </Suspense>
     </Presence>
+
+    {settings.fpsOverlay && <FpsOverlay />}
 
     {/* The first-run tour (after setup; replayed from Settings › About) */}
     <SafeBoundary>

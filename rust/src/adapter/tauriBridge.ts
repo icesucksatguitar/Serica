@@ -144,6 +144,7 @@ export const tauriBridge = {
   getSettings: () => invoke<any>('get_settings'),
   updateSettings: (patch: any) => invoke<any>('update_settings', { patch }),
   getPerformanceStatus: () => invoke<any>('get_performance_status'),
+  getSystemAccent: () => invoke<SystemAccentPalette | null>('get_system_accent'),
   setThemeMode: (mode: 'dark' | 'light' | 'system') => invoke<any>('set_theme_mode', { mode }),
   windowControl: (action: 'minimize' | 'maximize' | 'close') => invoke<void>('window_control', { action }),
 
@@ -185,6 +186,12 @@ export const tauriBridge = {
   startDownloadDrag: (ids: string[]) => invoke<boolean>('start_download_drag', { ids }),
   clearDownloads: () => invoke<any[]>('clear_downloads'),
   openDownloadsFolder: () => invoke<void>('open_downloads_folder'),
+  getDefaultDownloadsFolder: () => invoke<string>('get_default_downloads_folder'),
+  pickDownloadsFolder: () => invoke<string | null>('pick_downloads_folder'),
+  relaunchApp: () => invoke<void>('relaunch_app'),
+  getBrowserMetrics: () => invoke<any>('get_browser_metrics'),
+  endTabProcess: (tabId?: string | null, pid?: number | null) =>
+    invoke<boolean>('end_tab_process', { tabId: tabId ?? null, pid: pid ?? null }),
   openFile: () => invoke<void>('open_file'),
   readClipboardText: () => invoke<string | null>('read_clipboard_text'),
   readClipboardOffer: () => invoke<{ text: string; ageMs?: number | null } | null>('read_clipboard_offer'),
@@ -323,6 +330,17 @@ export interface LocalAiChunk {
   delta?: string;
   done: boolean;
   error?: string;
+}
+
+export interface SystemAccentPalette {
+  light: string;
+  lightHover: string;
+  lightText: string;
+  dark: string;
+  darkHover: string;
+  darkText: string;
+  focusRingLight: string;
+  focusRingDark: string;
 }
 
 export interface ImportSource {

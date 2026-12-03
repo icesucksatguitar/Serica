@@ -15,6 +15,7 @@ import { duration } from '../ui/tokens';
 
 export type SidebarPhase = 'closed' | 'opening' | 'open' | 'closing' | 'peeking' | 'resizing';
 export type SidebarStyle = 'full' | 'rail';
+export type SidebarSide = 'left' | 'right';
 
 export const SIDEBAR_MIN = 200;
 export const SIDEBAR_MAX = 480;
@@ -25,6 +26,8 @@ export interface SidebarState {
   phase: SidebarPhase;
   /** full: a panel that opens and closes; rail: a docked 56px strip, always shown. */
   style: SidebarStyle;
+  /** Which window edge the sidebar docks to. */
+  side: SidebarSide;
   /** Width of the full sidebar as drawn (CSS px), within [SIDEBAR_MIN, SIDEBAR_MAX].
    *  Follows the pointer while resizing. */
   width: number;
@@ -45,6 +48,7 @@ export type SidebarEvent =
   | { type: 'DRAG_MOVE'; now: number; width: number }
   | { type: 'DRAG_END'; now: number }
   | { type: 'SET_STYLE'; now: number; style: SidebarStyle }
+  | { type: 'SET_SIDE'; now: number; side: SidebarSide }
   | { type: 'TOPBAR_CHANGED'; now: number }
   | { type: 'FULLSCREEN_ENTER'; now: number }
   | { type: 'WINDOW_RESIZE'; now: number }
@@ -58,9 +62,10 @@ export const clampWidth = (w: unknown): number => {
   return Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, n)));
 };
 
-export const initialSidebar = (opts: { open?: boolean; style?: SidebarStyle; width?: unknown; now?: number } = {}): SidebarState => ({
+export const initialSidebar = (opts: { open?: boolean; style?: SidebarStyle; side?: SidebarSide; width?: unknown; now?: number } = {}): SidebarState => ({
   phase: opts.open ? 'open' : 'closed',
   style: opts.style ?? 'full',
+  side: opts.side === 'right' ? 'right' : 'left',
   width: clampWidth(opts.width),
   committedWidth: clampWidth(opts.width),
   since: opts.now ?? 0,
@@ -84,37 +89,42 @@ type Next = SidebarPhase | null; // null: ignored
 export const TABLE: Record<SidebarPhase, Record<SidebarEventType, Next>> = {
   closed: {
     TOGGLE: 'opening', OPEN: 'opening', CLOSE: null, HOVER_EDGE: 'peeking', LEAVE: null,
-    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, TOPBAR_CHANGED: null,
+    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: null, WINDOW_RESIZE: null, ANIMATION_END: null, TICK: null,
   },
   opening: {
     TOGGLE: 'closing', OPEN: null, CLOSE: 'closing', HOVER_EDGE: null, LEAVE: null,
-    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, TOPBAR_CHANGED: null,
+    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: 'open', WINDOW_RESIZE: null, ANIMATION_END: 'open', TICK: null,
   },
   open: {
     TOGGLE: 'closing', OPEN: null, CLOSE: 'closing', HOVER_EDGE: null, LEAVE: null,
-    DRAG_START: 'resizing', DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, TOPBAR_CHANGED: null,
+    DRAG_START: 'resizing', DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: null, WINDOW_RESIZE: null, ANIMATION_END: null, TICK: null,
   },
   closing: {
     TOGGLE: 'opening', OPEN: 'opening', CLOSE: null, HOVER_EDGE: null, LEAVE: null,
-    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, TOPBAR_CHANGED: null,
+    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: 'closed', WINDOW_RESIZE: null, ANIMATION_END: 'closed', TICK: null,
   },
   peeking: {
     TOGGLE: 'opening', OPEN: 'opening', CLOSE: 'closed', HOVER_EDGE: null, LEAVE: 'closed',
-    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, TOPBAR_CHANGED: null,
+    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: 'closed', WINDOW_RESIZE: null, ANIMATION_END: null, TICK: null,
   },
   resizing: {
     TOGGLE: null, OPEN: null, CLOSE: 'closing', HOVER_EDGE: null, LEAVE: null,
-    DRAG_START: null, DRAG_MOVE: null, DRAG_END: 'open', SET_STYLE: null, TOPBAR_CHANGED: null,
+    DRAG_START: null, DRAG_MOVE: null, DRAG_END: 'open', SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: 'open', WINDOW_RESIZE: null, ANIMATION_END: null, TICK: null,
   },
 };
 
 export function sidebarReducer(s: SidebarState, e: SidebarEvent): SidebarState {
+  if (e.type === 'SET_SIDE') {
+    if (e.side === s.side) return s;
+    const settled = settledPhase(s.phase);
+    return { ...s, side: e.side, phase: settled === 'resizing' ? 'open' : settled, committedWidth: s.width, since: e.now };
+  }
   if (e.type === 'SET_STYLE') {
     if (e.style === s.style) return s;
     // Switching style settles any motion: the rail is always shown, and a

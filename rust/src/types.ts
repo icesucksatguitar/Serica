@@ -261,6 +261,28 @@ export interface ExtensionInfo {
 
 export type SiteAction = 'back' | 'forward' | 'reload' | 'hard-reload' | 'stop' | 'home' | 'open-find';
 
+export interface ProcessMetric {
+  id: string;
+  pid: number;
+  name: string;
+  kind: 'browser' | 'webview' | 'helper' | 'tab';
+  memoryMb: number;
+  cpuPct: number;
+  tabId?: string;
+  tabTitle?: string;
+  tabUrl?: string;
+  isSleeping: boolean;
+  canSleep: boolean;
+  canEnd: boolean;
+}
+
+export interface BrowserMetrics {
+  totalMemoryMb: number;
+  totalCpuPct: number;
+  logicalCores: number;
+  processes: ProcessMetric[];
+}
+
 export interface SericaAPI {
   isElectron: boolean;
   isTauri?: boolean;
@@ -309,6 +331,11 @@ export interface SericaAPI {
   startDownloadDrag?: (ids: string[]) => Promise<boolean>;
   clearDownloads?: () => Promise<DownloadItem[]>;
   openDownloadsFolder?: () => Promise<void>;
+  getDefaultDownloadsFolder?: () => Promise<string>;
+  pickDownloadsFolder?: () => Promise<string | null>;
+  relaunchApp?: () => Promise<void>;
+  getBrowserMetrics?: () => Promise<BrowserMetrics>;
+  endTabProcess?: (tabId?: string | null, pid?: number | null) => Promise<boolean>;
   /** Native "Open file" picker; chosen files (PDFs…) open in new tabs. */
   openFile?: () => Promise<void>;
   readClipboardText?: () => Promise<string | null>;
@@ -472,6 +499,7 @@ export interface SericaAPI {
   onboardingWindow?: (action: 'minimize' | 'drag' | 'close') => Promise<void>;
   onOnboardingFinished?: (cb: () => void) => () => void;
   finishTabSwitch?: () => Promise<void>;
+  getSystemAccent?: () => Promise<import('./adapter/tauriBridge').SystemAccentPalette | null>;
   assistantPrewarm?: () => Promise<void>;
   onPreviewUpdated?: (cb: (p: { tabId: string; url: string }) => void) => () => void;
   onAssistantReady?: (cb: () => void) => () => void;

@@ -330,17 +330,20 @@ pub fn do_navigate(app: &Shared, url: &str, tab_id: Option<String>) {
         None => return,
     };
     let internal = is_internal_url(&target);
+    let target = if internal { normalize_internal_url(&target) } else { target };
     app.mutate(|s| {
+        s.record_nav(&tab_id, &target);
+        let (ib, ifwd) = s.nav_bounds(&tab_id);
         if let Some(t) = s.tab_mut(&tab_id) {
             t.url = target.clone();
             t.is_sleeping = false;
             t.unloaded = false;
             if internal {
-                t.title = "New Tab".into();
+                t.title = internal_tab_title(&target);
                 t.favicon = None;
                 t.is_loading = false;
-                t.can_go_back = false;
-                t.can_go_forward = false;
+                t.can_go_back = ib;
+                t.can_go_forward = ifwd;
             } else {
                 t.is_loading = true;
             }
@@ -358,6 +361,82 @@ pub async fn site_action(action: String, app: State<'_, Shared>) -> R<()> {
     if action == "home" {
         do_navigate(&app, NEW_TAB_URL, None);
         return Ok(());
+    }
+    if action == "back" || action == "forward" {
+        let forward = action == "forward";
+        let active_info = {
+            let s = app.store.lock();
+            s.active_tab().map(|t| (t.id.clone(), is_internal_url(&t.url)))
+        };
+        if let Some((tab_id, is_internal)) = active_info {
+            let wv_opt = TabHost::active_webview(&app);
+            if !is_internal {
+                if let Some(wv) = wv_opt {
+                    #[cfg(windows)]
+                    {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let _ = wv.with_webview(move |pw| unsafe {
+                            let ok = pw
+                                .controller()
+                                .CoreWebView2()
+                                .map(|c| {
+                                    let mut can = windows_core::BOOL::from(false);
+                                    if forward {
+                                        let _ = c.CanGoForward(&mut can);
+                                        if can.as_bool() {
+                                            let _ = c.GoForward();
+                                            return true;
+                                        }
+                                    } else {
+                                        let _ = c.CanGoBack(&mut can);
+                                        if can.as_bool() {
+                                            let _ = c.GoBack();
+                                            return true;
+                                        }
+                                    }
+                                    false
+                                })
+                                .unwrap_or(false);
+                            let _ = tx.send(ok);
+                        });
+                        if rx.recv_timeout(std::time::Duration::from_millis(300)).unwrap_or(false) {
+                            return Ok(());
+                        }
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        let _ = wv.eval(if forward { "history.forward()" } else { "history.back()" });
+                        return Ok(());
+                    }
+                }
+            }
+            let target = app.mutate(|s| {
+                let next_url = s.step_nav(&tab_id, forward)?;
+                let (ib, ifwd) = s.nav_bounds(&tab_id);
+                let internal_target = is_internal_url(&next_url);
+                if let Some(t) = s.tab_mut(&tab_id) {
+                    t.url = next_url.clone();
+                    t.is_sleeping = false;
+                    t.unloaded = false;
+                    t.can_go_back = ib;
+                    t.can_go_forward = ifwd;
+                    if internal_target {
+                        t.title = internal_tab_title(&next_url);
+                        t.favicon = None;
+                        t.is_loading = false;
+                    } else {
+                        t.is_loading = true;
+                    }
+                }
+                Some((next_url, internal_target))
+            });
+            if let Some((url, internal_target)) = target {
+                if !internal_target {
+                    TabHost::navigate(&app, &tab_id, &url);
+                }
+            }
+            return Ok(());
+        }
     }
     let Some(wv) = TabHost::active_webview(&app) else {
         // Unloaded/sleeping/new tab: reload re-creates the page.
@@ -1607,8 +1686,392 @@ pub fn read_clipboard_offer() -> Option<ClipboardOffer> {
 }
 
 #[tauri::command]
-pub async fn open_downloads_folder() -> R<()> {
-    open::that_detached(crate::downloads::default_folder()).map_err(|e| e.to_string())
+pub async fn open_downloads_folder(app: State<'_, Shared>) -> R<()> {
+    let dir = app
+        .settings()
+        .downloads_path
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(crate::downloads::default_folder);
+    open::that_detached(dir).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_default_downloads_folder() -> String {
+    crate::downloads::default_folder().to_string_lossy().to_string()
+}
+
+#[tauri::command]
+pub async fn pick_downloads_folder(app: State<'_, Shared>) -> R<Option<String>> {
+    let initial = app
+        .settings()
+        .downloads_path
+        .or_else(|| Some(get_default_downloads_folder()));
+    #[cfg(windows)]
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.handle
+            .run_on_main_thread(move || {
+                let chosen = crate::downloads::native::pick_folder(initial.as_deref());
+                let _ = tx.send(chosen);
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(rx.recv_timeout(std::time::Duration::from_secs(120)).ok().flatten())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, initial);
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+pub async fn relaunch_app(app: State<'_, Shared>) -> R<()> {
+    app.save_now();
+    app.handle.restart();
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessMetric {
+    pub id: String,
+    pub pid: u32,
+    pub name: String,
+    pub kind: String,
+    pub memory_mb: f64,
+    pub cpu_pct: f64,
+    pub tab_id: Option<String>,
+    pub tab_title: Option<String>,
+    pub tab_url: Option<String>,
+    pub is_sleeping: bool,
+    pub can_sleep: bool,
+    pub can_end: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserMetrics {
+    pub total_memory_mb: f64,
+    pub total_cpu_pct: f64,
+    pub logical_cores: usize,
+    pub processes: Vec<ProcessMetric>,
+}
+
+static PROC_CPU_SAMPLES: once_cell::sync::Lazy<parking_lot::Mutex<HashMap<u32, (u64, std::time::Instant)>>> =
+    once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+#[cfg(windows)]
+fn sample_windows_process_tree() -> (Vec<(u32, String, f64, f64)>, usize) {
+    use std::collections::{HashMap, HashSet};
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
+    };
+
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).max(1);
+    let root_pid = std::process::id();
+    let mut children: HashMap<u32, Vec<(u32, String)>> = HashMap::new();
+    let mut names: HashMap<u32, String> = HashMap::new();
+
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut pe = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            if Process32FirstW(snap, &mut pe).is_ok() {
+                loop {
+                    let end = pe.szExeFile.iter().position(|&c| c == 0).unwrap_or(pe.szExeFile.len());
+                    let exe = String::from_utf16_lossy(&pe.szExeFile[..end]);
+                    names.insert(pe.th32ProcessID, exe.clone());
+                    children.entry(pe.th32ParentProcessID).or_default().push((pe.th32ProcessID, exe));
+                    if Process32NextW(snap, &mut pe).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+
+    // BFS downward from Serica's root PID to include all Serica + child WebView2 processes.
+    let mut tree_pids = Vec::new();
+    let mut visited = HashSet::new();
+    let mut queue = std::collections::VecDeque::from([root_pid]);
+    while let Some(pid) = queue.pop_front() {
+        if !visited.insert(pid) {
+            continue;
+        }
+        tree_pids.push(pid);
+        if let Some(ch) = children.get(&pid) {
+            for (cpid, _) in ch {
+                queue.push_back(*cpid);
+            }
+        }
+    }
+
+    let ft_to_100ns = |ft: FILETIME| -> u64 { ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64) };
+    let now = std::time::Instant::now();
+    let mut prev_samples = PROC_CPU_SAMPLES.lock();
+    let mut active_pids = HashSet::new();
+    let mut out = Vec::new();
+
+    unsafe {
+        for pid in tree_pids {
+            active_pids.insert(pid);
+            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, pid) else {
+                continue;
+            };
+            let mut pmc = PROCESS_MEMORY_COUNTERS_EX {
+                cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+                ..Default::default()
+            };
+            let mem_bytes = if GetProcessMemoryInfo(handle, &mut pmc as *mut _ as *mut _, pmc.cb).is_ok() {
+                pmc.PrivateUsage.max(pmc.WorkingSetSize)
+            } else {
+                0
+            };
+            let (mut ctime, mut etime, mut ktime, mut utime) = (
+                FILETIME::default(),
+                FILETIME::default(),
+                FILETIME::default(),
+                FILETIME::default(),
+            );
+            let mut cpu_pct = 0.0;
+            if GetProcessTimes(handle, &mut ctime, &mut etime, &mut ktime, &mut utime).is_ok() {
+                let total_100ns = ft_to_100ns(ktime) + ft_to_100ns(utime);
+                if let Some((prev_cpu, prev_at)) = prev_samples.insert(pid, (total_100ns, now)) {
+                    let dt_100ns = (now.duration_since(prev_at).as_secs_f64() * 10_000_000.0).max(1.0);
+                    let delta = total_100ns.saturating_sub(prev_cpu) as f64;
+                    cpu_pct = ((delta / (dt_100ns * cores as f64)) * 100.0).clamp(0.0, 100.0);
+                }
+            }
+            let _ = CloseHandle(handle);
+            let name = names.get(&pid).cloned().unwrap_or_else(|| "serica".into());
+            let mem_mb = (mem_bytes as f64) / (1024.0 * 1024.0);
+            out.push((pid, name, (mem_mb * 10.0).round() / 10.0, (cpu_pct * 10.0).round() / 10.0));
+        }
+    }
+    prev_samples.retain(|pid, _| active_pids.contains(pid));
+    (out, cores)
+}
+
+#[tauri::command]
+pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
+    let tabs_snapshot = app.store.lock().tabs.clone();
+    #[cfg(windows)]
+    let (procs, cores) = tauri::async_runtime::spawn_blocking(sample_windows_process_tree)
+        .await
+        .unwrap_or_else(|_| (Vec::new(), 1));
+    #[cfg(not(windows))]
+    let (procs, cores) = (Vec::<(u32, String, f64, f64)>::new(), 1usize);
+
+    let root_pid = std::process::id();
+    let mut tab_pid_map: HashMap<u32, &TabState> = HashMap::new();
+    let mut rows: Vec<ProcessMetric> = Vec::new();
+
+    #[cfg(windows)]
+    for t in &tabs_snapshot {
+        if !t.is_sleeping && !t.unloaded && !is_internal_url(&t.url) {
+            if let Some(pid) = crate::webview_win::tab_browser_pid(&t.id) {
+                tab_pid_map.entry(pid).or_insert(t);
+            }
+        }
+    }
+
+    let mut total_mem = 0.0;
+    let mut total_cpu = 0.0;
+    for (pid, exe, mem_mb, cpu_pct) in procs {
+        total_mem += mem_mb;
+        total_cpu += cpu_pct;
+        let is_main = pid == root_pid;
+        let mapped_tab = tab_pid_map.get(&pid).copied();
+        rows.push(ProcessMetric {
+            id: format!("proc-{pid}"),
+            pid,
+            name: if is_main {
+                "Browser core".to_string()
+            } else if let Some(t) = mapped_tab {
+                t.title.clone()
+            } else {
+                exe.clone()
+            },
+            kind: if is_main {
+                "browser".into()
+            } else if mapped_tab.is_some() {
+                "webview".into()
+            } else {
+                "helper".into()
+            },
+            memory_mb: mem_mb,
+            cpu_pct,
+            tab_id: mapped_tab.map(|t| t.id.clone()),
+            tab_title: mapped_tab.map(|t| t.title.clone()),
+            tab_url: mapped_tab.map(|t| t.url.clone()),
+            is_sleeping: false,
+            can_sleep: mapped_tab.is_some(),
+            can_end: !is_main,
+        });
+    }
+
+    // Also include awake web tabs so individual tabs can be inspected/slept even when WebView2 shares a process.
+    for t in &tabs_snapshot {
+        if is_internal_url(&t.url) || t.unloaded {
+            continue;
+        }
+        let assigned_pid = {
+            #[cfg(windows)]
+            { crate::webview_win::tab_browser_pid(&t.id).unwrap_or(0) }
+            #[cfg(not(windows))]
+            { 0u32 }
+        };
+        if rows.iter().any(|r| r.tab_id.as_deref() == Some(t.id.as_str())) {
+            continue;
+        }
+        rows.push(ProcessMetric {
+            id: format!("tab-{}", t.id),
+            pid: assigned_pid,
+            name: t.title.clone(),
+            kind: "tab".into(),
+            memory_mb: 0.0,
+            cpu_pct: 0.0,
+            tab_id: Some(t.id.clone()),
+            tab_title: Some(t.title.clone()),
+            tab_url: Some(t.url.clone()),
+            is_sleeping: t.is_sleeping,
+            can_sleep: !t.is_sleeping,
+            can_end: !t.is_sleeping && assigned_pid > 0 && assigned_pid != root_pid,
+        });
+    }
+
+    Ok(BrowserMetrics {
+        total_memory_mb: (total_mem * 10.0).round() / 10.0,
+        total_cpu_pct: (total_cpu * 10.0).round() / 10.0,
+        logical_cores: cores,
+        processes: rows,
+    })
+}
+
+#[tauri::command]
+pub async fn end_tab_process(tab_id: Option<String>, pid: Option<u32>, app: State<'_, Shared>) -> R<bool> {
+    if let Some(tid) = tab_id {
+        let changed = app.mutate(|s| {
+            if let Some(t) = s.tab_mut(&tid) {
+                if !is_internal_url(&t.url) && !t.unloaded {
+                    t.is_sleeping = true;
+                    t.is_loading = false;
+                    t.has_active_media = false;
+                    return true;
+                }
+            }
+            false
+        });
+        if changed {
+            return Ok(true);
+        }
+    }
+    #[cfg(windows)]
+    if let Some(target_pid) = pid {
+        let root_pid = std::process::id();
+        if target_pid != 0 && target_pid != root_pid {
+            let (tree, _) = tauri::async_runtime::spawn_blocking(sample_windows_process_tree)
+                .await
+                .unwrap_or_else(|_| (Vec::new(), 1));
+            if tree.iter().any(|(p, ..)| *p == target_pid) {
+                unsafe {
+                    use windows::Win32::Foundation::CloseHandle;
+                    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+                    if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, target_pid) {
+                        let ok = TerminateProcess(h, 1).is_ok();
+                        let _ = CloseHandle(h);
+                        return Ok(ok);
+                    }
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemAccentPalette {
+    pub light: String,
+    pub light_hover: String,
+    pub light_text: String,
+    pub dark: String,
+    pub dark_hover: String,
+    pub dark_text: String,
+    pub focus_ring_light: String,
+    pub focus_ring_dark: String,
+}
+
+#[cfg(windows)]
+fn read_windows_accent_rgb() -> Option<(u8, u8, u8)> {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let mut val: u32 = 0;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let err = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\DWM"),
+            w!("AccentColor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut val as *mut u32 as *mut std::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+    if err.is_err() || val == 0 {
+        return None;
+    }
+    Some(((val & 0xff) as u8, ((val >> 8) & 0xff) as u8, ((val >> 16) & 0xff) as u8))
+}
+
+fn srgb_luminance(r: u8, g: u8, b: u8) -> f64 {
+    let chan = |c: u8| {
+        let s = c as f64 / 255.0;
+        if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
+}
+
+fn mix_rgb(rgb: (u8, u8, u8), target: (u8, u8, u8), t: f64) -> (u8, u8, u8) {
+    let lerp = |a: u8, b: u8| -> u8 { (a as f64 + (b as f64 - a as f64) * t).round().clamp(0.0, 255.0) as u8 };
+    (lerp(rgb.0, target.0), lerp(rgb.1, target.1), lerp(rgb.2, target.2))
+}
+
+#[tauri::command]
+pub fn get_system_accent() -> Option<SystemAccentPalette> {
+    #[cfg(windows)]
+    {
+        let base = read_windows_accent_rgb()?;
+        let hex = |(r, g, b): (u8, u8, u8)| format!("#{r:02x}{g:02x}{b:02x}");
+        let pick_text = |(r, g, b): (u8, u8, u8)| -> String {
+            if srgb_luminance(r, g, b) > 0.36 { "#10141a".into() } else { "#ffffff".into() }
+        };
+        let light = if srgb_luminance(base.0, base.1, base.2) > 0.42 { mix_rgb(base, (15, 23, 42), 0.28) } else { base };
+        let light_hover = mix_rgb(light, (0, 0, 0), 0.16);
+        let dark = if srgb_luminance(base.0, base.1, base.2) < 0.22 { mix_rgb(base, (255, 255, 255), 0.26) } else { base };
+        let dark_hover = mix_rgb(dark, (255, 255, 255), 0.16);
+        return Some(SystemAccentPalette {
+            light: hex(light),
+            light_hover: hex(light_hover),
+            light_text: pick_text(light),
+            dark: hex(dark),
+            dark_hover: hex(dark_hover),
+            dark_text: pick_text(dark),
+            focus_ring_light: format!("rgb({} {} {} / 0.4)", light.0, light.1, light.2),
+            focus_ring_dark: format!("rgb({} {} {} / 0.45)", dark.0, dark.1, dark.2),
+        });
+    }
+    #[cfg(not(windows))]
+    None
 }
 
 // ── Updates ─────────────────────────────────────────────────────────────────

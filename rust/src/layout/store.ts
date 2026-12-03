@@ -7,7 +7,7 @@
 // registers) is the durable copy and wins when it differs.
 
 import { useSyncExternalStore } from 'react';
-import { WATCHDOG_MS, TRANSITIONAL, initialSidebar, sidebarReducer, clampWidth, type SidebarEvent, type SidebarStyle } from './machine';
+import { WATCHDOG_MS, TRANSITIONAL, initialSidebar, sidebarReducer, clampWidth, type SidebarEvent, type SidebarSide, type SidebarStyle } from './machine';
 import { checkInvariants, computeLayout, type Layout, type LayoutState, type TopBarMode } from './computeLayout';
 
 const STORAGE_KEY = 'serica_layout_v1';
@@ -23,6 +23,7 @@ export interface Persisted {
   sidebarOpen: boolean;
   sidebarWidth: number;
   sidebarStyle: SidebarStyle;
+  sidebarSide: SidebarSide;
 }
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -43,7 +44,13 @@ function initial(): LayoutState {
     tabLayout: 'sidebar',
     fullscreen: false,
     topBar: parseTopBarMode(saved.topBar),
-    sidebar: initialSidebar({ open: saved.sidebarOpen === true, style: saved.sidebarStyle === 'rail' ? 'rail' : 'full', width: saved.sidebarWidth, now: now() }),
+    sidebar: initialSidebar({
+      open: saved.sidebarOpen === true,
+      style: saved.sidebarStyle === 'rail' ? 'rail' : 'full',
+      side: saved.sidebarSide === 'right' ? 'right' : 'left',
+      width: saved.sidebarWidth,
+      now: now(),
+    }),
     findBar: false,
     bottomReserve: 0,
   };
@@ -70,6 +77,7 @@ export const persisted = (s: LayoutState = state): Persisted => ({
   sidebarOpen: s.sidebar.phase === 'open' || s.sidebar.phase === 'opening' || s.sidebar.phase === 'resizing',
   sidebarWidth: s.sidebar.committedWidth,
   sidebarStyle: s.sidebar.style,
+  sidebarSide: s.sidebar.side,
 });
 
 function schedulePersist(prev: Persisted) {
@@ -138,6 +146,9 @@ export const layoutStore = {
   setSidebarStyle(style: SidebarStyle) {
     commit({ ...state, sidebar: sidebarReducer(state.sidebar, { type: 'SET_STYLE', style, now: now() }) });
   },
+  setSidebarSide(side: SidebarSide) {
+    commit({ ...state, sidebar: sidebarReducer(state.sidebar, { type: 'SET_SIDE', side, now: now() }) });
+  },
   setFullscreen(on: boolean) {
     if (on === state.fullscreen) return;
     const sidebar = on ? sidebarReducer(state.sidebar, { type: 'FULLSCREEN_ENTER', now: now() }) : state.sidebar;
@@ -155,6 +166,7 @@ export const layoutStore = {
   /** Applies values from settings.json (the durable copy) when they differ. */
   restore(p: Partial<Persisted>) {
     let sidebar = state.sidebar;
+    if (p.sidebarSide && p.sidebarSide !== sidebar.side) sidebar = sidebarReducer(sidebar, { type: 'SET_SIDE', side: p.sidebarSide, now: now() });
     if (p.sidebarStyle && p.sidebarStyle !== sidebar.style) sidebar = sidebarReducer(sidebar, { type: 'SET_STYLE', style: p.sidebarStyle, now: now() });
     if (typeof p.sidebarWidth === 'number') {
       const w = clampWidth(p.sidebarWidth);

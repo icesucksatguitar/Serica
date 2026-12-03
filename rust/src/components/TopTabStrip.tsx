@@ -69,6 +69,8 @@ interface TopTabStripProps {
   actions: TopTabActions;
   /** Opens tab search (the command bar). */
   onSearchTabs: () => void;
+  /** Whether background tabs show thumbnail previews on hover. */
+  hoverPreviews?: boolean;
   /** The window's minimize / maximize / close, on the same row as the tabs. */
   windowControls?: React.ReactNode;
 }
@@ -91,11 +93,12 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
   onNewTab,
   actions,
   onSearchTabs,
+  hoverPreviews = true,
   windowControls,
 }) => {
   const view = useMemo(() => buildSidebarView(state), [state]);
   noteTabs(state.tabs.map((t) => t.id));
-  const preview = useHoverPreview(false);
+  const preview = useHoverPreview(!hoverPreviews);
   // The preview card hangs over the native page; freeze the page while it shows.
   useViewportOverlay(Boolean(preview.state));
   const scrollRef = useRef<HTMLDivElement>(null);

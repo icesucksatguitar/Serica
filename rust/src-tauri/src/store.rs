@@ -94,6 +94,8 @@ pub struct Store {
     /// Tabs moved out into windows of their own: tab id to window label.
     /// Never saved: after a restart they are back in the main window.
     pub detached: std::collections::HashMap<String, String>,
+    /// Runtime per-tab navigation stack for internal <-> webpage Back/Forward history.
+    pub tab_nav: std::collections::HashMap<String, (Vec<String>, usize)>,
     pub settings: BrowserSettings,
     pub shield_stats: ShieldStats,
     pub data_dir: PathBuf,
@@ -215,11 +217,16 @@ impl Store {
             closed: p.closed_tabs,
             splits: p.splits,
             detached: Default::default(),
+            tab_nav: Default::default(),
             settings: settings.unwrap_or_default(),
             shield_stats: p.shield_stats,
             data_dir,
         };
         store.repair();
+        store.apply_startup_behavior();
+        for t in &store.tabs {
+            store.tab_nav.insert(t.id.clone(), (vec![t.url.clone()], 0));
+        }
         store
     }
 
@@ -327,6 +334,62 @@ impl Store {
     }
 
     // ------------------------------------------------------------------ lookups
+
+    /// Applies "On startup -> Open New Tab" once at boot by clearing non-pinned Today tabs.
+    fn apply_startup_behavior(&mut self) {
+        if self.settings.startup_behavior != "newtab" {
+            return;
+        }
+        self.tabs.retain(|t| t.section() == Section::Pinned);
+        for t in &mut self.tabs {
+            t.unloaded = true;
+            t.is_sleeping = false;
+        }
+        let active_space = self.active_space_id.clone();
+        let tab = self.create_tab(None, Some(active_space), true, None);
+        self.active_tab_id = Some(tab.id);
+    }
+
+    pub fn record_nav(&mut self, id: &str, url: &str) {
+        let entry = self.tab_nav.entry(id.to_string()).or_insert_with(|| (Vec::new(), 0));
+        let (stack, cur) = entry;
+        if stack.get(*cur).map(|s| s.as_str()) == Some(url) {
+            return;
+        }
+        if *cur + 1 < stack.len() {
+            stack.truncate(*cur + 1);
+        }
+        stack.push(url.to_string());
+        if stack.len() > 64 {
+            let drop_n = stack.len() - 64;
+            stack.drain(0..drop_n);
+        }
+        *cur = stack.len() - 1;
+    }
+
+    pub fn nav_bounds(&self, id: &str) -> (bool, bool) {
+        self.tab_nav
+            .get(id)
+            .map(|(stack, cur)| (*cur > 0, *cur + 1 < stack.len()))
+            .unwrap_or((false, false))
+    }
+
+    pub fn step_nav(&mut self, id: &str, forward: bool) -> Option<String> {
+        let (stack, cur) = self.tab_nav.get_mut(id)?;
+        let next = if forward {
+            if *cur + 1 >= stack.len() {
+                return None;
+            }
+            *cur + 1
+        } else {
+            if *cur == 0 {
+                return None;
+            }
+            *cur - 1
+        };
+        *cur = next;
+        stack.get(next).cloned()
+    }
 
     pub fn tab(&self, id: &str) -> Option<&TabState> {
         self.tabs.iter().find(|t| t.id == id)
@@ -666,14 +729,34 @@ impl Store {
         order.get(pos + 1).or_else(|| pos.checked_sub(1).and_then(|p| order.get(p))).cloned()
     }
 
+    fn recent_of(&self, closing: &str) -> Option<String> {
+        self.visible_order(&self.active_space_id)
+            .into_iter()
+            .filter(|id| id != closing && !self.detached.contains_key(id))
+            .filter_map(|id| self.tab(&id).filter(|t| !t.unloaded).map(|t| (t.last_active_at.unwrap_or(0), id)))
+            .max_by_key(|(ts, _)| *ts)
+            .map(|(_, id)| id)
+    }
+
     /// Closes a tab. A pinned tab stays in the sidebar as `unloaded`; a Today
     /// tab is removed and remembered for reopen (R12.9, R15.3).
     pub fn close_tab(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id).cloned() else { return false };
         self.detached.remove(id);
+        self.tab_nav.remove(id);
         let was_active = self.active_tab_id.as_deref() == Some(id);
         // Closing one pane of a split leaves the other on screen.
-        let next = if was_active { self.split_partner(id).or_else(|| self.neighbor_of(id)) } else { None };
+        let next = if was_active {
+            self.split_partner(id).or_else(|| {
+                if self.settings.close_tab_focus == "recent" {
+                    self.recent_of(id).or_else(|| self.neighbor_of(id))
+                } else {
+                    self.neighbor_of(id)
+                }
+            })
+        } else {
+            None
+        };
         if tab.section() == Section::Pinned {
             if let Some(t) = self.tab_mut(id) {
                 t.unloaded = true;
@@ -1214,6 +1297,7 @@ impl Store {
                     && !self.detached.contains_key(&t.id)
                     && t.section() != Section::Pinned
                     && !is_internal_url(&t.url)
+                    && !crate::settings::url_matches_sites(&t.url, &self.settings.never_sleep_sites)
             })
             .map(|(i, t)| (t.last_active_at.unwrap_or(0), i))
             .filter(|(last, _)| now - last >= min_idle_ms)
@@ -1682,5 +1766,25 @@ mod tests {
         let batch = s.reopen_all_closed();
         assert_eq!(batch.len(), 2);
         assert!(s.snapshot().closed_tabs.is_empty());
+    }
+
+    #[test]
+    fn never_sleep_sites_and_close_tab_focus_work() {
+        let mut s = store();
+        s.settings.never_sleep_sites = vec!["meet.google.com".into()];
+        let protect = s.create_tab(Some("https://meet.google.com/room".into()), None, false, None).id;
+        let other = s.create_tab(Some("https://example.com".into()), None, false, None).id;
+        let active = s.create_tab(Some("https://active.com".into()), None, true, None).id;
+        s.tab_mut(&protect).unwrap().last_active_at = Some(now_ms() - 3_600_000);
+        s.tab_mut(&other).unwrap().last_active_at = Some(now_ms() - 3_600_000);
+        assert_eq!(s.sleep_inactive(600_000), 1);
+        assert!(!s.tab(&protect).unwrap().is_sleeping);
+        assert!(s.tab(&other).unwrap().is_sleeping);
+
+        // Close focus "recent" prefers the highest last_active_at sibling.
+        s.settings.close_tab_focus = "recent".into();
+        s.tab_mut(&protect).unwrap().last_active_at = Some(now_ms());
+        assert!(s.close_tab(&active));
+        assert_eq!(s.active_tab_id.as_deref(), Some(protect.as_str()));
     }
 }

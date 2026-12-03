@@ -185,9 +185,10 @@ export function useBrowser() {
   const navigate = useCallback((url: string) => {
     if (typeof url === 'string') {
       const normalized = url.trim().toLowerCase();
-      // neutrino://settings, neutrino://history, neutrino://vpn open panels without changing Active_Tab URL.
-      if (normalized === 'serica://settings' || normalized === 'neutrino://settings') {
-        window.dispatchEvent(new CustomEvent('serica:open-settings'));
+      // Panel URLs for history, downloads, extensions, and vpn still open their drawer/panel.
+      if (/^(?:serica|browser|neutrino):\/\/settings(?:\/|$)/i.test(normalized)) {
+        const target = normalized.replace(/^(?:browser|neutrino):\/\//i, 'serica://');
+        window.serica?.navigate(target);
         return;
       }
       if (normalized === 'serica://history' || normalized === 'neutrino://history') {

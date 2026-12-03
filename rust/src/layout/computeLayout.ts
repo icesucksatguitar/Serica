@@ -110,7 +110,9 @@ export function computeLayout(s: LayoutState): Layout {
   // Over a frozen page the sidebar may be wider than its room (peek, drag).
   const drawnW = sb.style === 'rail' ? fit(RAIL_WIDTH) : frozen ? sb.width : fit(sb.width);
 
-  const left = reservedW > 0 ? SHELL_PAD + reservedW + SHELL_PAD : SHELL_PAD;
+  const onRight = sb.side === 'right';
+  const left = !onRight && reservedW > 0 ? SHELL_PAD + reservedW + SHELL_PAD : SHELL_PAD;
+  const right = onRight && reservedW > 0 ? SHELL_PAD + reservedW + SHELL_PAD : SHELL_PAD;
   const findH = s.findBar ? FIND_BAR : 0;
   // A bottom bar (the media mini player) takes its height instead of the frame.
   const bottom = Math.max(SHELL_PAD, s.bottomReserve);
@@ -121,12 +123,13 @@ export function computeLayout(s: LayoutState): Layout {
   const content: Rect = {
     x: cx,
     y: cy,
-    w: Math.max(1, px(W - SHELL_PAD) - cx),
+    w: Math.max(1, px(W - right) - cx),
     h: Math.max(1, px(H - bottom) - cy),
   };
 
+  const sidebarX = onRight ? Math.max(0, px(W - SHELL_PAD - drawnW)) : px(SHELL_PAD);
   const sidebar: Rect | null = sidebarSeen(s) && drawnW >= 1
-    ? { x: px(SHELL_PAD), y: px(top), w: px(drawnW), h: Math.max(0, px(H - SHELL_PAD) - px(top)) }
+    ? { x: sidebarX, y: px(top), w: px(drawnW), h: Math.max(0, px(H - SHELL_PAD) - px(top)) }
     : null;
 
   return {

@@ -31,6 +31,7 @@ interface CommandBarProps {
   onOpenFind?: () => void;
   /** Opens the archive list of the Active_Profile (R16.7). */
   onOpenArchive?: () => void;
+  searchSuggestions?: boolean;
 }
 
 export const CommandBar: React.FC<CommandBarProps> = ({
@@ -59,6 +60,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   onReopenClosedTab,
   onOpenFind,
   onOpenArchive,
+  searchSuggestions = true,
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -86,8 +88,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   }, [isOpen, query]);
 
   const ranked = useMemo(
-    () => rankUrlSuggestions({ query, history: historyRows, tabs, limit: 6 }),
-    [query, historyRows, tabs],
+    () => (searchSuggestions ? rankUrlSuggestions({ query, history: historyRows, tabs, limit: 6 }) : { suggestions: [], topDomain: null, topCompletionUrl: null, ghostSuffix: '' }),
+    [query, historyRows, tabs, searchSuggestions],
   );
   const matchedDomain = ranked.topDomain;
   const completionText = ranked.topCompletionUrl ?? matchedDomain;

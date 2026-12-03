@@ -51,6 +51,7 @@ export interface HomescreenProps {
   userName?: string | null;
   searchEngine: SearchEngineId;
   showGreeting?: boolean;
+  searchSuggestions?: boolean;
   searchQol?: SearchQolSettings;
   customShortcuts?: CustomSearchShortcut[];
   searchTrigger?: boolean | number;
@@ -199,6 +200,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   userName,
   searchEngine,
   showGreeting = true,
+  searchSuggestions = true,
   searchQol = DEFAULT_SEARCH_QOL,
   customShortcuts,
   searchTrigger,
@@ -605,23 +607,25 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     }
 
     // Ranked history & URL / search completions.
-    const ranked = rankUrlSuggestions({
-      query,
-      history: historyMatches,
-      tabs: [],
-      limit: 6,
-    });
-
-    for (const s of ranked.suggestions) {
-      if (out.length >= 8) break;
-      if (out.some((existing) => 'url' in existing && existing.url === s.url)) continue;
-      out.push({
-        id: `ac-${s.id}`,
-        kind: s.kind === 'history' ? 'history' : 'search',
-        primary: s.title || s.url,
-        secondary: formatHostLabel(s.url),
-        url: s.url,
+    if (searchSuggestions) {
+      const ranked = rankUrlSuggestions({
+        query,
+        history: historyMatches,
+        tabs: [],
+        limit: 6,
       });
+
+      for (const s of ranked.suggestions) {
+        if (out.length >= 8) break;
+        if (out.some((existing) => 'url' in existing && existing.url === s.url)) continue;
+        out.push({
+          id: `ac-${s.id}`,
+          kind: s.kind === 'history' ? 'history' : 'search',
+          primary: s.title || s.url,
+          secondary: formatHostLabel(s.url),
+          url: s.url,
+        });
+      }
     }
 
     if (out.length < 8) {
@@ -652,6 +656,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     customShortcuts,
     historyHosts,
     historyMatches,
+    searchSuggestions,
     searchEngine,
   ]);
 

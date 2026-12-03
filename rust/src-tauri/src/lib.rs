@@ -80,6 +80,28 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     ui_patch::install(&mut context);
 
+    // Apply startup engine flags (hardware acceleration, smooth scrolling) before any WebView2 initializes.
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let data_dir = std::path::PathBuf::from(appdata).join(&context.config().identifier);
+        let (hw, smooth) = settings::read_startup_flags(&data_dir);
+        let mut extra_flags: Vec<String> = Vec::new();
+        if let Ok(existing) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+            let trimmed = existing.trim();
+            if !trimmed.is_empty() {
+                extra_flags.push(trimmed.to_string());
+            }
+        }
+        if !hw && !extra_flags.iter().any(|f| f.contains("--disable-gpu")) {
+            extra_flags.push("--disable-gpu".into());
+        }
+        if !smooth && !extra_flags.iter().any(|f| f.contains("--disable-smooth-scrolling")) {
+            extra_flags.push("--disable-smooth-scrolling".into());
+        }
+        if !extra_flags.is_empty() {
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", extra_flags.join(" "));
+        }
+    }
+
     let app = tauri::Builder::default()
         // Must be first: a second launch (e.g. double-clicking a PDF while
         // Serica is open) hands its arguments to this instance and exits.
@@ -272,6 +294,12 @@ pub fn run() {
             commands::set_split_ratio,
             commands::clear_downloads,
             commands::open_downloads_folder,
+            commands::get_default_downloads_folder,
+            commands::pick_downloads_folder,
+            commands::relaunch_app,
+            commands::get_browser_metrics,
+            commands::end_tab_process,
+            commands::get_system_accent,
             commands::list_extensions,
             commands::install_extension,
             commands::set_extension_enabled,

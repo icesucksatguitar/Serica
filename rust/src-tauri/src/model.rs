@@ -20,8 +20,44 @@ pub fn new_id(prefix: &str) -> String {
 
 /// True for URLs rendered by the app itself instead of a web page.
 pub fn is_internal_url(url: &str) -> bool {
-    let u = url.trim();
-    u.is_empty() || u.starts_with("serica://") || u.starts_with("neutrino://") || u == "about:blank"
+    let u = url.trim().to_ascii_lowercase();
+    u.is_empty()
+        || u.starts_with("serica://")
+        || u.starts_with("browser://")
+        || u.starts_with("neutrino://")
+        || u == "about:blank"
+}
+
+pub fn normalize_internal_url(url: &str) -> String {
+    let u = url.trim().to_ascii_lowercase();
+    if let Some(rest) = u.strip_prefix("browser://") {
+        return format!("serica://{rest}");
+    }
+    u
+}
+
+pub fn internal_tab_title(url: &str) -> String {
+    let norm = normalize_internal_url(url);
+    if let Some(rest) = norm.strip_prefix("serica://settings").or_else(|| norm.strip_prefix("neutrino://settings")) {
+        let slug = rest.trim_matches('/');
+        if slug.is_empty() {
+            return "Settings".to_string();
+        }
+        let label = match slug {
+            "general" => "General",
+            "appearance" => "Appearance",
+            "search" => "Search",
+            "tabs" => "Tabs",
+            "privacy" => "Privacy & security",
+            "ai" => "AI",
+            "performance" => "Performance",
+            "shortcuts" => "Shortcuts",
+            "about" => "About",
+            _ => return "Settings".to_string(),
+        };
+        return format!("Settings — {label}");
+    }
+    "New Tab".to_string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -118,7 +154,7 @@ impl TabState {
             .map(|u| u.trim().to_string())
             .filter(|u| !u.is_empty())
             .unwrap_or_else(default_new_tab_url);
-        let title = if is_internal_url(&url) { "New Tab".to_string() } else { url.clone() };
+        let title = if is_internal_url(&url) { internal_tab_title(&url) } else { url.clone() };
         Self {
             id: new_id("tab"),
             space_id: space_id.to_string(),
@@ -169,7 +205,7 @@ impl TabState {
         let s = self.section();
         self.set_section(s);
         if self.title.is_empty() {
-            self.title = if is_internal_url(&self.url) { "New Tab".into() } else { self.url.clone() };
+            self.title = if is_internal_url(&self.url) { internal_tab_title(&self.url) } else { self.url.clone() };
         }
     }
 }
