@@ -282,7 +282,79 @@ pub mod native {
     use std::cell::RefCell;
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::*;
-    use windows::core::{Interface, PWSTR};
+    use windows::core::{Interface, HSTRING, PWSTR};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog,
+        SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS,
+        SIGDN_FILESYSPATH,
+    };
+
+    fn unique_path_in_dir(dir: &Path, filename: &str) -> PathBuf {
+        let candidate = dir.join(filename);
+        if !candidate.exists() {
+            return candidate;
+        }
+        let stem = Path::new(filename).file_stem().and_then(|s| s.to_str()).unwrap_or("download");
+        let ext = Path::new(filename).extension().and_then(|s| s.to_str());
+        for i in 1..1000 {
+            let next_name = match ext {
+                Some(e) if !e.is_empty() => format!("{stem} ({i}).{e}"),
+                _ => format!("{stem} ({i})"),
+            };
+            let p = dir.join(next_name);
+            if !p.exists() {
+                return p;
+            }
+        }
+        candidate
+    }
+
+    unsafe fn apply_initial_folder(dlg: &IFileDialog, initial: Option<&str>) {
+        let dir = initial
+            .map(PathBuf::from)
+            .filter(|d| d.is_dir())
+            .unwrap_or_else(default_folder);
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, windows::Win32::UI::Shell::IShellItem>(
+            &HSTRING::from(dir.to_string_lossy().as_ref()),
+            None,
+        ) {
+            let _ = dlg.SetFolder(&item);
+        }
+    }
+
+    unsafe fn pick_save_file(initial_dir: Option<&str>, default_name: &str) -> Option<String> {
+        let dlg: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let base: IFileDialog = dlg.cast().ok()?;
+        if let Ok(mut opts) = base.GetOptions() {
+            opts |= FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT;
+            let _ = base.SetOptions(opts);
+        }
+        apply_initial_folder(&base, initial_dir);
+        let _ = base.SetFileName(&HSTRING::from(default_name));
+        base.Show(None).ok()?;
+        let item = base.GetResult().ok()?;
+        let raw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let path = take(raw);
+        (!path.is_empty()).then_some(path)
+    }
+
+    pub fn pick_folder(initial_dir: Option<&str>) -> Option<String> {
+        unsafe {
+            let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            let base: IFileDialog = dlg.cast().ok()?;
+            if let Ok(mut opts) = base.GetOptions() {
+                opts |= FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM;
+                let _ = base.SetOptions(opts);
+            }
+            apply_initial_folder(&base, initial_dir);
+            base.Show(None).ok()?;
+            let item = base.GetResult().ok()?;
+            let raw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+            let path = take(raw);
+            (!path.is_empty()).then_some(path)
+        }
+    }
 
     thread_local! {
         static OPS: RefCell<HashMap<String, ICoreWebView2DownloadOperation>> = RefCell::new(HashMap::new());
@@ -342,7 +414,25 @@ pub mod native {
                 let op = args.DownloadOperation()?;
                 let mut p = PWSTR::null();
                 args.ResultFilePath(&mut p)?;
-                let path = take(p);
+                let mut path = take(p);
+                let orig_filename = Path::new(&path)
+                    .file_name()
+                    .map(|f| f.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "download".into());
+                let cfg = app.settings();
+                if cfg.ask_where_to_save {
+                    if let Some(chosen) = pick_save_file(cfg.downloads_path.as_deref(), &orig_filename) {
+                        path = chosen;
+                        let _ = args.SetResultFilePath(&HSTRING::from(path.as_str()));
+                    } else {
+                        let _ = args.SetCancel(true);
+                        return Ok(());
+                    }
+                } else if let Some(dir) = cfg.downloads_path.as_deref().map(Path::new).filter(|d| d.is_dir()) {
+                    let target = unique_path_in_dir(dir, &orig_filename);
+                    path = target.to_string_lossy().to_string();
+                    let _ = args.SetResultFilePath(&HSTRING::from(path.as_str()));
+                }
                 let mut u = PWSTR::null();
                 op.Uri(&mut u)?;
                 let mut m = PWSTR::null();
@@ -350,7 +440,7 @@ pub mod native {
                 let mut total = -1i64;
                 let _ = op.TotalBytesToReceive(&mut total);
                 let id = uuid::Uuid::new_v4().to_string();
-                let filename = Path::new(&path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| "download".into());
+                let filename = Path::new(&path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(orig_filename);
                 let item = DownloadItem {
                     id: id.clone(),
                     url: take(u),

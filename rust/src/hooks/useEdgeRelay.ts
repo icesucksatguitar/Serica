@@ -57,7 +57,7 @@ export function useEdgeRelay(enabled: boolean): void {
         const x = c[0] / dpr;
         const y = c[1] / dpr;
         const w = window.innerWidth;
-        const atEdge = x <= SIDEBAR_EDGE_PX || x >= w - DOCK_EDGE_PX || y <= TOP_BAR_REVEAL_STRIP;
+        const atEdge = x <= SIDEBAR_EDGE_PX || x >= w - Math.max(DOCK_EDGE_PX, SIDEBAR_EDGE_PX) || y <= TOP_BAR_REVEAL_STRIP;
         if (atEdge) engaged = true;
         const key = `${Math.round(x)},${Math.round(y)}`;
         if (engaged && key !== last) relay(x, y);

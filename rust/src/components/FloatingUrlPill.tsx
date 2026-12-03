@@ -71,10 +71,15 @@ const isPdfUrl = (url?: string) => !!url && /\.pdf($|[?#])/i.test(url);
     if (url && url !== 'serica://newtab' && url !== 'neutrino://newtab' && url !== 'about:blank') {
       try {
         const parsed = new URL(url);
-        displayDomain =
-          parsed.protocol === 'file:'
-            ? decodeURIComponent(parsed.pathname.split('/').pop() || '') || 'local file'
-            : parsed.hostname.replace(/^www\./, '');
+        if (parsed.protocol === 'serica:' || parsed.protocol === 'browser:' || parsed.protocol === 'neutrino:') {
+          const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
+          displayDomain = `serica://${parsed.hostname}${path}`;
+        } else {
+          displayDomain =
+            parsed.protocol === 'file:'
+              ? decodeURIComponent(parsed.pathname.split('/').pop() || '') || 'local file'
+              : parsed.hostname.replace(/^www\./, '');
+        }
       } catch {
         displayDomain = url;
       }

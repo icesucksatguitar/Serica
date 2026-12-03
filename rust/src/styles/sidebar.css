@@ -138,6 +138,18 @@ body.sidebar-resizing-active .arc-viewport-container {
   z-index: 10090;
   background: transparent;
 }
+.nsb-edge-zone[data-side='right'] {
+  left: auto;
+  right: 0;
+}
+.nsb[data-side='right'] .nsb-resizer {
+  left: -3px;
+  right: auto;
+}
+.nsb.collapsed[data-side='right'] {
+  left: auto;
+  right: var(--shell-pad, 8px);
+}
 
 /* Header: active space name, icon and color */
 .nsb-header {

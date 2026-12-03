@@ -247,6 +247,16 @@
 .nsb.autohide.hidden {
   transform: translate3d(calc(-100% - 40px), 0, 0);
 }
+.arc-app-shell .nsb.app-sidebar.autohide[data-side='right'],
+.nsb.autohide[data-side='right'] {
+  left: auto;
+  right: 8px;
+  top: var(--sb-top, 40px);
+  padding-top: 10px;
+}
+.nsb.autohide[data-side='right'].hidden {
+  transform: translate3d(calc(100% + 40px), 0, 0);
+}
 .nsb.autohide .nsb-chrome-row {
   display: block;
   height: calc(var(--topbar-h, 40px) + 4px);
@@ -661,6 +671,10 @@
   width: 200px;
   max-height: calc(100% - 16px);
   overflow-y: auto;
+}
+.nsb[data-side='right'] .lib-rail-menu {
+  left: auto;
+  right: calc(8px + 88px + 4px);
 }
 .lib-rail-menu.add {
   bottom: 56px;

@@ -1,12 +1,22 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { Space, TabState, ActiveMediaState, SiteAction, type SearchQolSettings, type CustomSearchShortcut, type SplitView } from '../types';
+import { Space, TabState, ActiveMediaState, SiteAction, type SearchQolSettings, type CustomSearchShortcut, type BrowserSettings, type SplitView } from '../types';
 import { Homescreen } from './Homescreen';
+import { buildSettingsUrl, isSettingsUrl, type SettingsSectionId } from './settings/settingsData';
 import { useSplitDropHint } from '../hooks/splitDrop';
 import { FindBar } from './FindBar';
 import type { PageColorReport } from '../utils/topBarTint';
 import type { SericaCommandDef } from '../utils/homeQol';
+import type { ToolActions } from '../shared/tools';
 import { layoutStore } from '../layout/store';
+
+const SettingsPage = lazy(() =>
+  import('./settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+
+export function prewarmSettingsPage(): void {
+  void import('./settings/SettingsPage');
+}
 import { reassertContentBounds } from '../layout/applyLayout';
 import { acquireViewportOverlay, prewarmPageUnderlay, setViewportCovered, setViewportPrewarmHandler, useReservedPageBottom, useViewportOverlayCount } from '../hooks/useViewportOverlay';
 import { animate } from '../ui/motion';
@@ -49,10 +59,21 @@ interface BrowserViewportProps {
   /** Outer corner radius of the framed webpage card (0 in fullscreen). */
   frameRadius?: number;
   homeGreeting?: boolean;
+  searchSuggestions?: boolean;
   searchQol?: SearchQolSettings;
   customShortcuts?: CustomSearchShortcut[];
   closedTabs?: TabState[];
   detachedTabs?: string[];
+  settings: BrowserSettings;
+  onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
+  themeMode: 'light' | 'dark' | 'auto';
+  onSetThemeMode: (mode: 'light' | 'dark' | 'auto') => void;
+  onOpenThemeStudio: () => void;
+  onUserNameChange: (name: string) => void;
+  onRunSetup: () => void;
+  onStartTour: () => void;
+  onSleepTab: (tabId: string) => void;
+  toolActions?: ToolActions;
   onOpenNewTab?: (url: string) => void;
   onSelectTab?: (tabId: string) => void;
   onRunCommand?: (id: SericaCommandDef['id']) => void;
@@ -235,10 +256,21 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   insetBottom = 0,
   frameRadius = 0,
   homeGreeting = true,
+  searchSuggestions = true,
   searchQol,
   customShortcuts,
   closedTabs = [],
   detachedTabs = [],
+  settings,
+  onUpdateSettings,
+  themeMode,
+  onSetThemeMode,
+  onOpenThemeStudio,
+  onUserNameChange,
+  onRunSetup,
+  onStartTour,
+  onSleepTab,
+  toolActions,
   onOpenNewTab,
   onSelectTab,
   onRunCommand,
@@ -810,7 +842,8 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     );
   }
 
-  const isNewTab = !isWebUrl(activeTab.url);
+  const isSettings = isSettingsUrl(activeTab.url);
+  const isNewTab = !isWebUrl(activeTab.url) && !isSettings;
 
   return (
     <div className="webview-host">
@@ -913,6 +946,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           userName={userName}
           searchEngine={searchEngine}
           showGreeting={homeGreeting}
+          searchSuggestions={searchSuggestions}
           searchQol={searchQol}
           customShortcuts={customShortcuts}
           searchTrigger={homeSearch}
@@ -932,6 +966,30 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           onDismissClosedEntry={onDismissClosedEntry}
           onReopenAllClosed={onReopenAllClosed}
         />
+      )}
+
+      {isSettings && (
+        <Suspense fallback={<div className="settings-page-root" style={{ top: contentTop, right: insetRight, bottom: effectiveBottom, left: insetLeft }} />}>
+          <SettingsPage
+            tabUrl={activeTab.url}
+            onNavigateSection={(sec: SettingsSectionId) => onNavigate(buildSettingsUrl(sec))}
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            mode={themeMode}
+            onSetMode={onSetThemeMode}
+            onOpenThemeStudio={onOpenThemeStudio}
+            userName={userName}
+            onUserNameChange={onUserNameChange}
+            onRunSetup={onRunSetup}
+            onStartTour={onStartTour}
+            onSleepTab={onSleepTab}
+            toolActions={toolActions}
+            insetLeft={insetLeft}
+            insetRight={insetRight}
+            insetTop={contentTop}
+            insetBottom={effectiveBottom}
+          />
+        </Suspense>
       )}
 
       {switchOverlay && (

@@ -766,6 +766,8 @@ impl TabHost {
         for id in stale {
             if let Some(v) = host.views.remove(&id) {
                 let _ = v.webview.close();
+                #[cfg(windows)]
+                crate::webview_win::remove_tab_pid(&id);
                 if v.detached {
                     windows_to_close.push(id.clone());
                 }

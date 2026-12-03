@@ -171,6 +171,9 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
     if lower.starts_with("javascript:") || lower.starts_with("vbscript:") {
         return None;
     }
+    if lower.starts_with("browser://") {
+        return Some(format!("serica://{}", &lower["browser://".len()..]));
+    }
     if lower.starts_with("serica://") || lower.starts_with("neutrino://") || lower == "about:blank" {
         return Some(lower);
     }
@@ -589,21 +592,36 @@ impl App {
                     }
                 }
                 TabEvent::History { back, forward } => {
-                    tab.can_go_back = back;
-                    tab.can_go_forward = forward;
+                    drop(s);
+                    let mut st = self.store.lock();
+                    let (ib, ifwd) = st.nav_bounds(tab_id);
+                    if let Some(tab) = st.tab_mut(tab_id) {
+                        tab.can_go_back = back || ib;
+                        tab.can_go_forward = forward || ifwd;
+                    }
+                    s = st;
                 }
                 TabEvent::Loaded { url, success } => {
                     tab.is_loading = false;
                     if success && !url.is_empty() && !url.starts_with("about:") {
                         tab.url = url.clone();
+                        let private = tab.private;
+                        let title = tab.title.clone();
+                        drop(s);
+                        let mut st = self.store.lock();
+                        st.record_nav(tab_id, &url);
+                        let (ib, ifwd) = st.nav_bounds(tab_id);
+                        if let Some(t) = st.tab_mut(tab_id) {
+                            t.can_go_back = t.can_go_back || ib;
+                            t.can_go_forward = t.can_go_forward || ifwd;
+                        }
+                        drop(st);
                         // Private tabs leave no history.
-                        if !tab.private {
-                            let title = tab.title.clone();
-                            drop(s);
+                        if !private {
                             self.history.lock().record_visit(&url, if title == url { "" } else { &title }, space.as_deref());
                             history_changed = true;
-                            s = self.store.lock();
                         }
+                        s = self.store.lock();
                     }
                 }
                 TabEvent::Title(title) => {

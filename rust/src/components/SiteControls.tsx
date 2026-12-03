@@ -61,7 +61,7 @@ export const SiteControls: React.FC<SiteControlsProps> = ({ variant, canGoBack, 
           className="site-nav-btn"
           data-site-control="back"
           onClick={() => onAction('back')}
-          disabled={!onPage || !canGoBack}
+          disabled={!canGoBack}
           title="Back (Alt+Left)"
           aria-label="Back"
         >
@@ -72,7 +72,7 @@ export const SiteControls: React.FC<SiteControlsProps> = ({ variant, canGoBack, 
           className="site-nav-btn"
           data-site-control="forward"
           onClick={() => onAction('forward')}
-          disabled={!onPage || !canGoForward}
+          disabled={!canGoForward}
           title="Forward (Alt+Right)"
           aria-label="Forward"
         >
@@ -83,7 +83,7 @@ export const SiteControls: React.FC<SiteControlsProps> = ({ variant, canGoBack, 
           className="site-nav-btn"
           data-site-control="reload"
           onClick={() => onAction(isLoading ? 'stop' : 'reload')}
-          disabled={!onPage}
+          disabled={!onPage && !canGoBack}
           title={isLoading ? 'Stop (Esc)' : 'Reload (Ctrl+R)'}
           aria-label={isLoading ? 'Stop loading' : 'Reload'}
         >
@@ -95,7 +95,7 @@ export const SiteControls: React.FC<SiteControlsProps> = ({ variant, canGoBack, 
             className="site-nav-btn"
             data-site-control="home"
             onClick={() => onAction('home')}
-            disabled={!onPage}
+            disabled={!onPage && !url.url?.startsWith('serica://settings')}
             title="Homescreen (Alt+Home)"
             aria-label="Home"
           >

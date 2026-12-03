@@ -49,7 +49,7 @@ test('every phase answers every event', () => {
 test('each table entry is what the reducer does', () => {
   for (const phase of Object.keys(TABLE) as SidebarPhase[]) {
     for (const [type, next] of Object.entries(TABLE[phase])) {
-      if (type === 'DRAG_MOVE' || type === 'SET_STYLE' || type === 'TICK') continue;
+      if (type === 'DRAG_MOVE' || type === 'SET_STYLE' || type === 'SET_SIDE' || type === 'TICK') continue;
       const s = sb(phase);
       const r = sidebarReducer(s, { type, now: 1 } as SidebarEvent);
       assert.equal(r.phase, next ?? phase, `${phase} + ${type}`);
@@ -128,6 +128,17 @@ test('open sidebar takes its width from the page', () => {
   assert.deepEqual(l.sidebar, { x: 8, y: 40, w: 260, h: 752 });
 });
 
+test('right-side sidebar docks on the right and keeps content non-overlapping', () => {
+  const l = computeLayout(base({ sidebar: sb('open', { side: 'right' }) }));
+  assert.deepEqual(l.content, { x: 8, y: 40, w: 1280 - 8 - (8 + 260 + 8), h: 752 });
+  assert.deepEqual(l.sidebar, { x: 1280 - 8 - 260, y: 40, w: 260, h: 752 });
+  const peek = computeLayout(base({ sidebar: sb('peeking', { side: 'right' }) }));
+  assert.equal(peek.content.x, 8);
+  assert.equal(peek.content.w, 1264);
+  assert.equal(peek.contentFrozen, true);
+  assert.equal(peek.sidebar?.x, 1280 - 8 - 260);
+});
+
 test('slim is 32px and hidden starts the page at the frame', () => {
   assert.equal(computeLayout(base({ topBar: 'slim' })).content.y, 32);
   assert.equal(computeLayout(base({ topBar: 'hidden' })).content.y, 8);
@@ -204,7 +215,7 @@ test('top bar cycles full -> slim -> hidden -> full, and parses saved values', (
 test('top bar mode and sidebar survive a restart (saved, then restored)', () => {
   for (const topBar of ['full', 'slim', 'hidden'] as const) {
     const saved = persisted(base({ topBar, sidebar: sb('open', { width: 333, committedWidth: 333 }) }));
-    assert.deepEqual(saved, { topBar, sidebarOpen: true, sidebarWidth: 333, sidebarStyle: 'full' });
+    assert.deepEqual(saved, { topBar, sidebarOpen: true, sidebarWidth: 333, sidebarStyle: 'full', sidebarSide: 'left' });
     // settings.json round trip
     const back = normalizeSettings({ topBarMode: saved.topBar, sidebarOpen: saved.sidebarOpen } as never);
     assert.equal(back.topBarMode, topBar);
@@ -230,7 +241,7 @@ const rng = (seed: number) => () => {
 };
 
 test('10,000 random sequences keep every invariant and always settle', () => {
-  const kinds = ['TOGGLE', 'OPEN', 'CLOSE', 'HOVER_EDGE', 'LEAVE', 'DRAG_START', 'DRAG_MOVE', 'DRAG_END', 'ANIMATION_END', 'TICK', 'WINDOW_RESIZE', 'TOPBAR_CHANGED', 'FULLSCREEN_ENTER', 'FULLSCREEN_EXIT', 'SET_STYLE', 'TAB_LAYOUT', 'FIND', 'DPR'] as const;
+  const kinds = ['TOGGLE', 'OPEN', 'CLOSE', 'HOVER_EDGE', 'LEAVE', 'DRAG_START', 'DRAG_MOVE', 'DRAG_END', 'ANIMATION_END', 'TICK', 'WINDOW_RESIZE', 'TOPBAR_CHANGED', 'FULLSCREEN_ENTER', 'FULLSCREEN_EXIT', 'SET_STYLE', 'SET_SIDE', 'TAB_LAYOUT', 'FIND', 'DPR'] as const;
   const dprs = [1, 1.25, 1.5, 1.75, 2, 2.5];
   for (let seq = 0; seq < 10_000; seq++) {
     const r = rng(seq + 1);
@@ -258,6 +269,9 @@ test('10,000 random sequences keep every invariant and always settle', () => {
           break;
         case 'SET_STYLE':
           s = { ...s, sidebar: sidebarReducer(s.sidebar, { type: k, now, style: r() < 0.5 ? 'rail' : 'full' }) };
+          break;
+        case 'SET_SIDE':
+          s = { ...s, sidebar: sidebarReducer(s.sidebar, { type: k, now, side: r() < 0.5 ? 'right' : 'left' }) };
           break;
         case 'TAB_LAYOUT':
           s = { ...s, tabLayout: s.tabLayout === 'top' ? 'sidebar' : 'top' };

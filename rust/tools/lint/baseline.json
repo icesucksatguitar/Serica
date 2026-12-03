@@ -83,18 +83,6 @@
     "colours": 2,
     "layout": 0
   },
-  "src/styles/settings.css": {
-    "colours": 3,
-    "layout": 0
-  },
-  "src/styles/settings2.css": {
-    "colours": 10,
-    "layout": 0
-  },
-  "src/styles/settings3.css": {
-    "colours": 16,
-    "layout": 0
-  },
   "src/styles/setup.css": {
     "colours": 5,
     "layout": 2
