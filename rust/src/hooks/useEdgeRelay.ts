@@ -43,15 +43,38 @@ export function useEdgeRelay(enabled: boolean): void {
     if (!enabled || !api?.onEdgeApproach || !api.uiCursor) return;
     let alive = true;
     let polling = false;
+    let rafId = 0;
     let until = 0;
     // After touching an edge the pointer is followed (opened panels hide
     // once it moves away over the page) until it leaves the edge area.
     let engaged = false;
     let last = '';
+    let lastMoveAt = 0;
+    const releaseHover = () => {
+      if (over && over.isConnected) {
+        over.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, cancelable: true, view: window }));
+      }
+      over = null;
+    };
+    const stop = () => {
+      polling = false;
+      engaged = false;
+      last = '';
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      releaseHover();
+    };
     const poll = async () => {
-      if (!alive) return;
+      rafId = 0;
+      if (!alive) {
+        stop();
+        return;
+      }
       const c = await api.uiCursor!().catch(() => null);
       const now = performance.now();
+      let moved = false;
       if (c) {
         const dpr = window.devicePixelRatio || 1;
         const x = c[0] / dpr;
@@ -60,29 +83,38 @@ export function useEdgeRelay(enabled: boolean): void {
         const atEdge = x <= SIDEBAR_EDGE_PX || x >= w - Math.max(DOCK_EDGE_PX, SIDEBAR_EDGE_PX) || y <= TOP_BAR_REVEAL_STRIP;
         if (atEdge) engaged = true;
         const key = `${Math.round(x)},${Math.round(y)}`;
-        if (engaged && key !== last) relay(x, y);
+        moved = key !== last;
+        if (moved) {
+          lastMoveAt = now;
+          if (engaged) relay(x, y);
+        }
         last = key;
-        if (x < SIDE_BAND || x > w - SIDE_BAND || y < TOP_BAND) until = now + 400;
+        if ((x < SIDE_BAND || x > w - SIDE_BAND || y < TOP_BAND) && (moved || now - lastMoveAt < 300)) {
+          until = now + 400;
+        }
       }
       if (!alive || now > until) {
-        polling = false;
-        engaged = false;
-        last = '';
-        over = null;
+        stop();
         return;
       }
-      window.setTimeout(() => void poll(), 16);
+      rafId = window.requestAnimationFrame(() => void poll());
     };
+    const onBlur = () => stop();
+    window.addEventListener('blur', onBlur);
     const off = api.onEdgeApproach(() => {
-      until = performance.now() + 600;
+      const now = performance.now();
+      lastMoveAt = now;
+      until = now + 450;
       if (!polling) {
         polling = true;
-        void poll();
+        rafId = window.requestAnimationFrame(() => void poll());
       }
     });
     return () => {
       alive = false;
+      window.removeEventListener('blur', onBlur);
       off?.();
+      stop();
     };
   }, [enabled]);
 }

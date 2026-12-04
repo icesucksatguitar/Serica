@@ -7,13 +7,24 @@ import { prewarmPageUnderlay } from '../hooks/useViewportOverlay';
  * action pinned to the bar) and Settings. Everything else lives in Settings,
  * the command bar (Ctrl+K) and its shortcuts.
  */
+import { prewarmSettingsPage } from './BrowserViewport';
+
+const warmAsk = () => {
+  prewarmPageUnderlay();
+  void window.serica?.assistantPrewarm?.().catch(() => null);
+};
+const warmSettings = () => {
+  prewarmPageUnderlay();
+  prewarmSettingsPage();
+};
+
 export const TopBarActions: React.FC<{ onAsk: () => void; onSettings: () => void; askOpen?: boolean }> = ({ onAsk, onSettings, askOpen }) => (
   <>
-    <button type="button" className={`minimal-pill-btn topbar-ask${askOpen ? ' active' : ''}`} onPointerEnter={prewarmPageUnderlay} onClick={onAsk} title="Ask about this page (Ctrl+Shift+A)" aria-pressed={askOpen}>
+    <button type="button" className={`minimal-pill-btn topbar-ask${askOpen ? ' active' : ''}`} onPointerEnter={warmAsk} onClick={onAsk} title="Ask about this page (Ctrl+Shift+A)" aria-pressed={askOpen}>
       <MessageCircle size={14} strokeWidth={2} aria-hidden="true" />
       <span>Ask</span>
     </button>
-    <button type="button" className="minimal-icon-btn topbar-settings" onPointerEnter={prewarmPageUnderlay} onClick={onSettings} title="Settings (Ctrl+,)" aria-label="Settings">
+    <button type="button" className="minimal-icon-btn topbar-settings" onPointerEnter={warmSettings} onClick={onSettings} title="Settings (Ctrl+,)" aria-label="Settings">
       <Settings size={15} strokeWidth={1.9} aria-hidden="true" />
     </button>
   </>

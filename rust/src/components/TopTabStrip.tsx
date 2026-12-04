@@ -83,7 +83,7 @@ const Favicon: React.FC<{ src?: string }> = ({ src }) => {
 };
 
 /** Horizontal tab strip used when Settings → Appearance → Tab layout is "Top tabs". */
-export const TopTabStrip: React.FC<TopTabStripProps> = ({
+export const TopTabStrip: React.FC<TopTabStripProps> = React.memo(({
   state,
   onWebpage,
   tint,
@@ -336,6 +336,9 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
     const d = dragRef.current;
     if (!d || e.pointerId !== d.pointerId) return;
     dragRef.current = null;
+    try {
+      if (d.el.hasPointerCapture?.(d.pointerId)) d.el.releasePointerCapture(d.pointerId);
+    } catch {}
     const reset = () => {
       d.el.classList.remove('dragging');
       d.el.style.transform = '';
@@ -386,6 +389,7 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
         onPointerMove={isFav ? undefined : onTabPointerMove}
         onPointerUp={isFav ? undefined : endTabDrag}
         onPointerCancel={isFav ? undefined : endTabDrag}
+        onLostPointerCapture={isFav ? undefined : endTabDrag}
         {...(props ?? {})}
         onPointerDown={(e) => {
           props?.onPointerDown();
@@ -443,6 +447,7 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
         onPointerMove={onTabPointerMove}
         onPointerUp={endTabDrag}
         onPointerCancel={endTabDrag}
+        onLostPointerCapture={endTabDrag}
         onClick={() => {
           if (suppressClick.current) return;
           // The address bar lives off the row: clicking the tab you are on
@@ -712,4 +717,4 @@ export const TopTabStrip: React.FC<TopTabStripProps> = ({
       )}
     </>
   );
-};
+});

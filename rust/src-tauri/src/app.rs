@@ -364,6 +364,7 @@ impl App {
                 self.refresh_pdf_dark();
                 self.reduce_motion.store(s.reduce_motion, std::sync::atomic::Ordering::Relaxed);
                 TabHost::sync_cookie_policy(&self, s.block_third_party_cookies);
+                TabHost::sync_preload_mode(&self, &s.preload_mode);
                 ui_emit(&self.handle, "serica:settings-updated", s);
                 crate::mcp_http::sync(&self);
             }

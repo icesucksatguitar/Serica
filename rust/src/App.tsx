@@ -84,13 +84,12 @@ function panel<T>(load: () => Promise<T>): () => Promise<T> {
 }
 function preloadPanels(): void {
   const idle = (cb: () => void) =>
-    typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 900 }) : setTimeout(cb, 120);
+    typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(cb, { timeout: 1500 }) : setTimeout(cb, 250);
   idle(() => {
     for (const load of PANEL_LOADERS) {
       void load().catch(() => null);
     }
     prewarmSettingsPage();
-    void window.serica?.assistantPrewarm?.().catch(() => null);
   });
 }
 
@@ -126,10 +125,10 @@ const VpnModal = lazy(panel(() =>
 const PANEL_EXIT_MS = 112;
 
 export function App() {
-  // Panel code and the hidden assistant view warm during idle time right after first paint.
+  // Panel code warms after initial launch settles so startup paint stays unobstructed.
   useEffect(() => {
-    let raf = requestAnimationFrame(() => preloadPanels());
-    return () => cancelAnimationFrame(raf);
+    const t = window.setTimeout(() => preloadPanels(), 900);
+    return () => window.clearTimeout(t);
   }, []);
   const browser = useBrowser();
   const {
@@ -437,9 +436,17 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-density', settings.interfaceDensity === 'compact' ? 'compact' : 'comfortable');
-    root.setAttribute('data-accent', settings.accentPreset ?? 'cobalt');
-    root.setAttribute('data-sidebar-side', settings.sidebarPosition === 'right' ? 'right' : 'left');
+    const density = settings.interfaceDensity === 'compact' ? 'compact' : 'comfortable';
+    const accent = settings.accentPreset ?? 'cobalt';
+    const side = settings.sidebarPosition === 'right' ? 'right' : 'left';
+    root.setAttribute('data-density', density);
+    root.setAttribute('data-accent', accent);
+    root.setAttribute('data-sidebar-side', side);
+    try {
+      localStorage.setItem('serica_density', density);
+      localStorage.setItem('serica_accent_preset', accent);
+      localStorage.setItem('serica_sidebar_side', side);
+    } catch {}
   }, [settings.accentPreset, settings.interfaceDensity, settings.sidebarPosition]);
 
   useEffect(() => {

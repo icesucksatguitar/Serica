@@ -437,14 +437,29 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       onUpdateSidebarState({ sidebarWidth: finalWidth });
     };
 
+    const cancelResize = () => {
+      setIsResizing(false);
+      document.body.classList.remove('sidebar-resizing-active');
+      layoutStore.send('DRAG_END');
+    };
+    const onVisibility = () => {
+      if (document.hidden) cancelResize();
+    };
+
     window.addEventListener('mousemove', onMouseMove, { passive: true });
     window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('blur', cancelResize);
+    window.addEventListener('pointercancel', cancelResize);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelAnimationFrame(frame);
       layoutStore.send('DRAG_END');
       document.body.classList.remove('sidebar-resizing-active');
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('blur', cancelResize);
+      window.removeEventListener('pointercancel', cancelResize);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [isResizing, onUpdateSidebarWidth, onUpdateSidebarState, side]);
 
@@ -957,6 +972,21 @@ const SidebarImpl: React.FC<SidebarProps> = ({
 
   // Flowing vertical highlight that slides between tabs inside the current space pane.
   const currentPaneRef = useRef<HTMLDivElement>(null);
+  const [paneScrollTop, setPaneScrollTop] = useState(0);
+  const [paneHeight, setPaneHeight] = useState(720);
+  const paneScrollRaf = useRef(0);
+  const onPaneScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (paneScrollRaf.current) return;
+    paneScrollRaf.current = requestAnimationFrame(() => {
+      paneScrollRaf.current = 0;
+      setPaneScrollTop(el.scrollTop);
+      setPaneHeight(el.clientHeight || 720);
+    });
+  }, []);
+  useEffect(() => () => {
+    if (paneScrollRaf.current) cancelAnimationFrame(paneScrollRaf.current);
+  }, []);
   const flowSpaceRef = useRef(activeSpaceId);
   const [flowPill, setFlowPill] = useState<{ top: number; height: number; visible: boolean; animate: boolean }>({
     top: 0,
@@ -1244,21 +1274,53 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     );
   };
 
-  /** Current pane: a real drop-target section. Neighbour panes: plain markup. */
+  /** Window Today tab list when >48 tabs so 50-200 tabs stay responsive without stalling commits. */
+  const renderTodayItems = (items: SidebarItemRef[]) => {
+    if (items.length <= 48 || drag.draggedId) {
+      return items.map((i) => renderTabRow(i));
+    }
+    const compact = typeof document !== 'undefined' && document.documentElement.dataset.density === 'compact';
+    const rowStride = compact ? 27 : 31;
+    const overscan = 10;
+    const pinnedOffset = Math.max(0, (currentPaneRef.current?.querySelector<HTMLElement>('.nsb-today')?.offsetTop ?? 160));
+    const localScroll = Math.max(0, paneScrollTop - pinnedOffset);
+    const start = Math.max(0, Math.floor(localScroll / rowStride) - overscan);
+    const end = Math.min(items.length, Math.ceil((localScroll + paneHeight) / rowStride) + overscan);
+    const topGap = start > 0 ? Math.max(0, start * rowStride - 1) : 0;
+    const bottomGap = end < items.length ? Math.max(0, (items.length - end) * rowStride - 1) : 0;
+    const activeIdx = items.findIndex((i) => isActiveItem(i));
+    const slice = items.slice(start, end);
+    const includeActive = activeIdx >= 0 && (activeIdx < start || activeIdx >= end);
+    return (
+      <>
+        {topGap > 0 && <div className="nsb-virtual-spacer" style={{ height: `${topGap}px` }} aria-hidden="true" />}
+        {includeActive && activeIdx < start && renderTabRow(items[activeIdx])}
+        {slice.map((i) => renderTabRow(i))}
+        {includeActive && activeIdx >= end && renderTabRow(items[activeIdx])}
+        {bottomGap > 0 && <div className="nsb-virtual-spacer" style={{ height: `${bottomGap}px` }} aria-hidden="true" />}
+      </>
+    );
+  };
+
+  /** Current pane: a real drop-target section. Neighbour panes: plain markup capped on Today. */
   const paneSection = (kind: SidebarItemKind, items: SidebarItemRef[], cls: string, current: boolean, v?: SidebarView) =>
     current ? (
       section(
         kind,
         kind === 'pinned' && v
           ? renderPinnedContent(v, false)
-          : items.map((i) => (kind === 'favorite' ? renderFavorite(i) : renderTabRow(i))),
+          : kind === 'today'
+            ? renderTodayItems(items)
+            : items.map((i) => (kind === 'favorite' ? renderFavorite(i) : renderTabRow(i))),
         cls,
       )
     ) : (
       <div className={cls}>
         {kind === 'pinned' && v
           ? renderPinnedContent(v, true)
-          : items.map((i) => (kind === 'favorite' ? renderFavorite(i, true) : renderTabRow(i, true)))}
+          : (kind === 'today' ? items.slice(0, 18) : items).map((i) =>
+              kind === 'favorite' ? renderFavorite(i, true) : renderTabRow(i, true),
+            )}
       </div>
     );
   const renderPane = (id: string | undefined, slot: 'prev' | 'next' | 'current', v: SidebarView | null) => {
@@ -1270,6 +1332,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         key={id}
         ref={current ? currentPaneRef : undefined}
         className={`nsb-pane ${current ? 'current' : 'inert'}`}
+        onScroll={current ? onPaneScroll : undefined}
         aria-hidden={current ? undefined : true}
         style={current ? undefined : { pointerEvents: 'none' }}
       >

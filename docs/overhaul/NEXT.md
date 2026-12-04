@@ -1,6 +1,6 @@
 # Next: where the overhaul stands, and how to pick it up
 
-Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 6**; Phase 7 (Performance optimizations & `npm run perf`) is next.
+Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 7**; Phase 8 (Polish pass & remaining animations) is next.
 
 ## Done
 
@@ -16,9 +16,10 @@ Branch `main` (from 0.5.9 / `b7f18a1`). Work completed through **Phase 6**; Phas
 | `f86bc24` | 4 | Panel flash elimination, settled-preview capture & `switch_holding` WAAPI tab-switch crossfade + loading placeholder/progress bar, prewarmed warm-reused native assistant view (`assistant_prewarm`), idle panel/history preloading, module caches |
 | `2d419b1` | 5 | Local QOL evaluators (`homeQol.ts`: math, units, tz, `@` tabs, `>` commands, Tab site shortcuts, typo domains, `note:` scratchpad), closed-tab/clipboard backend & bridge APIs, unit tests |
 | `a289d8c` | 5 | Rebuilt minimal Homescreen from scratch (`Homescreen.tsx`, `styles/home.css`, old widgets/backgrounds/Jacquard/Inter fonts removed), Geist greeting + boundary crossfade, locale date/time + mini calendar popover, optimistic `<50ms` Ctrl+T focus |
-| (next) | 6 | Rebuilt `serica://settings` (`SettingsPage.tsx`, `PerformanceView.tsx`, `settingsData.ts`, `shortcuts.ts`, `FpsOverlay.tsx`), deep links (`serica://settings/<section>`), instant search + highlighting, keyboard shortcut rebinding with conflict detection, live Windows browser/WebView2 process/CPU/memory metrics & sparkline + tab sleep/end actions, OS Windows DWM accent option, left/right sidebar docking, smooth scrolling toggle, compact/comfortable density, and download behavior controls |
+| `3005987` | 6 | Rebuilt `serica://settings` (`SettingsPage.tsx`, `PerformanceView.tsx`, `settingsData.ts`, `shortcuts.ts`, `FpsOverlay.tsx`), deep links (`serica://settings/<section>`), instant search + highlighting, keyboard shortcut rebinding with conflict detection, live Windows browser/WebView2 process/CPU/memory metrics & sparkline + tab sleep/end actions, OS Windows DWM accent option, left/right sidebar docking, smooth scrolling toggle, compact/comfortable density, and download behavior controls |
+| (next) | 7 | Split Vite vendor chunks (`index` 559.6→370.5 kB), pre-applied density/accent/side in `index.html`, deferred idle panel preloads & hover-warmed Ask assistant, lazy session restore (`restore_session_unloads_inactive_tabs`), bounded `Previews` LRU + active-tab-only preview decode, virtualized `Sidebar` lists (>48 Today tabs) + `React.memo` chrome panels, 75 ms tab-switch crossfade, wired `preloadMode` (`off`/`hover`/`aggressive`) + Memory Saver `SpareRendererForSitePerProcess` & 45 s trim, fixed fresh-install `<WhatsNew>`/`<LiquidMetalCanvas>` 132 FPS WebGL bug, fixed stationary-cursor `useEdgeRelay`/`edge_watch` polling, and added blur/pointer-capture cursor-lockup cleanup (`PERF.md`, `DECISIONS.md` D13) |
 
-Checks at Phase 6: `tsc` clean; `npm test` 69 passed; `npm run lint` ok (1,251 raw colours, 14 layout transitions; `settings.css` at 0); `npm run build` ok; `cargo test --lib` 81 passed (3 ignored); `serica-rust.exe` live CDP smoke test passed (`Ctrl+,`, deep link `serica://settings/performance`, search/highlighting, Light+Compact+Right persistence, live `getBrowserMetrics`, 0 JS errors).
+Checks at Phase 7: `tsc` clean; `npm test` 69 passed; `npm run lint` ok (1,251 raw colours, 14 layout transitions); `npm run build` ok (zero chunk warnings); `cargo test --lib` 82 passed (3 ignored); `npm run perf` & `npm run perf:artifacts` (`videoPlaying: true`, 45 frames); live smoke passed (55-tab virtualization 35 DOM rows, blur resize unlock, `preloadInstalled: true`).
 
 ## Behaviour changes a user will notice
 
@@ -31,10 +32,9 @@ Checks at Phase 6: `tsc` clean; `npm test` 69 passed; `npm run lint` ok (1,251 r
 
 ## Next steps, in order
 
-1. **Phase 7: Performance optimizations & `npm run perf` comparisons** (Item 16 + cursor lockup audit).
-2. **Phase 8: Polish pass & remaining animations** (`POLISH_LOG.md`, light/dark screenshots, Items 10, 14).
-3. **Phase 9: Intro, compact onboarding & interactive tour** (Items 9, §4, 13).
-4. **Final verification & §8 checklist** (macOS port skipped per user request).
+1. **Phase 8: Polish pass & remaining animations** (`POLISH_LOG.md`, light/dark screenshots, Items 10, 14).
+2. **Phase 9: Intro, compact onboarding & interactive tour** (Items 9, §4, 13).
+3. **Final verification & §8 checklist** (macOS port skipped per user request).
 
 Still open from Phase 3's acceptance criteria (for the verification pass): a screen recording with the app in front, to check video playback while toggling, at 125/150/200% scale and in light theme. The probes here capture the window's own pixels, which don't include hardware video planes.
 

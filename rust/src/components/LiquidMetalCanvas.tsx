@@ -130,9 +130,11 @@ export const LiquidMetalCanvas: React.FC<{ className?: string }> = ({ className 
     };
     window.addEventListener('pointermove', onMove, { passive: true });
 
-    const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+    const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
     let raf = 0;
     const start = performance.now();
+    let lastDraw = -Infinity;
+    let hidden = document.hidden;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -168,21 +170,35 @@ export const LiquidMetalCanvas: React.FC<{ className?: string }> = ({ className 
           const uRes = gl.getUniformLocation(prog, 'u_res');
           const uPtr = gl.getUniformLocation(prog, 'u_pointer');
 
-          const render = (now: number) => {
+          const drawFrame = (now: number) => {
             pointer.x += (pointer.tx - pointer.x) * 0.05;
             pointer.y += (pointer.ty - pointer.y) * 0.05;
-            const speed = reduced ? 0.35 : 1.0;
-            const elapsed = ((now - start) / 1000) * speed;
+            const elapsed = (now - start) / 1000;
             gl.uniform1f(uTime, elapsed);
             gl.uniform2f(uRes, canvas.width, canvas.height);
             gl.uniform2f(uPtr, pointer.x, pointer.y);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          };
+          drawFrame(start);
+          const render = (now: number) => {
+            raf = 0;
+            if (hidden || reduced) return;
+            if (now - lastDraw >= 15) {
+              lastDraw = now;
+              drawFrame(now);
+            }
             raf = requestAnimationFrame(render);
           };
-          raf = requestAnimationFrame(render);
+          const onVis = () => {
+            hidden = document.hidden;
+            if (!hidden && !reduced && !raf) raf = requestAnimationFrame(render);
+          };
+          document.addEventListener('visibilitychange', onVis);
+          if (!reduced && !hidden) raf = requestAnimationFrame(render);
 
           return () => {
             cancelAnimationFrame(raf);
+            document.removeEventListener('visibilitychange', onVis);
             window.removeEventListener('resize', resize);
             window.removeEventListener('pointermove', onMove);
             gl.deleteProgram(prog);
@@ -196,9 +212,9 @@ export const LiquidMetalCanvas: React.FC<{ className?: string }> = ({ className 
 
     // 2D fallback: flowing monochrome silver-grey radial waves if WebGL context isn't available.
     const ctx = canvas.getContext('2d');
-    const render2d = (now: number) => {
+    const draw2d = (now: number) => {
       if (!ctx) return;
-      const t = ((now - start) / 1000) * (reduced ? 0.35 : 1.0);
+      const t = (now - start) / 1000;
       const w = canvas.width;
       const h = canvas.height;
       ctx.fillStyle = '#070709';
@@ -214,11 +230,26 @@ export const LiquidMetalCanvas: React.FC<{ className?: string }> = ({ className 
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, h);
       }
+    };
+    draw2d(start);
+    const render2d = (now: number) => {
+      raf = 0;
+      if (hidden || reduced) return;
+      if (now - lastDraw >= 15) {
+        lastDraw = now;
+        draw2d(now);
+      }
       raf = requestAnimationFrame(render2d);
     };
-    raf = requestAnimationFrame(render2d);
+    const onVis2d = () => {
+      hidden = document.hidden;
+      if (!hidden && !reduced && !raf) raf = requestAnimationFrame(render2d);
+    };
+    document.addEventListener('visibilitychange', onVis2d);
+    if (!reduced && !hidden) raf = requestAnimationFrame(render2d);
     return () => {
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVis2d);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);
     };

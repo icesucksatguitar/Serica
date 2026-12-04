@@ -273,7 +273,7 @@ export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded })
         }
         const previous = readSeen();
         replayIntroAfterClose.current = shouldReplayIntroAfterUpdate(previous, current);
-        if (previous !== current && (RELEASE_NOTES[current] || replayIntroAfterClose.current)) {
+        if (previous !== null && previous !== current && (RELEASE_NOTES[current] || replayIntroAfterClose.current)) {
           setVersion(current);
         } else {
           writeSeen(current);

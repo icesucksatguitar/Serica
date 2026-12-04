@@ -21,7 +21,7 @@ export interface FloatingUrlPillProps {
 
 const isPdfUrl = (url?: string) => !!url && /\.pdf($|[?#])/i.test(url);
 
-  export const FloatingUrlPill: React.FC<FloatingUrlPillProps> = ({
+  export const FloatingUrlPill: React.FC<FloatingUrlPillProps> = React.memo(({
     url,
     isLoading = false,
     zoomFactor = 1.0,
@@ -187,5 +187,5 @@ const isPdfUrl = (url?: string) => !!url && /\.pdf($|[?#])/i.test(url);
         )}
       </div>
     );
-  };
+  });
 

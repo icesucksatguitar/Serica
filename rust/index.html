@@ -21,6 +21,12 @@
         root.style.backgroundColor = mode === 'dark' ? '#111214' : '#f8f9fa';
         try {
           if (localStorage.getItem('serica_reduce_motion') === 'on') root.setAttribute('data-reduce-motion', 'on');
+          var den = localStorage.getItem('serica_density');
+          if (den === 'compact' || den === 'comfortable') root.setAttribute('data-density', den);
+          var side = localStorage.getItem('serica_sidebar_side');
+          if (side === 'left' || side === 'right') root.setAttribute('data-sidebar-side', side);
+          var acc = localStorage.getItem('serica_accent_preset');
+          if (acc) root.setAttribute('data-accent', acc);
         } catch (e) {}
       })();
     </script>

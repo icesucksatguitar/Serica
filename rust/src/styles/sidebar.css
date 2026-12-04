@@ -410,6 +410,11 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
   gap: 1px;
 }
 
+.nsb-today > .nsb-tab {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 31px;
+}
+
 .nsb-tab {
   position: relative;
   z-index: 1;

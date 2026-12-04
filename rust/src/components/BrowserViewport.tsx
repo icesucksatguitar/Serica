@@ -117,7 +117,7 @@ function decodeImage(src: string): Promise<void> {
 }
 
 /** Synchronous in-memory last-frame cache per tab so tab switches paint frame 0 with no white gap. */
-const PREVIEW_CACHE_LIMIT = 32;
+const PREVIEW_CACHE_LIMIT = 12;
 const previewCache = new Map<string, string>();
 function cachePreview(tabId: string | undefined, img: string | null | undefined): void {
   if (!tabId || !img) return;
@@ -195,14 +195,24 @@ const SplitChrome: React.FC<{ split: SplitView; activeId: string; panes: { h: nu
       });
     }
   };
-  const onPointerUp = () => {
+  const onPointerUp = useCallback(() => {
     const d = drag.current;
     if (!d) return;
     if (d.raf) cancelAnimationFrame(d.raf);
     drag.current = null;
     document.body.classList.remove('split-resizing');
     if (d.next !== null) void window.serica?.setSplitRatio?.(activeId, d.next, true);
-  };
+  }, [activeId]);
+  useEffect(() => {
+    const onBlur = () => onPointerUp();
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      if (drag.current?.raf) cancelAnimationFrame(drag.current.raf);
+      drag.current = null;
+      document.body.classList.remove('split-resizing');
+    };
+  }, [onPointerUp]);
   return (
     <>
       <div className={`split-focus-bar${split.left === activeId ? ' active' : ''}`} style={{ position: 'absolute', left: left.x, top: 0, width: left.w, height: SPLIT_TOP }} />
@@ -218,6 +228,7 @@ const SplitChrome: React.FC<{ split: SplitView; activeId: string; panes: { h: nu
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
         onDoubleClick={() => void window.serica?.setSplitRatio?.(activeId, 0.5, true)}
       >
         <span className="split-divider-grip" aria-hidden="true" />
@@ -403,7 +414,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     const unsubPreview = window.serica?.onPreviewUpdated?.((p) => {
       if (!p?.tabId || !p?.url) return;
       cachePreview(p.tabId, p.url);
-      void decodeImage(p.url);
+      if (p.tabId === activeTabRef.current?.id) void decodeImage(p.url);
     });
     return () => {
       setViewportPrewarmHandler(null);
@@ -581,7 +592,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     const handle = animate(
       el,
       [{ opacity: 1 }, { opacity: 0 }],
-      { token: 'fast', ease: 'out', fill: 'forwards', reduce: 'instant' },
+      { durationMs: 75, ease: 'out', fill: 'forwards', reduce: 'instant' },
     );
     let alive = true;
     void handle.finished.then(() => {
