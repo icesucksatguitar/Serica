@@ -183,7 +183,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
     if (!d) return;
     setWidth(Math.max(MIN_W, Math.min(Math.min(MAX_W, window.innerWidth - 80), d.w + (d.x - e.clientX))));
   };
-  const onEdgeUp = () => {
+  const onEdgeUp = useCallback(() => {
     if (!drag.current) return;
     drag.current = null;
     setResizing(false);
@@ -192,7 +192,11 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
     } catch {
       // Not kept in a private window.
     }
-  };
+  }, [width]);
+  useEffect(() => {
+    window.addEventListener('blur', onEdgeUp);
+    return () => window.removeEventListener('blur', onEdgeUp);
+  }, [onEdgeUp]);
 
   // ---- Local models
   const [scanning, setScanning] = useState(false);
@@ -296,7 +300,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
     <>
       <div className="mcp-drawer-overlay ai-backdrop" onMouseDown={onClose} />
       <aside className={`mcp-drawer ai-panel${resizing ? ' is-resizing' : ''}`} style={{ width }} role="dialog" aria-label="AI">
-        <div className="ai-edge" onPointerDown={onEdgeDown} onPointerMove={onEdgeMove} onPointerUp={onEdgeUp} onPointerCancel={onEdgeUp} title="Drag to resize" />
+        <div className="ai-edge" onPointerDown={onEdgeDown} onPointerMove={onEdgeMove} onPointerUp={onEdgeUp} onPointerCancel={onEdgeUp} onLostPointerCapture={onEdgeUp} title="Drag to resize" />
         <header className="ai-head">
           <div className="seg ai-tabs" role="tablist" aria-label="AI">
             {(

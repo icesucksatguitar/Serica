@@ -103,7 +103,7 @@ function siteFromInput(input: string): string | null {
   }
 }
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({
+export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   tabUrl,
   onNavigateSection,
   settings,
@@ -1694,4 +1694,4 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </div>
     </div>
   );
-};
+});

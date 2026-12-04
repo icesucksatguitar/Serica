@@ -1,5 +1,5 @@
-import { removeViewportHole, setViewportHole, useElementHole, useViewportCovered, useViewportOverlay } from '../hooks/useViewportOverlay';
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useElementHole, useViewportCovered, useViewportOverlay } from '../hooks/useViewportOverlay';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Plus, X, EyeOff } from 'lucide-react';
 import { addSettledBlurListener } from '../utils/settledBlur';
 import { SPRINGS, Spring } from '../shared/motion';
@@ -164,40 +164,11 @@ export const RightPinsDock: React.FC<RightPinsDockProps> = ({
 
   const dockRef = useRef<HTMLDivElement>(null);
 
-  // The page is clipped to the dock's pill (same shape) and the clip follows
-  // the dock's slide from the right (same duration and curve).
-  const holeShown = useRef(false);
-  useLayoutEffect(() => {
-    const el = dockRef.current;
-    const track = el?.querySelector<HTMLElement>('.vertical-pins-dock-track');
-    if (!isOnWebpage || !el || !track) {
-      if (holeShown.current) removeViewportHole('dock');
-      holeShown.current = false;
-      return;
-    }
-    const W = window.innerWidth;
-    const w = track.offsetWidth;
-    const h = track.offsetHeight;
-    const left = W - el.offsetWidth; // the track sits at the container's left edge
-    const top = window.innerHeight / 2 - h / 2;
-    const shift = el.offsetWidth + 20; // the hidden dock's translateX
-    const radius = parseFloat(getComputedStyle(track).borderTopLeftRadius) || 0;
-    const shownRect: [number, number, number, number] = [left, top, w, h];
-    const hiddenRect: [number, number, number, number] = [left + shift, top, w, h];
-    const ease: [number, number, number, number] = [0.32, 0.72, 0, 1];
-    if (isHoveredDock) {
-      void setViewportHole('dock', shownRect, holeShown.current ? { radius } : { from: hiddenRect, ms: 320, ease, lead: 8, radius }).then(() =>
-        setHoleReady(true),
-      );
-    } else {
-      setHoleReady(false);
-      if (holeShown.current) {
-        void setViewportHole('dock', hiddenRect, { from: shownRect, ms: 320, ease, lead: -12, remove: true, radius });
-      }
-    }
-    holeShown.current = isHoveredDock;
-  }, [isOnWebpage, isHoveredDock, pins.length]);
-  useEffect(() => () => void removeViewportHole('dock'), []);
+  // Freeze the native page while the dock slides or sits over it without forcing layout reads.
+  useViewportOverlay(isOnWebpage && isHoveredDock);
+  useEffect(() => {
+    setHoleReady(isHoveredDock);
+  }, [isHoveredDock]);
 
   const itemRefs = useRef<{ [id: string]: HTMLDivElement | null }>({});
 

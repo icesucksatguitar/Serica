@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+const MAX_PREVIEWS: usize = 16;
+
 #[derive(Default)]
 pub struct Previews {
     /// Tab id -> (version, JPEG bytes). Its own small lock: the protocol
@@ -23,10 +25,17 @@ fn url(tab_id: &str, ver: u64) -> String {
 }
 
 impl Previews {
-    /// Stores a capture of `tab_id`; returns its URL.
+    /// Stores a capture of `tab_id` and evicts oldest entries past `MAX_PREVIEWS`.
     pub fn put(&self, tab_id: &str, jpeg: Vec<u8>) -> String {
         let ver = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
-        self.map.lock().insert(tab_id.to_string(), (ver, Arc::new(jpeg)));
+        let mut map = self.map.lock();
+        map.insert(tab_id.to_string(), (ver, Arc::new(jpeg)));
+        while map.len() > MAX_PREVIEWS {
+            let Some(oldest) = map.iter().min_by_key(|(_, (v, _))| *v).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            map.remove(&oldest);
+        }
         url(tab_id, ver)
     }
 

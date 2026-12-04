@@ -76,11 +76,11 @@ pub struct AssistantView {
 /// (a trimmed tab repaints from scratch, a frozen one wakes its scripts);
 /// memory grows linearly with the tabs used recently, and Memory saver
 /// still frees tabs unused for longer.
-const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
-const SUSPEND_AFTER: std::time::Duration = std::time::Duration::from_secs(20 * 60);
+const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(45);
+const SUSPEND_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// The same steps while system memory runs low (`LOW_MEMORY_LOAD`% in use).
-const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(30);
-const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(15);
+const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 const LOW_MEMORY_LOAD: u32 = 75;
 /// With Memory saver off, hidden tabs are only wound down above this load.
 const CRITICAL_MEMORY_LOAD: u32 = 90;
@@ -449,6 +449,81 @@ pub const PAGE_SCRIPT: &str = r#"(() => {
   else start();
 })();"#;
 
+/// Hover preconnect and optional Speculation Rules prefetch controlled by `settings.preloadMode`.
+pub const PRELOAD_SCRIPT: &str = r#"(() => {
+  if (window.top !== window || window.__sericaPreloadInstalled) return;
+  Object.defineProperty(window, '__sericaPreloadInstalled', { value: true });
+  let mode = 'hover';
+  let timer = 0;
+  let specAdded = false;
+  const seen = new Set();
+  const warmOrigin = (href) => {
+    if (mode === 'off') return;
+    let url;
+    try { url = new URL(href, location.href); } catch { return; }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin === location.origin) return;
+    if (seen.has(url.origin)) return;
+    if (seen.size >= 24) {
+      const oldest = seen.values().next().value;
+      if (oldest) seen.delete(oldest);
+    }
+    seen.add(url.origin);
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    const dns = document.createElement('link');
+    dns.rel = 'dns-prefetch';
+    dns.href = url.origin;
+    const pre = document.createElement('link');
+    pre.rel = 'preconnect';
+    pre.href = url.origin;
+    pre.crossOrigin = 'anonymous';
+    head.append(dns, pre);
+  };
+  const maybeSpeculate = () => {
+    if (mode !== 'aggressive' || specAdded) return;
+    if (!HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) return;
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    specAdded = true;
+    try {
+      const s = document.createElement('script');
+      s.type = 'speculationrules';
+      s.textContent = JSON.stringify({
+        prefetch: [{ source: 'document', where: { href_matches: 'https://*/*' }, eagerness: 'moderate' }],
+      });
+      head.appendChild(s);
+    } catch {}
+  };
+  document.addEventListener('pointerover', (e) => {
+    if (mode === 'off') return;
+    const target = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!target) return;
+    const href = target.getAttribute('href');
+    if (!href) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => warmOrigin(href), mode === 'aggressive' ? 20 : 65);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerout', () => { clearTimeout(timer); }, { passive: true, capture: true });
+  Object.defineProperty(window, '__sericaSetPreloadMode', {
+    value: (next) => {
+      mode = (next === 'off' || next === 'aggressive') ? next : 'hover';
+      if (mode === 'off') clearTimeout(timer);
+      if (mode === 'aggressive') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', maybeSpeculate, { once: true });
+        else maybeSpeculate();
+      }
+    },
+  });
+})();"#;
+
+pub fn preload_set_js(mode: &str) -> String {
+    let m = match mode {
+        "off" | "aggressive" => mode,
+        _ => "hover",
+    };
+    format!("window.__sericaSetPreloadMode?.({m:?});")
+}
+
 /// Dark mode for PDFs. WebView2's PDF viewer is a sealed frame that page
 /// scripts and Dark Reader can't reach, so a click-through overlay below the
 /// viewer's toolbar recolors what is behind it with an SVG filter:
@@ -572,13 +647,17 @@ impl TabHost {
         self.data_root.join(sanitize(profile))
     }
 
-    fn browser_args(&self) -> String {
+    fn browser_args(&self, spare_renderer: bool) -> String {
         // Background services Serica doesn't use: each costs memory, wakeups or network.
         // (Hardware video overlays stay on: nothing is drawn over a live page
         // any more, so there is no window region for them to tear against.)
         let mut args = String::from(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,InterestFeedContentSuggestions,SpareRendererForSitePerProcess --no-pings",
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,InterestFeedContentSuggestions",
         );
+        if !spare_renderer {
+            args.push_str(",SpareRendererForSitePerProcess");
+        }
+        args.push_str(" --no-pings");
         // Thin overlay scrollbars on pages (shown while scrolling), as in Edge
         // and Chrome on Windows 11, instead of the classic always-on track.
         args.push_str(" --enable-features=OverlayScrollbar,msOverlayScrollbarWinStyle:scrollbar_mode/full_mode,msOverlayScrollbarWinStyleAnimation");
@@ -594,9 +673,10 @@ impl TabHost {
     }
 
     pub(crate) fn builder(&self, app: &Shared, label: String, url: url::Url, profile: &str, tab_id: Option<&str>) -> WebviewBuilder<tauri::Wry> {
+        let settings = app.settings();
         let mut b = WebviewBuilder::new(label, WebviewUrl::External(url))
             .data_directory(self.profile_dir(profile))
-            .additional_browser_args(&self.browser_args())
+            .additional_browser_args(&self.browser_args(!settings.zen_sleep_enabled))
             // Tauri's file-drop handler turns WebView2's own drop support off
             // and only reports file paths to the app: pages then could not take
             // dropped files (uploads), links or text, and HTML5 drag and drop
@@ -610,6 +690,8 @@ impl TabHost {
             .background_color(app.page_background())
             .browser_extensions_enabled(true)
             .initialization_script(PAGE_SCRIPT)
+            .initialization_script(PRELOAD_SCRIPT)
+            .initialization_script(&preload_set_js(&settings.preload_mode))
             .initialization_script(crate::extensions::WEBSTORE_SCRIPT)
             .initialization_script(SWIPE_SCRIPT)
             .initialization_script(PINCH_SCRIPT)
@@ -1059,8 +1141,16 @@ impl TabHost {
         tauri::async_runtime::spawn(async move {
             // The view, if it is still hidden and has been for at least `after`.
             let still_hidden = |after: std::time::Duration| -> Option<Webview> {
-                let media = app.store.lock().tab(&id).map(|t| t.has_active_media).unwrap_or(true);
-                if media {
+                let protect = {
+                    let s = app.store.lock();
+                    s.tab(&id).is_none_or(|t| {
+                        t.has_active_media
+                            || t.private
+                            || t.section() == crate::model::Section::Pinned
+                            || crate::settings::url_matches_sites(&t.url, &s.settings.never_sleep_sites)
+                    })
+                };
+                if protect {
                     return None;
                 }
                 let host = app.host.lock();
@@ -1072,16 +1162,22 @@ impl TabHost {
             let load = crate::app::memory_load_percent();
             // Memory saver off: tabs stay fully live (switching back is
             // instant) unless memory is about to run out.
-            if !app.settings().zen_sleep_enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
+            let cfg = app.settings();
+            if !cfg.zen_sleep_enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
                 return;
             }
             let low = load.is_some_and(|l| l >= LOW_MEMORY_LOAD);
-            let (trim_after, suspend_after) = if low { (TRIM_AFTER_LOW, SUSPEND_AFTER_LOW) } else { (TRIM_AFTER, SUSPEND_AFTER) };
+            let trim_after = if low { TRIM_AFTER_LOW } else { TRIM_AFTER };
+            let configured_suspend = std::time::Duration::from_secs(u64::from(cfg.tab_sleep_minutes) * 30)
+                .clamp(std::time::Duration::from_secs(90), SUSPEND_AFTER);
+            let suspend_after = if low { SUSPEND_AFTER_LOW } else { configured_suspend };
             let slack = std::time::Duration::from_millis(500);
             tokio::time::sleep(trim_after + slack).await;
             let Some(wv) = still_hidden(trim_after) else { return };
             crate::webview_win::set_background(&wv, true);
-            tokio::time::sleep(suspend_after - trim_after).await;
+            if suspend_after > trim_after {
+                tokio::time::sleep(suspend_after - trim_after).await;
+            }
             if let Some(wv) = still_hidden(suspend_after) {
                 crate::webview_win::try_suspend(&wv);
             }
@@ -1277,6 +1373,14 @@ impl TabHost {
         };
         if changed {
             Self::reconcile(app);
+        }
+    }
+
+    /// Updates preload policy across already-open page webviews cleanly without reloading.
+    pub fn sync_preload_mode(app: &Shared, mode: &str) {
+        let js = preload_set_js(mode);
+        for (_, v) in app.host.lock().views.iter() {
+            let _ = v.webview.eval(&js);
         }
     }
 

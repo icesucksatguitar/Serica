@@ -50,3 +50,11 @@ With the hole machinery gone (D3), anything the interface draws over the page re
 ## D12. Layout engine
 
 `src/layout/`: `machine.ts` (sidebar state machine with a full transition table), `computeLayout.ts` (pure geometry, device-pixel snapping, invariants), `store.ts` (the one store, persisted to localStorage before first paint and to settings.json), `applyLayout.ts` (the only caller of `setViewport`; enforced by `npm run lint`). Two values per sidebar width: `width` (drawn, follows a resize drag) and `committedWidth` (what the page makes room for; changes when the drag ends), so page bounds never change per frame. Peek and resize draw the sidebar over a frozen page. In a window too narrow for the sidebar, the sidebar gives way and the page keeps at least 240px. `tools/tests/layoutEngine.test.ts` runs the table, the matrix of top bar × sidebar × fullscreen states at five scale factors, and 10,000 random event sequences.
+
+## D13. WebView2 preload, renderer prewarm, and memory saver controls
+
+WebView2 exposes `ICoreWebView2_19::SetMemoryUsageTargetLevel`, `ICoreWebView2_3::TrySuspend`, and Chromium feature flags per browser process rather than Electron's per-tab Chromium preload APIs:
+
+- **Link preloading (`preloadMode`: `off` / `hover` / `aggressive`)**: Implemented via a lightweight initialization script (`PRELOAD_SCRIPT` + `sync_preload_mode`) inside page webviews. `'hover'` injects bounded `dns-prefetch` + `preconnect` hints after a 65 ms hover settle; `'aggressive'` lowers the hover delay to 20 ms and appends a document-level `speculationrules` prefetch tag where supported by Chromium and allowed by page CSP.
+- **Spare renderer & tab memory trimming**: When Memory Saver (`zen_sleep_enabled`) is off, `SpareRendererForSitePerProcess` stays enabled for faster new-tab navigation and background views are not trimmed/suspended except above `CRITICAL_MEMORY_LOAD`. When Memory Saver is on, hidden tabs trim purgeable caches (`LOW`) after 45 s (15 s under high RAM load) and call `TrySuspend` per configured idle delay while skipping pinned, private, audio/media, and `neverSleepSites` tabs. Inactive restored tabs stay `unloaded = true` at boot (`lazy session restore`) and hydrate when selected.
+- **Native port scope**: `macos/` porting (Phase 10) is skipped per user direction; this branch targets Windows WebView2 only.

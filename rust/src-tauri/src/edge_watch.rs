@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 /// How close to an edge (logical px) counts as heading for it.
 const SIDE_BAND: f64 = 160.0;
 const TOP_BAND: f64 = 90.0;
-/// At most one capture per edge this often.
-const REPEAT: Duration = Duration::from_millis(900);
+/// At most one capture per edge this often while moving inside an edge band.
+const REPEAT: Duration = Duration::from_millis(250);
 
 pub fn start(app: Shared) {
     std::thread::Builder::new()
@@ -35,11 +35,16 @@ fn run(app: Shared) {
     };
     let mut inside: Option<&'static str> = None;
     let mut sent: [Option<Instant>; 3] = [None; 3];
+    let mut last_pos: Option<(i32, i32)> = None;
+    let mut idle_ticks: u32 = 0;
     loop {
-        std::thread::sleep(Duration::from_millis(16));
+        let step_ms = if idle_ticks > 15 { 64 } else { 16 };
+        std::thread::sleep(Duration::from_millis(step_ms));
         unsafe {
             if GetForegroundWindow() != hwnd || IsIconic(hwnd).as_bool() {
                 inside = None;
+                last_pos = None;
+                idle_ticks = 0;
                 std::thread::sleep(Duration::from_millis(150));
                 continue;
             }
@@ -50,10 +55,20 @@ fn run(app: Shared) {
             };
             if !page {
                 inside = None;
+                last_pos = None;
+                idle_ticks = 0;
                 continue;
             }
             let (mut p, mut r) = (POINT::default(), RECT::default());
             if GetCursorPos(&mut p).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
+                continue;
+            }
+            let moved = last_pos != Some((p.x, p.y));
+            last_pos = Some((p.x, p.y));
+            if moved {
+                idle_ticks = 0;
+            } else {
+                idle_ticks = idle_ticks.saturating_add(1);
                 continue;
             }
             let sf = match GetDpiForWindow(hwnd) {
@@ -73,18 +88,18 @@ fn run(app: Shared) {
             } else {
                 None
             };
-            if edge != inside {
-                inside = edge;
-                if let Some(e) = edge {
-                    let i = match e {
-                        "left" => 0,
-                        "right" => 1,
-                        _ => 2,
-                    };
-                    if sent[i].is_none_or(|t| t.elapsed() >= REPEAT) {
-                        sent[i] = Some(Instant::now());
-                        ui_emit(&app.handle, "serica:edge-approach", e);
-                    }
+            let entered = edge != inside;
+            inside = edge;
+            if let Some(e) = edge {
+                let i = match e {
+                    "left" => 0,
+                    "right" => 1,
+                    _ => 2,
+                };
+                let throttle = if entered { Duration::from_millis(80) } else { REPEAT };
+                if sent[i].is_none_or(|t| t.elapsed() >= throttle) {
+                    sent[i] = Some(Instant::now());
+                    ui_emit(&app.handle, "serica:edge-approach", e);
                 }
             }
         }

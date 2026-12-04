@@ -335,19 +335,31 @@ impl Store {
 
     // ------------------------------------------------------------------ lookups
 
-    /// Applies "On startup -> Open New Tab" once at boot by clearing non-pinned Today tabs.
+    /// Applies "On startup -> Open New Tab" once at boot by clearing non-pinned Today tabs,
+    /// or marks restored inactive web tabs unloaded (lazy session restore) while keeping active panes live.
     fn apply_startup_behavior(&mut self) {
-        if self.settings.startup_behavior != "newtab" {
+        if self.settings.startup_behavior == "newtab" {
+            self.tabs.retain(|t| t.section() == Section::Pinned);
+            for t in &mut self.tabs {
+                t.unloaded = true;
+                t.is_sleeping = false;
+            }
+            let active_space = self.active_space_id.clone();
+            let tab = self.create_tab(None, Some(active_space), true, None);
+            self.active_tab_id = Some(tab.id);
             return;
         }
-        self.tabs.retain(|t| t.section() == Section::Pinned);
+        let active = self.active_tab_id.clone();
+        let partner = active.as_deref().and_then(|id| self.split_partner(id));
         for t in &mut self.tabs {
-            t.unloaded = true;
-            t.is_sleeping = false;
+            let keep_live = Some(&t.id) == active.as_ref()
+                || Some(&t.id) == partner.as_ref()
+                || is_internal_url(&t.url);
+            if !keep_live {
+                t.unloaded = true;
+                t.is_sleeping = false;
+            }
         }
-        let active_space = self.active_space_id.clone();
-        let tab = self.create_tab(None, Some(active_space), true, None);
-        self.active_tab_id = Some(tab.id);
     }
 
     pub fn record_nav(&mut self, id: &str, url: &str) {
@@ -1734,6 +1746,18 @@ mod tests {
         let again = Store::load(s.data_dir.clone());
         assert_eq!(again.active_tab_id.as_deref(), Some(t.as_str()));
         assert_eq!(again.settings.sidebar_width, 333.0);
+    }
+
+    #[test]
+    fn restore_session_unloads_inactive_tabs() {
+        let mut s = store();
+        let t1 = s.create_tab(Some("https://one.example".into()), None, true, None).id;
+        let t2 = s.create_tab(Some("https://two.example".into()), None, true, None).id;
+        s.save();
+        let again = Store::load(s.data_dir.clone());
+        assert_eq!(again.active_tab_id.as_deref(), Some(t2.as_str()));
+        assert!(!again.tab(&t2).unwrap().unloaded, "active restored tab stays live");
+        assert!(again.tab(&t1).unwrap().unloaded, "background restored tab stays lazy until selected");
     }
 
     #[test]
