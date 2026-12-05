@@ -7,6 +7,7 @@ import {
   BookOpen,
   Briefcase,
   Camera,
+  ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
@@ -52,7 +53,7 @@ import { TabPreviewCard } from './TabPreviewCard';
 import { SpaceMenu } from './SpaceMenu';
 import { GuideTour, type GuideStep } from './GuideTour';
 import { addSettledBlurListener } from '../utils/settledBlur';
-import { prewarmPageUnderlay, useElementHole, useViewportCovered, useViewportOverlay } from '../hooks/useViewportOverlay';
+import { liveChrome, prewarmPageUnderlay, setViewportHole, useElementHole, useViewportCovered, useViewportOverlay, type HoleRect } from '../hooks/useViewportOverlay';
 import { layoutStore, useLayoutState } from '../layout/store';
 import { clampWidth } from '../layout/machine';
 
@@ -183,7 +184,7 @@ const SPACE_ICONS: Record<string, LucideIcon> = {
   Flame,
   Folder,
 };
-const SPACE_ICON_NAMES = Object.keys(SPACE_ICONS);
+export const SPACE_ICON_NAMES = Object.keys(SPACE_ICONS);
 
 export const SpaceIcon: React.FC<{ space: Pick<Space, 'icon' | 'name' | 'color'>; size?: number }> = ({
   space,
@@ -331,14 +332,16 @@ const LIBRARY_WIDTH = 400;
 
 const SIDEBAR_GUIDE: GuideStep[] = [
   {
-    target: '.nsb-space-dots',
+    // The dots appear once there is more than one space; until then, the
+    // sidebar's foot where they will be.
+    target: ['.nsb-space-dots', '.nsb-foot'],
     title: 'Your spaces',
-    body: 'Each dot is a space with its own tabs. Click one to switch, or swipe sideways with two fingers anywhere on the sidebar.',
+    body: 'Each space keeps its own tabs and gets a dot down here. Click a dot to switch, or swipe sideways with two fingers anywhere on the sidebar.',
   },
   {
-    target: '.nsb-apps-add',
-    title: 'Add a space or pin a page',
-    body: 'The + pins the page you are on to the top, or starts a new space and lets you name it straight away.',
+    target: '.nsb-foot-btn[aria-label="New space"]',
+    title: 'Add a space',
+    body: 'The + starts a new space and lets you name it straight away.',
   },
   {
     target: '.nsb-header',
@@ -615,10 +618,13 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     if (!autoHide) return;
     layoutStore.send(visible ? 'HOVER_EDGE' : 'LEAVE');
   }, [autoHide, visible]);
-  // A peek or a resize draws the sidebar over the page: freeze it meanwhile.
-  useViewportOverlay(Boolean(livePage) && autoHide && (phase === 'peeking' || phase === 'resizing'));
+  // A peek or a resize draws the sidebar over the page. With the live
+  // interface layer (ui_layer.rs) the page stays live beside it; otherwise
+  // the page is frozen meanwhile.
+  const live = liveChrome();
+  useViewportOverlay(Boolean(livePage) && !live && autoHide && (phase === 'peeking' || phase === 'resizing'));
   const pageCovered = useViewportCovered();
-  const shown = !autoHide || (phase !== 'closed' && phase !== 'closing' && (phase !== 'peeking' || !livePage || pageCovered));
+  const shown = !autoHide || (phase !== 'closed' && phase !== 'closing' && (phase !== 'peeking' || !livePage || live || pageCovered));
   const webpage = Boolean(onWebpage ?? livePage);
   const edgeInset = SIDEBAR_INSET;
   // The slide (a CSS transform) has finished: the machine settles, and a
@@ -634,9 +640,27 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const openLibrary = async (next: boolean) => {
     setLibraryOpen(next);
   };
+  // The Library's first open used to stall a frame (~150 ms) while its code
+  // and styles ran for the first time. It is rendered once, hidden and off
+  // screen, when the browser is idle after start, so the real first open
+  // is as quick as every later one.
+  const [libraryWarm, setLibraryWarm] = useState(false);
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback as ((cb: () => void, o?: { timeout: number }) => number) | undefined;
+    const start = window.setTimeout(() => {
+      if (idle) idle(() => setLibraryWarm(true), { timeout: 4000 });
+      else setLibraryWarm(true);
+    }, 2500);
+    return () => window.clearTimeout(start);
+  }, []);
+  useEffect(() => {
+    if (!libraryWarm) return;
+    const t = window.setTimeout(() => setLibraryWarm(false), 600);
+    return () => window.clearTimeout(t);
+  }, [libraryWarm]);
   // The Library is wider than the sidebar (or opens beside the rail) and
   // covers part of the page: the page is frozen while it's open.
-  useViewportOverlay(Boolean(livePage) && libraryOpen && (!autoHide || LIBRARY_WIDTH > (sidebarWidth ?? 240)));
+  useViewportOverlay(Boolean(livePage) && !live && libraryOpen && (!autoHide || LIBRARY_WIDTH > (sidebarWidth ?? 240)));
   // When sidebar closes, reset Library so reopening always shows the tabs list.
   useEffect(() => {
     if (!shown && libraryOpen) setLibraryOpen(false);
@@ -775,6 +799,66 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // Panes: previous, current and next space on a horizontal track. useSpaceSwipe
   // moves the track by ref; the current pane is the only interactive one.
   const rootRef = useRef<HTMLElement>(null);
+
+  // The auto-hidden sidebar over a live page: the interface is uncovered in
+  // the sidebar's rectangle, the region sliding along the same curve as the
+  // CSS slide. A plain backplate in the sidebar's colour sits under the
+  // sliding panel for the whole slide, so where the region and the CSS land
+  // on different frames, the region shows the panel's colour, never a gap.
+  const overPage = live && Boolean(livePage) && autoHide;
+  const [plate, setPlate] = useState(false);
+  const holeOpen = useRef(false);
+  useEffect(() => {
+    if (!overPage) {
+      if (holeOpen.current) {
+        holeOpen.current = false;
+        void setViewportHole('sidebar', [0, 0, 0, 0], { remove: true });
+      }
+      setPlate(false);
+      return;
+    }
+    const w = effWidth + 1; // its border
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const full: HoleRect = side === 'right' ? [vw - w, 0, w, vh] : [0, 0, w, vh];
+    // Where the CSS slide starts and ends: past the edge by its shadow's 24px.
+    const gone: HoleRect = side === 'right' ? [vw + 24, 0, -24, vh] : [0, 0, -24, vh];
+    if (shown) {
+      setPlate(true);
+      const first = !holeOpen.current;
+      // The panel and its backplate paint first (still under the page).
+      let raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          holeOpen.current = true;
+          void setViewportHole('sidebar', full, first ? { from: gone, ms: 320, ease: [0.32, 0.72, 0, 1] } : undefined);
+        });
+      });
+      return () => {
+        if (raf) cancelAnimationFrame(raf);
+      };
+    }
+    if (!holeOpen.current) {
+      setPlate(false);
+      return;
+    }
+    holeOpen.current = false;
+    let alive = true;
+    void setViewportHole('sidebar', gone, { remove: true, ms: 240, ease: [0.4, 0, 0.2, 1] }).finally(() => {
+      if (alive) setPlate(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [overPage, shown, effWidth, side]);
+  useEffect(
+    () => () => {
+      if (holeOpen.current) void setViewportHole('sidebar', [0, 0, 0, 0], { remove: true });
+    },
+    [],
+  );
+  // The docked sidebar's Library is wider than the sidebar and runs over the page.
+  useElementHole('sidebar-library', live && livePage && !autoHide && libraryOpen ? rootRef.current : null, 0, String(effWidth));
   const trackRef = useRef<HTMLDivElement>(null);
   const swipeOrder = useMemo(() => view.spaceOrder.map((s) => ({ id: s.id, color: s.color })), [view.spaceOrder]);
   const outgoing = useSpaceSwipe({
@@ -994,7 +1078,23 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     visible: false,
     animate: false,
   });
+  // Where the pill sits only changes when the active row, the rows above it
+  // or the sidebar's shape change; opening and closing the sidebar (shown)
+  // or a background tab's title don't move it, so those skip the measuring
+  // (a forced layout in the middle of the slide).
+  const flowKeyRef = useRef('');
   useLayoutEffect(() => {
+    const key = [
+      activeTabId,
+      activeSpaceId,
+      expanded,
+      libraryOpen,
+      view.favorites.length,
+      view.pinned.map((i) => i.id).join(),
+      view.today.length,
+      view.folders.map((f) => `${f.id}:${f.collapsed ? 1 : 0}`).join(),
+    ].join('|');
+    if (key === flowKeyRef.current && flowPill.visible && shown) return;
     const pane = currentPaneRef.current;
     const sameSpace = flowSpaceRef.current === activeSpaceId;
     flowSpaceRef.current = activeSpaceId;
@@ -1007,10 +1107,15 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       setFlowPill((p) => (p.visible ? { ...p, visible: false, animate: sameSpace } : p));
       return;
     }
-    const paneRect = pane.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-    const top = Math.round(rowRect.top - paneRect.top + pane.scrollTop);
-    const height = Math.round(rowRect.height || row.offsetHeight || 32);
+    // Offsets, not client rects: unaffected by the slide's transform.
+    let top = 0;
+    let el: HTMLElement | null = row;
+    while (el && el !== pane && pane.contains(el)) {
+      top += el.offsetTop;
+      el = el.offsetParent as HTMLElement | null;
+    }
+    const height = row.offsetHeight || 32;
+    flowKeyRef.current = key;
     setFlowPill((prev) => {
       if (prev.top === top && prev.height === height && prev.visible) return prev;
       return { top, height, visible: true, animate: sameSpace && prev.visible };
@@ -1460,6 +1565,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           }}
         />
       )}
+      {plate && <div className="nsb-backplate" data-side={side} aria-hidden="true" style={{ width: effWidth + 1 }} />}
       <aside
         ref={rootRef}
         className={rootClass}
@@ -1590,7 +1696,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         </div>
         {/* The foot: the Library, the space dots, and a new space. */}
         <div className="nsb-foot">
-          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Library: downloads, history, media, spaces, AI, extensions and anything you pin" aria-label="Library" aria-pressed={libraryOpen} onClick={() => void openLibrary(!libraryOpen)}>
+          <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Open Library" aria-label="Library" aria-pressed={libraryOpen} onClick={() => void openLibrary(!libraryOpen)}>
             <Library size={16} strokeWidth={1.8} />
           </button>
           {dotSlots.length > 1 ? (
@@ -1609,6 +1715,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             </button>
           )}
         </div>
+        {libraryWarm && !libraryOpen && (
+          <div className="nsb-library-warm" aria-hidden="true">
+            <SidebarLibrary spaces={view.spaceOrder} tabs={state.tabs} activeSpaceId={activeSpaceId} onClose={() => {}} onSelectTab={() => {}} onSelectSpace={() => {}} onOpenUrl={() => {}} />
+          </div>
+        )}
         {libraryOpen && (
           <SidebarLibrary
             spaces={view.spaceOrder}
@@ -1732,7 +1843,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 >
                   <Icon size={13} />
                   <span>{MENU_LABELS[action]}</span>
-                  {(action === 'move-to-space' || action === 'move-to-folder') && <span className="nsb-menu-more">›</span>}
+                  {(action === 'move-to-space' || action === 'move-to-folder') && <ChevronRight size={13} className="nsb-menu-more" aria-hidden="true" />}
                 </button>
               );
             })
@@ -1744,7 +1855,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 className="nsb-menu-item nsb-menu-back"
                 onClick={() => setMenu((m) => (m ? { ...m, showSpaces: false } : m))}
               >
-                <span>‹ Move to space</span>
+                <ChevronLeft size={13} aria-hidden="true" />
+                <span>Move to space</span>
               </button>
               {view.groups.map(({ profile, spaces }) =>
                 spaces

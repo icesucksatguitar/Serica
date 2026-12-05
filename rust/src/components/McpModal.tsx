@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bot, Cpu, ExternalLink, FileText, Play, RefreshCw, Sparkles, Square, X } from 'lucide-react';
-import type { LocalAiChunk, LocalAiScan } from '../adapter/tauriBridge';
+import { ArrowUp, Bot, Check, Cpu, ExternalLink, FileText, RefreshCw, Sparkles, Square, TriangleAlert, X } from 'lucide-react';
+import type { LocalAiChunk, LocalAiScan, LocalAiStart, LocalRuntimeStart, PageText } from '../adapter/tauriBridge';
 import { appIcon } from '../shared/appIcons';
 import { McpConnectCard } from './McpConnectCard';
 import { TabState } from '../types';
+import '../styles/ai.css';
 
 type McpTab = 'assistants' | 'local' | 'tools';
 
@@ -21,26 +22,23 @@ interface Assistant {
   id: string;
   name: string;
   url: string;
+  /** Who receives what is sent to it. */
+  company: string;
 }
 
 const ASSISTANTS: Assistant[] = [
-  { id: 'claude', name: 'Claude', url: 'https://claude.ai' },
-  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com' },
-  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com' },
-  { id: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com' },
-  { id: 'perplexity', name: 'Perplexity', url: 'https://www.perplexity.ai' },
+  { id: 'claude', name: 'Claude', url: 'https://claude.ai', company: 'Anthropic' },
+  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', company: 'OpenAI' },
+  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com', company: 'Google' },
+  { id: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com', company: 'DeepSeek' },
+  { id: 'perplexity', name: 'Perplexity', url: 'https://www.perplexity.ai', company: 'Perplexity' },
 ];
 
-const TOOLS: { name: string; desc: string }[] = [
-  { name: 'browser_get_status', desc: 'Active space and tab, tab count, Shields' },
-  { name: 'browser_list_tabs', desc: 'Every open tab, with its space and state' },
-  { name: 'browser_navigate', desc: 'Load an address in a tab' },
-  { name: 'browser_create_tab', desc: 'Open a new tab in a space' },
-  { name: 'browser_close_tab', desc: 'Close a tab' },
-  { name: 'browser_get_adblock_stats', desc: 'What Shields has blocked' },
-  { name: 'browser_zen_optimize', desc: 'Put idle background tabs to sleep' },
-  { name: 'browser_media_control', desc: 'Play, pause and picture-in-picture' },
-];
+const AI_TABS = [
+  ['assistants', 'Assistants', Sparkles],
+  ['local', 'Local', Cpu],
+  ['tools', 'Agents', Bot],
+] as const;
 
 const WIDTH_KEY = 'serica_ai_panel_width';
 const MIN_W = 360;
@@ -49,7 +47,20 @@ const MAX_W = 760;
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  /** The page given with this message: shown as its title, sent as its text. */
+  page?: { title: string; url: string; text: string; truncated: boolean };
 }
+
+/** What a model is given for a message that comes with a page. */
+const withPage = (m: ChatMessage) =>
+  m.page
+    ? `Here is the text of the web page I'm reading, "${m.page.title}" (${m.page.url})${m.page.truncated ? ', cut short to fit' : ''}:\n\n${m.page.text}\n\n---\n\n${m.content}`
+    : m.content;
+
+const words = (n: number) => `${Math.max(1, Math.round(n / 6)).toLocaleString()} words`;
+
+/** True for a tab whose page can be read: a web page, not a Serica page. */
+const isWebPage = (t?: TabState) => !!t?.url && /^https?:/i.test(t.url);
 
 /**
  * The assistant's page: a native WebView2 view owned by the Rust tab host,
@@ -132,6 +143,65 @@ const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, l
   );
 };
 
+const RUNTIMES: { key: keyof LocalAiStart; name: string; site: string }[] = [
+  { key: 'ollama', name: 'Ollama', site: 'https://ollama.com/download' },
+  { key: 'lmstudio', name: 'LM Studio', site: 'https://lmstudio.ai/download' },
+];
+
+/** What happened to each runtime when the tab opened, said plainly. */
+const RuntimeReport: React.FC<{ starting: boolean; result: LocalAiStart | null; onNavigate?: (url: string) => void }> = ({ starting, result, onNavigate }) => {
+  if (starting) {
+    return (
+      <div className="ai-runtime-report" role="status">
+        <p className="ai-runtime-line">
+          <RefreshCw size={13} className="spin" aria-hidden="true" />
+          Starting Ollama and LM Studio if they're installed…
+        </p>
+      </div>
+    );
+  }
+  if (!result) return null;
+  const lines = RUNTIMES.map(({ key, name, site }) => {
+    const r: LocalRuntimeStart = result[key];
+    if (r.state === 'running') return null;
+    if (r.state === 'started') {
+      return (
+        <p key={key} className="ai-runtime-line ok">
+          <Check size={13} aria-hidden="true" />
+          Started {name}.
+        </p>
+      );
+    }
+    if (r.state === 'missing') {
+      return (
+        <p key={key} className="ai-runtime-line">
+          <span className="ai-runtime-mark" aria-hidden="true" />
+          <span>
+            {name} isn't installed.{' '}
+            <button type="button" className="ai-link" onClick={() => onNavigate?.(site)}>
+              Get {name}
+            </button>
+          </span>
+        </p>
+      );
+    }
+    return (
+      <p key={key} className="ai-runtime-line bad">
+        <TriangleAlert size={13} aria-hidden="true" />
+        <span>
+          Couldn't start {name}. {r.detail}
+        </span>
+      </p>
+    );
+  }).filter(Boolean);
+  if (lines.length === 0) return null;
+  return (
+    <div className="ai-runtime-report" role="status" aria-live="polite">
+      {lines}
+    </div>
+  );
+};
+
 /**
  * The AI panel, docked on the right: assistants (signed in as you, in a
  * real page), local models (Ollama, LM Studio), and the MCP endpoint that
@@ -204,17 +274,28 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
   const [lmStudio, setLmStudio] = useState(false);
   const [models, setModels] = useState<{ name: string; runtime: 'ollama' | 'lmstudio' }[]>([]);
   const [model, setModel] = useState('');
+  // Starting the runtimes each time the tab opens, and how that went.
+  const [starting, setStarting] = useState(false);
+  const [startResult, setStartResult] = useState<LocalAiStart | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [generating, setGenerating] = useState(false);
   const chatEnd = useRef<HTMLDivElement>(null);
+  // Giving the local model the page being read, and what went wrong if it couldn't be read.
+  const [includePage, setIncludePage] = useState(false);
+  const [pageError, setPageError] = useState('');
 
   // The backend reaches Ollama and LM Studio: a page's own requests carry
   // Serica's origin, which Ollama refuses (403) and LM Studio blocks.
-  const scan = useCallback(async () => {
+  const scan = useCallback(async (retries = 0) => {
     setScanning(true);
     try {
-      const s: LocalAiScan | undefined = await window.serica?.localAiScan?.();
+      let s: LocalAiScan | undefined = await window.serica?.localAiScan?.();
+      // A runtime that was only just started can miss the first look.
+      for (let i = 0; i < retries && !s?.models?.length; i++) {
+        await new Promise((r) => window.setTimeout(r, 1500));
+        s = await window.serica?.localAiScan?.();
+      }
       setOllama(!!s?.ollama);
       setLmStudio(!!s?.lmstudio);
       const found = s?.models ?? [];
@@ -243,15 +324,42 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
     });
     return () => off?.();
   }, []);
+  // Opening the tab starts Ollama and LM Studio when they are installed but
+  // not running, then looks for their models.
+  const startAndScan = useCallback(async () => {
+    setStarting(true);
+    let justStarted = false;
+    try {
+      const r = await window.serica?.localAiStart?.();
+      if (r) setStartResult(r);
+      justStarted = r?.ollama?.state === 'started' || r?.lmstudio?.state === 'started';
+    } catch {
+      setStartResult(null);
+    } finally {
+      setStarting(false);
+    }
+    await scan(justStarted ? 3 : 0);
+  }, [scan]);
   useEffect(() => {
-    if (isOpen && tab === 'local') void scan();
-  }, [isOpen, tab, scan]);
+    if (isOpen && tab === 'local') void startAndScan();
+  }, [isOpen, tab, startAndScan]);
 
-  const send = () => {
+  const send = async () => {
     const text = input.trim();
     if (!text || generating || !model) return;
     const runtime = models.find((m) => m.name === model)?.runtime ?? 'ollama';
-    const next: ChatMessage[] = [...messages, { role: 'user', content: text }];
+    let page: ChatMessage['page'];
+    if (includePage && isWebPage(activeTab)) {
+      try {
+        const p = await window.serica?.readPageText?.(activeTab!.id);
+        if (p) page = { title: p.title, url: p.url, text: p.text, truncated: p.truncated };
+      } catch (err) {
+        setPageError(String(err));
+        return;
+      }
+    }
+    setPageError('');
+    const next: ChatMessage[] = [...messages, { role: 'user', content: text, page }];
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     base.current = next;
     reply.current = '';
@@ -260,7 +368,8 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
     setInput('');
     setGenerating(true);
     requestAnimationFrame(() => chatEnd.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }));
-    void window.serica?.localAiChat?.(id, runtime, model, next).catch((err: unknown) => {
+    const payload = next.map((m) => ({ role: m.role, content: withPage(m) }));
+    void window.serica?.localAiChat?.(id, runtime, model, payload).catch((err: unknown) => {
       if (replyId.current !== id) return;
       replyId.current = null;
       setGenerating(false);
@@ -274,7 +383,6 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
 
   // ---- Agents (MCP): calls made through the endpoint
   const [logs, setLogs] = useState<any[]>([]);
-  const [result, setResult] = useState<{ tool: string; text: string } | null>(null);
   useEffect(() => {
     if (!isOpen || tab !== 'tools') return;
     const load = () => void window.serica?.getMcpLogs?.().then((l: any[]) => setLogs(l || []));
@@ -282,18 +390,33 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
     const t = window.setInterval(load, 1500);
     return () => window.clearInterval(t);
   }, [isOpen, tab]);
-  const test = async (tool: string) => {
+  // ---- Assistants: putting the page's text in the assistant's message box.
+  const [pageNote, setPageNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [addingPage, setAddingPage] = useState(false);
+  useEffect(() => setPageNote(null), [assistant.id, activeTab?.id]);
+  const addPage = async () => {
+    if (!isWebPage(activeTab) || addingPage) return;
+    setAddingPage(true);
     try {
-      const res = await window.serica?.callMcp?.('tools/call', { name: tool, arguments: {} });
-      setResult({ tool, text: JSON.stringify(res, null, 2) });
-    } catch (err: any) {
-      setResult({ tool, text: `Error: ${err?.message ?? err}` });
+      const p: PageText | undefined = await window.serica?.readPageText?.(activeTab!.id);
+      if (!p) return;
+      const what = p.selection ? 'Text I selected on' : 'The text of';
+      const put = await window.serica?.assistantInsertText?.(
+        `${what} "${p.title}" (${p.url})${p.truncated ? ', cut short to fit' : ''}:\n\n${p.text}\n\n---\n\n`,
+      );
+      if (!put) {
+        setPageNote({ ok: false, text: `${assistant.name} has no message box open. Sign in to ${assistant.name} below, then add the page again.` });
+        return;
+      }
+      setPageNote({
+        ok: true,
+        text: `Added ${p.selection ? 'your selection' : p.truncated ? `the first ${words(p.text.length).replace(' words', '')} of ${words(p.chars)}` : words(p.text.length)} to ${assistant.name}'s message box. Nothing is sent until you send it there.`,
+      });
+    } catch (err) {
+      setPageNote({ ok: false, text: String(err) });
+    } finally {
+      setAddingPage(false);
     }
-  };
-
-  const sharePage = () => {
-    if (!activeTab?.url) return;
-    void window.serica?.assistantInsertText?.(`${activeTab.title} — ${activeTab.url}\n\n`);
   };
 
   return (
@@ -302,14 +425,14 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
       <aside className={`mcp-drawer ai-panel${resizing ? ' is-resizing' : ''}`} style={{ width }} role="dialog" aria-label="AI">
         <div className="ai-edge" onPointerDown={onEdgeDown} onPointerMove={onEdgeMove} onPointerUp={onEdgeUp} onPointerCancel={onEdgeUp} onLostPointerCapture={onEdgeUp} title="Drag to resize" />
         <header className="ai-head">
-          <div className="seg ai-tabs" role="tablist" aria-label="AI">
-            {(
-              [
-                ['assistants', 'Assistants', Sparkles],
-                ['local', 'Local', Cpu],
-                ['tools', 'Agents', Bot],
-              ] as const
-            ).map(([id, label, Icon]) => (
+          <div
+            className="seg seg2 ai-tabs"
+            role="tablist"
+            aria-label="AI"
+            style={{ '--n': AI_TABS.length, '--i': Math.max(0, AI_TABS.findIndex(([id]) => id === tab)) } as React.CSSProperties}
+          >
+            <span className="seg2-pill" aria-hidden="true" />
+            {AI_TABS.map(([id, label, Icon]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
                 <Icon size={13} aria-hidden="true" />
                 {label}
@@ -341,15 +464,38 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
                 ))}
               </div>
               <span className="ai-spacer" />
-              {activeTab?.url && /^https?:/.test(activeTab.url) && (
-                <button type="button" className="btn btn-quiet btn-icon" title="Share this page with the assistant" aria-label="Share this page with the assistant" onClick={sharePage}>
-                  <FileText size={15} />
+              {isWebPage(activeTab) && (
+                <button
+                  type="button"
+                  className="btn ai-page-btn"
+                  disabled={addingPage}
+                  title={`Put this page's text in ${assistant.name}'s message box`}
+                  onClick={() => void addPage()}
+                >
+                  <FileText size={14} aria-hidden="true" />
+                  Add page
                 </button>
               )}
               <button type="button" className="btn btn-quiet btn-icon" title={`Open ${assistant.name} in a tab`} aria-label={`Open ${assistant.name} in a tab`} onClick={() => onNavigate?.(assistant.url)}>
                 <ExternalLink size={15} />
               </button>
             </div>
+            <p className={`ai-page-note${pageNote && !pageNote.ok ? ' error' : ''}`} role="status">
+              {pageNote ? (
+                <>
+                  {pageNote.ok ? <Check size={13} aria-hidden="true" /> : <TriangleAlert size={13} aria-hidden="true" />}
+                  {pageNote.text}
+                </>
+              ) : (
+                <>
+                  <FileText size={13} aria-hidden="true" />
+                  <span>
+                    Needs only your {assistant.name} sign-in. Add page puts the page's text and address in the message box; they go to {assistant.company} when you send
+                    the message.
+                  </span>
+                </>
+              )}
+            </p>
             <div className="ai-frame">
               <NativeAssistantFrame key={assistant.url} url={assistant.url} live={isOpen && !resizing} />
             </div>
@@ -377,11 +523,19 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
                   ))}
                 </select>
               )}
-              <button type="button" className="btn btn-quiet btn-icon" disabled={scanning} title="Look again" aria-label="Look for local models again" onClick={() => void scan()}>
-                <RefreshCw size={14} className={scanning ? 'spin' : ''} />
+              <button type="button" className="btn btn-quiet btn-icon" disabled={scanning || starting} title="Start and look again" aria-label="Start local models and look again" onClick={() => void startAndScan()}>
+                <RefreshCw size={14} className={scanning || starting ? 'spin' : ''} />
               </button>
             </div>
-            {models.length === 0 ? (
+            <RuntimeReport starting={starting} result={startResult} onNavigate={onNavigate} />
+            {starting && models.length === 0 ? null : scanning && models.length === 0 ? (
+              <div className="ai-runtime-report" role="status">
+                <p className="ai-runtime-line">
+                  <RefreshCw size={13} className="spin" aria-hidden="true" />
+                  Looking for models…
+                </p>
+              </div>
+            ) : models.length === 0 ? (
               <div className="ai-empty">
                 <Cpu size={22} aria-hidden="true" />
                 {ollama || lmStudio ? (
@@ -400,30 +554,64 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
                 ) : (
                   <>
                     <h3>No local models running</h3>
-                    <p>Start Ollama, or LM Studio with its local server on, and Serica finds the models. Everything stays on this PC.</p>
+                    <p>Install Ollama or LM Studio and Serica starts it whenever you open this tab. Everything stays on this PC.</p>
                   </>
                 )}
-                <button type="button" className="btn" disabled={scanning} onClick={() => void scan()}>
-                  <RefreshCw size={13} className={scanning ? 'spin' : ''} aria-hidden="true" /> Look again
+                <button type="button" className="btn" disabled={scanning || starting} onClick={() => void startAndScan()}>
+                  <RefreshCw size={13} className={scanning || starting ? 'spin' : ''} aria-hidden="true" /> Try again
                 </button>
               </div>
             ) : (
               <>
                 <div className="ai-chat">
-                  {messages.length === 0 && <p className="ai-chat-hint">Ask {model} anything. It runs on this PC; nothing is sent anywhere.</p>}
+                  {messages.length === 0 && (
+                    <p className="ai-chat-hint">
+                      Ask {model} anything. It runs on this PC, so your messages and any page you include stay here; nothing is sent anywhere.
+                    </p>
+                  )}
                   {messages.map((m, i) => (
                     <div key={i} className={`ai-msg ${m.role}`}>
+                      {m.page && (
+                        <span className="ai-msg-page" title={m.page.url}>
+                          <FileText size={12} aria-hidden="true" />
+                          {m.page.title || m.page.url}
+                        </span>
+                      )}
                       {m.content || (generating && i === messages.length - 1 ? <span className="ai-typing" aria-label="Writing" /> : null)}
                     </div>
                   ))}
                   <div ref={chatEnd} />
                 </div>
+                {isWebPage(activeTab) && (
+                  <div className="ai-page-row">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={includePage}
+                      className={`ai-page-toggle${includePage ? ' on' : ''}`}
+                      title={includePage ? 'Stop giving the model this page' : "Give the model this page's text with your message"}
+                      onClick={() => {
+                        setIncludePage((v) => !v);
+                        setPageError('');
+                      }}
+                    >
+                      <FileText size={13} aria-hidden="true" />
+                      <span className="ai-page-toggle-label">{includePage ? activeTab!.title || 'This page' : 'Include this page'}</span>
+                      {includePage && <X size={12} aria-hidden="true" />}
+                    </button>
+                    {pageError && (
+                      <span className="ai-page-error" role="alert">
+                        {pageError}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <form
                   className="ai-composer"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (generating) stop();
-                    else send();
+                    else void send();
                   }}
                 >
                   <textarea
@@ -437,7 +625,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
                       e.stopPropagation();
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
-                        send();
+                        void send();
                       }
                     }}
                   />
@@ -459,31 +647,13 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
         {tab === 'tools' && (
           <div className="ai-body ai-tools">
             <McpConnectCard />
-            <section className="s2-group">
-              <h3 className="s2-group-title">What agents can do</h3>
-              <div className="s2-card">
-                {TOOLS.map((t) => (
-                  <div key={t.name} className="s2-row ai-tool">
-                    <div className="s2-row-text">
-                      <span className="s2-row-title ai-mono">{t.name}</span>
-                      <span className="s2-row-detail">{t.desc}</span>
-                    </div>
-                    <button type="button" className="btn btn-quiet" onClick={() => void test(t.name)} title="Run it now and see the answer">
-                      <Play size={11} aria-hidden="true" />
-                      Try
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-            {result && (
-              <section className="s2-group">
-                <h3 className="s2-group-title">
-                  Answer from <span className="ai-mono">{result.tool}</span>
-                </h3>
-                <pre className="ai-pre">{result.text}</pre>
-              </section>
-            )}
+            <p className="ai-page-note">
+              <FileText size={13} aria-hidden="true" />
+              <span>
+                A connected agent can read the text of an open page (the browser_read_page tool). That text goes to the agent's app and whoever runs its model. Private tabs
+                are never read.
+              </span>
+            </p>
             <section className="s2-group">
               <h3 className="s2-group-title">Recent calls</h3>
               <div className="ai-log">

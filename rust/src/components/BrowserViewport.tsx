@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Globe } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Space, TabState, ActiveMediaState, SiteAction, type SearchQolSettings, type CustomSearchShortcut, type BrowserSettings, type SplitView } from '../types';
 import { Homescreen } from './Homescreen';
 import { buildSettingsUrl, isSettingsUrl, type SettingsSectionId } from './settings/settingsData';
@@ -59,6 +59,8 @@ interface BrowserViewportProps {
   /** Outer corner radius of the framed webpage card (0 in fullscreen). */
   frameRadius?: number;
   homeGreeting?: boolean;
+  /** Serica Shields' running count, shown on the new tab. */
+  trackersBlocked?: number;
   searchSuggestions?: boolean;
   searchQol?: SearchQolSettings;
   customShortcuts?: CustomSearchShortcut[];
@@ -70,8 +72,6 @@ interface BrowserViewportProps {
   onSetThemeMode: (mode: 'light' | 'dark' | 'auto') => void;
   onOpenThemeStudio: () => void;
   onUserNameChange: (name: string) => void;
-  onRunSetup: () => void;
-  onStartTour: () => void;
   onSleepTab: (tabId: string) => void;
   toolActions?: ToolActions;
   onOpenNewTab?: (url: string) => void;
@@ -117,7 +117,7 @@ function decodeImage(src: string): Promise<void> {
 }
 
 /** Synchronous in-memory last-frame cache per tab so tab switches paint frame 0 with no white gap. */
-const PREVIEW_CACHE_LIMIT = 12;
+const PREVIEW_CACHE_LIMIT = 6;
 const previewCache = new Map<string, string>();
 function cachePreview(tabId: string | undefined, img: string | null | undefined): void {
   if (!tabId || !img) return;
@@ -142,15 +142,6 @@ function nextPaint(): Promise<void> {
 
 function isWebUrl(url: string | undefined): url is string {
   return !!url && url !== 'about:blank' && !url.startsWith('serica://') && !url.startsWith('neutrino://');
-}
-
-function hostLabelOf(url: string | undefined): string {
-  if (!url) return 'Loading';
-  try {
-    return new URL(url).hostname.replace(/^www\./i, '') || url;
-  } catch {
-    return url;
-  }
 }
 
 const rectStyle = (r: PaneRect): React.CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -240,16 +231,14 @@ const SplitChrome: React.FC<{ split: SplitView; activeId: string; panes: { h: nu
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => void window.serica?.unsplitTab?.(activeId)}
         >
-          <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
-            <path d="M1 1l6 6M7 1L1 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          </svg>
+          <X size={10} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
     </>
   );
 };
 
-export const BrowserViewport: React.FC<BrowserViewportProps> = ({
+const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   activeTab,
   tabs = [],
   spaces = [],
@@ -267,6 +256,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   insetBottom = 0,
   frameRadius = 0,
   homeGreeting = true,
+  trackersBlocked = 0,
   searchSuggestions = true,
   searchQol,
   customShortcuts,
@@ -278,8 +268,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   onSetThemeMode,
   onOpenThemeStudio,
   onUserNameChange,
-  onRunSetup,
-  onStartTour,
   onSleepTab,
   toolActions,
   onOpenNewTab,
@@ -450,7 +438,10 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
               if (quick === SLOW) {
                 const tabId = activeTabRef.current?.id;
                 const cached = tabId ? await window.serica.getTabPreview?.(tabId).catch(() => null) : null;
-                img = cached ?? (await fresh);
+                // Never wait long: a page that can't be captured (still
+                // loading, GPU busy) is covered without a picture rather than
+                // leaving the freeze (and every thaw queued behind it) stuck.
+                img = cached ?? ((await Promise.race([fresh, sleep(350).then(() => null)])) as string | null);
                 if (cached) {
                   void fresh.then((late) => {
                     if (late) {
@@ -669,14 +660,12 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     const t = window.setTimeout(() => setLoadCover(null), ms);
     return () => window.clearTimeout(t);
   }, [loadCover, activeTab?.id, isWebPage, activeTabLoading]);
-  // The cover itself, held for the whole load (not per loading change).
+  // The cover no longer hides the live page while it loads: like any other
+  // browser, the old page stays until the new one paints (pages are created
+  // with the theme's background, so there is no white flash). Hiding it made
+  // every navigation look stuck on a placeholder.
   useEffect(() => {
-    if (!loadCover) {
-      loadCoverRef.current = null;
-      return;
-    }
-    const release = acquireViewportOverlay();
-    return release;
+    if (!loadCover) loadCoverRef.current = null;
   }, [loadCover]);
 
   // A different tab or page makes the snapshot stale. Switching tabs while the
@@ -793,7 +782,16 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   }, []);
 
   // ---- Media: poll the tab WebView2 reports as playing audio
-  const mediaTab = tabs.find((t) => t.hasActiveMedia && !t.isSleeping);
+  // The tab that started playing last, not the first one in the list (a
+  // YouTube home page with a sounding preview sits above the video's tab).
+  const audioSince = useRef(new Map<string, number>());
+  const playingNow = tabs.filter((t) => t.hasActiveMedia && !t.isSleeping);
+  for (const id of [...audioSince.current.keys()]) if (!playingNow.some((t) => t.id === id)) audioSince.current.delete(id);
+  for (const t of playingNow) if (!audioSince.current.has(t.id)) audioSince.current.set(t.id, performance.now());
+  const mediaTab = playingNow.reduce<(typeof tabs)[number] | undefined>(
+    (best, t) => (!best || audioSince.current.get(t.id)! > audioSince.current.get(best.id)! ? t : best),
+    undefined,
+  );
   const mediaTabId = mediaTab?.id;
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -885,21 +883,11 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           backgroundColor: isWebPage ? 'var(--bg-app)' : 'transparent',
         }}
       >
+        {/* Until the page paints: the page's background colour alone (no
+            loading screen), so there is no white flash and nothing in the
+            middle; the 2px progress line below shows the load. */}
         {loadCover && loadCover === activeTab?.id && (
-          placeholder ? (
-            <div className="page-load-cover" aria-hidden="true" />
-          ) : (
-            <div className="page-load-placeholder" aria-hidden="true">
-              <span className="page-load-placeholder-icon">
-                {activeTab.favicon ? (
-                  <img src={activeTab.favicon} alt="" width={24} height={24} draggable={false} />
-                ) : (
-                  <Globe size={20} strokeWidth={1.6} />
-                )}
-              </span>
-              <span className="page-load-placeholder-title">{activeTab.title || hostLabelOf(activeTab.url)}</span>
-            </div>
-          )
+          <div className={placeholder ? 'page-load-cover' : 'page-load-placeholder'} aria-hidden="true" />
         )}
         {loadProgress.visible && isWebPage && (
           <div
@@ -957,6 +945,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
           userName={userName}
           searchEngine={searchEngine}
           showGreeting={homeGreeting}
+          trackersBlocked={trackersBlocked}
           searchSuggestions={searchSuggestions}
           searchQol={searchQol}
           customShortcuts={customShortcuts}
@@ -991,8 +980,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             onOpenThemeStudio={onOpenThemeStudio}
             userName={userName}
             onUserNameChange={onUserNameChange}
-            onRunSetup={onRunSetup}
-            onStartTour={onStartTour}
             onSleepTab={onSleepTab}
             toolActions={toolActions}
             insetLeft={insetLeft}
@@ -1025,3 +1012,6 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
     </div>
   );
 };
+
+/** Memoized: App re-renders often (layout phases, panels) without changing what the page view shows. */
+export const BrowserViewport = React.memo(BrowserViewportImpl);

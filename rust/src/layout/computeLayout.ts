@@ -35,13 +35,21 @@ export interface LayoutState {
   findBar: boolean;
   /** Space below the page: the frame (8px) or a bottom bar's height if larger. */
   bottomReserve: number;
+  /** The interface can be drawn over a live page (ui_layer.rs) and a live
+   *  page is showing: a closing sidebar then slides out over the page, which
+   *  takes its room back at once. */
+  liveCover?: boolean;
 }
 
 export interface Layout {
   /** Where the native page goes. */
   content: Rect;
-  /** The page is shown as a frozen snapshot (peek, resize): chrome may cover it. */
+  /** Chrome may cover the page: a frozen snapshot (peek, resize) or, with
+   *  `slideCover`, the live page under a closing sidebar. */
   contentFrozen: boolean;
+  /** The strip a closing sidebar gives back to the page, drawn over the page
+   *  while the sidebar slides out of it (see `liveCover`). */
+  slideCover: Rect | null;
   /** Visible chrome. Absent: not drawn. */
   topBar: Rect | null;
   sidebar: Rect | null;
@@ -89,6 +97,7 @@ export function computeLayout(s: LayoutState): Layout {
     return {
       content: { x: 0, y: 0, w: px(W), h: px(H) },
       contentFrozen: false,
+      slideCover: null,
       topBar: null,
       sidebar: null,
       findBar: null,
@@ -105,8 +114,12 @@ export function computeLayout(s: LayoutState): Layout {
   // keeps MIN_PAGE px and the sidebar never covers it.
   const room = Math.max(0, W - 3 * SHELL_PAD - MIN_PAGE);
   const fit = (w: number) => Math.min(w, room);
-  const reservedW = sidebarOn && reservesWidth(sb) ? fit(sb.style === 'rail' ? RAIL_WIDTH : sb.committedWidth) : 0;
-  const frozen = sidebarOn && sb.style === 'full' && (sb.phase === 'peeking' || sb.phase === 'resizing');
+  // Closing over a live page: the page takes its room back as the slide
+  // starts (it needs a moment to draw at the new width, and gets the whole
+  // slide for it) and the sidebar slides out on top of it.
+  const covering = sidebarOn && Boolean(s.liveCover) && sb.style === 'full' && sb.phase === 'closing';
+  const reservedW = sidebarOn && reservesWidth(sb) && !covering ? fit(sb.style === 'rail' ? RAIL_WIDTH : sb.committedWidth) : 0;
+  const frozen = sidebarOn && sb.style === 'full' && (sb.phase === 'peeking' || sb.phase === 'resizing' || covering);
   // Over a frozen page the sidebar may be wider than its room (peek, drag).
   const drawnW = sb.style === 'rail' ? fit(RAIL_WIDTH) : frozen ? sb.width : fit(sb.width);
 
@@ -132,9 +145,15 @@ export function computeLayout(s: LayoutState): Layout {
     ? { x: sidebarX, y: px(top), w: px(drawnW), h: Math.max(0, px(H - SHELL_PAD) - px(top)) }
     : null;
 
+  const giveBack = SHELL_PAD + fit(sb.committedWidth) + SHELL_PAD;
+  const slideCover: Rect | null = covering
+    ? { x: onRight ? Math.max(0, px(W - giveBack)) : 0, y: 0, w: px(Math.min(W, giveBack)), h: px(H) }
+    : null;
+
   return {
     content,
     contentFrozen: frozen,
+    slideCover,
     topBar: barH > 0 ? { x: 0, y: 0, w: px(W), h: px(barH) } : null,
     sidebar,
     findBar: findH > 0 ? { x: content.x, y: px(top), w: content.w, h: px(findH) } : null,

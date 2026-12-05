@@ -1,27 +1,135 @@
-Execute an exhaustive, production-grade architectural overhaul, user-experience redesign, motion-choreography pass, and deep systems-level bug-fix sprint for the **Serica** web browser across both **Windows** and **macOS** build targets, treating every single visual, behavioral, and low-level engine requirement below as a mandatory acceptance criterion with zero compromises, zero generic "AI-slop" templates, and zero placeholder stubs.
+# Serica: onboarding, sidebar, homepage and bug fixes
 
-First, completely re-engineer the **first-run onboarding architecture and launch lifecycle** from the process level up. When a user downloads, installs, and launches Serica for the very first time, the application must **not** spawn the main browser window behind a modal overlay; instead, initialize an isolated, dedicated, borderless onboarding window process so the user is completely immersed in a standalone setup experience, deferring instantiation of the primary browser shell until onboarding either reaches completion or the user explicitly skips non-mandatory steps (enforcing mandatory completion of core identity/setup steps so critical state is never left uninitialized). Immediately upon opening this standalone onboarding window, trigger a high-framerate, GPU-accelerated **fullscreen opening cinematic** inspired by the spatial motion choreography and sensory craft of **Zen**, **Arc**, and **Dia**, paired with synchronized, custom-mastered procedural or embedded **Web Audio API sound design** (subtle harmonic swells, tactile low-pass clicks, and crisp transient releases with graceful gain envelopes) that plays seamlessly without clipping or audio-context latency. As the opening cinematic reaches its final frames, execute a continuous, shared-element geometric morph—rather than a jarring hard cut—that resolves directly into the **User Identity ("What should we call you?") screen**, featuring a clean, focused text input field and authentic, human-written microcopy reassuring the user that all profile data, preferences, and browsing artifacts remain strictly local on their machine, avoiding generic marketing clichés or synthetic AI-generated filler. Once the user submits their name, smoothly transition via a directional slide-and-fade choreography into the **Browser Data Migration view** titled dynamically as **"[Name], bring your stuff over"**, which automatically scans the host OS (Windows AppData / Registry and macOS `~/Library/Application Support`) to enumerate installed browsers (Chrome, Brave, Edge, Arc, Firefox, Safari, Zen, etc.) and displays them as selectable, tactile source cards; eliminate the redundant two-button friction where users had to click a separate "Import" button before clicking "Continue," and instead execute the complete asynchronous import pipeline (bookmarks, browsing history, favicons, extensions metadata, and autofill/passwords) automatically in the background the instant the user selects a browser and clicks **Continue**, accompanied by fluid state transitions and real-time progress feedback.
+## Ground rules
+- Read the relevant code before changing it. Find the root cause of each bug; don't patch symptoms.
+- Reference files: `on.png` (onboarding design), `greetings.md` (greetings), `font.md` (greeting font). If any is missing, stop and ask.
+- Work through the phases in order. Test each item in the running app, not just by reading code or building.
+- Don't redesign or remove anything I haven't asked for.
+- After each phase, report what changed, how you tested it, and anything not working or not verified. Never call something fixed if you haven't seen it work.
 
-Next, transition smoothly into the **Theme & Surface Customization step**, drawing direct aesthetic inspiration from the macOS-exclusive **Search** browser—minimalist, high-craft, tactile, and completely free of visual bloat. Completely eradicate the current muddy green default browser theme and replace it with a refined, neutral, eye-pleasing default palette; present curated theme options as crisp, tactile **circular swatches** (explicitly avoiding oversized, clunky square tiles) alongside a dedicated **Custom** circular trigger that expands an interactive, finely tuned **HSL / Color Wheel picker** complete with smooth, precision sliders for **color intensity (saturation/chroma)** and **surface opacity/translucency**, paired with a restrained, subtle **miniature ambient preview** that reflects the chosen tint without overwhelming the viewport with a full-screen replica. Follow the theme step with a **Tab Orientation Selection screen** allowing the user to choose between **Vertical Sidebar Tabs** and **Horizontal Top Tabs**, and simultaneously execute a ground-up **Top Tabs Architecture Rework** to replace the current awkward, visually inverted layout where the omnibox and site controls sit above the tab strip. Re-engineer the horizontal top-tab bar to replicate the exact structural ergonomics of **Dia** and **Search** browser: anchor a circular workspace/profile avatar on the far left paired with an adjacent downward chevron (`⌄`) that invokes quick tab search and workspace switching; immediately to the right of the chevron, render a unified, floating translucent pill container (`border-radius: 10px–12px`) housing icon-only pinned web apps (such as Calendar, Gmail, Slack, GitHub, YouTube) with zero text labels or close buttons so they operate like a persistent native OS dock; render the active tab using classic Chromium-style **inverted-fillet ("skirted") concave outer bottom curves** (`::before` and `::after` radial mask cutouts or SVG corner fillets) that seamlessly fuse the active tab's surface elevation directly into the navigation toolbar below, completely eliminating any horizontal hairline divider between the active tab and the page controls; place a clean, standalone `+` new-tab trigger immediately to the right of the active tab with no bounding box or background pill; and preserve the existing native window controls (`minimize`, `maximize/restore`, `close`) aligned cleanly on the exact same horizontal row as the tab strip.
+---
 
-Following tab orientation selection, present the **Right-Edge Quick-Access Dock Onboarding step**, asking the user whether they wish to enable the floating right-edge dock and allowing them to multi-select which frequently used sites/web apps to pin into it immediately, persisting those selections directly into dock state. Conclude onboarding with a **Keyboard Shortcuts Mastery screen** laid out with clean typographic keycaps so users immediately learn Serica's core navigation, tab management, AI command, and space-switching hotkeys; when the user presses `Enter`, trigger a slow, deliberate, atmospheric typographic fade-and-scale transition reading **"Welcome to Serica"** before smoothly dissolving the onboarding window and spawning the fully initialized main browser window.
+## Phase 1: Welcome and onboarding
 
-Upon entering the **revamped New Tab Homescreen**, completely overhaul the first-launch interactive tutorial overlay by replacing the existing generic walkthrough cards with bespoke, minimal, non-slop contextual callouts that highlight Serica's real spatial zones without visual clutter. In the dead center of the homescreen canvas, render a live, context-aware time-of-day greeting (**"Good morning, [Name]"**, **"Good afternoon, [Name]"**, or **"Good evening, [Name]"**) positioned directly above a minimalist **magnifying-glass SVG trigger** (displayed when vertical sidebar tabs are active) that, upon click or keyboard focus, smoothly expands via a spring-interpolated width-and-radius morph into a full, responsive search/command bar. Retain the modular **Homescreen Widgets system** as a toggleable user preference (never forcibly removed, fully opt-in/opt-out), refine the spacing, internal padding, and grid alignment so it never resembles a cluttered Microsoft Edge portal, expand the catalog of available widget modules, enforce a strict cap of **four standard widgets** (automatically reducing the maximum slot count proportionally whenever wide `2x1` widgets are enabled to preserve negative space), and remove the awkward floating **"Customize"** button from the middle of the canvas, relocating all homescreen and widget customization controls cleanly into the Settings panel. Strip the digital clock from the homescreen entirely, leaving only a clean, understated **current date readout** anchored in the bottom-right corner; relocate the **Serica Shields tracker-blocked counter** (preserving its existing shield icon) to the **bottom-center** of the homescreen; increase the hover magnification spring scale on icons inside the **right-edge quick-access dock** so hovering produces a noticeably richer, more responsive macOS Dock-like fisheye lift; and apply subtle typographic, spacing, and contrast refinements across the entire New Tab canvas so it exudes calm, editorial minimalism.
+### 1.1 Intro window ("Welcome to Serica")
+- Make the window longer, at a 16:9 ratio.
+- Background: flat `#FEF2EB`. Remove the gradient-like background.
+- Text: **"A quieter window to the web"** in `#1A1614`.
+- Button: `#000000`, no border, rectangular with a soft corner radius (not a pill), with a `#FFFFFF` right-pointing arrow.
+- On click, the window flows smoothly into the onboarding window (no flash, jump or blank frame).
 
-Across the **main browser chrome and sidebar**, replace the ambiguous three-dot (`⋮`) settings menu trigger with an unmistakable, intuitive settings control; strip all manual "pin to top bar" actions from the top toolbar so that the **AI tab-pinner**—rendered cleanly with the label **"Ask"** alongside a chat-bubble icon—is the sole action pinned there; completely excise the **Focus website-blocker feature** from the codebase, UI, and settings (users can rely on standard extensions for site blocking); and scrub every single reference to third-party browser technologies or competitors (explicitly removing phrases like *"Brave-level adblock"*, *"Zen memory saver"*, etc.) so all privacy, ad-blocking, and performance capabilities are branded exclusively under **Serica Shields** and native Serica terminology. Completely rebuild the **Vertical Sidebar** into an exact 1:1 synthesis of **Arc**, **Dia**, and **Zen**: retain workspace/pinned-app icons at the top of the sidebar with a `+` creation button placed directly beside them, strip all space icons from the bottom of the sidebar, and relocate the **active Space switcher** into the **vertical center of the sidebar** rendered as clean, minimal **indicator dots** that smoothly morph into a pill on active selection.
+### 1.2 Rules for every onboarding screen
+- Follow `on.png` strictly: layout, font, spacing, colors and the top progress bar.
+- Progress bar color: `#8CB369`.
+- The Next button is identical to the one in `on.png` on every screen: same color, same SVG enter icon, same text.
 
-Completely redesign the **Settings Window / Modal** by migrating all **New Tab customization settings** directly into the **Appearance** section (eliminating the redundant New Tab category) and executing a comprehensive structural and visual polish pass: **(1)** replace flat text toggles at the top of Appearance with clickable **mini-wireframe visual preview cards** for *Light / Dark / Match Windows* and *Tabs (Sidebar vs. Top)* so users see miniature architectural illustrations of each layout, and merge the Theme Studio toggle and launch button into a single unified banner card displaying a live color-palette swatch; **(2)** constrain the right-pane settings content column to a focused `640px–680px` maximum width so labels and interactive controls never float miles apart across wide viewports, grouping related settings inside softly elevated rounded containers (`border-radius: 12px`, subtle `1px` hairline borders) with internal horizontal dividers inset to align strictly with the text column rather than bleeding to the card edges; **(3)** eliminate repetitive, redundant per-row icons inside grouped cards (allowing the category section header icon to carry the visual context), house multi-state choices (*Sidebar / Top*, *Flat / Outlined*, *Small / Default / Large*) inside proper recessed **segmented-control tracks** with sliding active pills, and tuck the per-space appearance helper note neatly beneath the Light/Dark preview cards; and **(4)** refine the modal shell by giving the active sidebar navigation item a crisp highlighted pill with taller `36px` vertical row padding and pinning the section title (`Appearance`) and close (`✕`) button inside a translucent, `backdrop-filter: blur()` sticky header so scrolling content glides cleanly underneath without clipping.
+### 1.3 Screens, in order
+1. **Welcome**
+   - Heading: "Welcome to Serica"
+   - Lighter subtext: "The browser that's open source, local-first, lightweight and bloat-free."
+   - Question: "What should We call You?" with a text input.
+2. **Import**
+   - Heading: "{Name}, Bring Your Stuff Over", followed by the import options.
+   - Detect **all** browsers installed on the computer. Detection currently misses some.
+3. **Tabs**
+   - Heading: "Tabs, As Per Your Taste" (not "Where should tabs live").
+   - Two options only: tabs on the side, tabs on top.
+   - Live preview of the selected option on the right, as in `on.png`.
+4. **Color / theme**
+   - Replace the current colors with a better palette.
+   - Swatches are squares, not circles.
+   - Add a custom color option with two modes:
+     - **Solid:** color wheel with 1 handle and 1 strength slider.
+     - **Gradient:** color wheel with 3 handles and 3 strength sliders, one per color.
+   - Replace the current slider layout. Sliders have flat, straight, level tracks (no slope or wedge shape).
+5. **Email**
+   - Ask for an email address for newsletters and updates.
+   - Include a Skip option.
+   - Validate the address. Tell me where it will be stored or sent, and don't send it to any service I haven't approved.
+6. **A few keys worth learning**
+   - Remove the preview. The content uses the full onboarding screen.
+   - The final button is "Start browsing".
 
-Execute a rigorous, root-cause **engineering bug-fix pass** across both the Chromium/WebView rendering layer and native OS host integration, resolving every reported defect plus any latent regressions discovered during testing:
+### 1.4 After "Start browsing"
+1. Go fullscreen.
+2. Show "Welcome to Serica, {Name}" on a background of the color or gradient the user chose.
+3. Open the homescreen.
+4. Start a tutorial on how to use the browser.
 
-1. **Extension Popups & Compatibility:** Fix window-level `z-index` stacking, hit-testing regions, and popup anchor coordinate calculation so extension popups never clip, detach, or glitch out when the auto-hiding top bar animates upward; ensure full WebExtensions API compatibility so extensions like **Claude for Chrome**, **Video Speed Controller**, and **Dark Reader** initialize, inject content scripts, and render their interactive popups flawlessly.
-2. **Light Theme Luminance & Surface Hierarchy:** Completely re-architect the **Light Theme** design tokens from the ground up using perceptually balanced neutral off-whites, warm grays, crisp hairline borders, and WCAG-compliant foreground contrast ratios instead of naive color inversion that turns every surface blinding pure white and strains the eyes.
-3. **Trackpad Pinch-to-Zoom Physics:** Rewrite the multi-touch / trackpad pinch-to-zoom gesture pipeline (`wheel` with `ctrlKey` / native `MagnificationGesture` on macOS and `WM_GESTURE` / Precision Touchpad events on Windows) using damped, `requestAnimationFrame`-synchronized focal-point matrix scaling with proper velocity clamping so zooming tracks the user's fingers smoothly without erratic jumps or runaway magnification.
-4. **YouTube Playback & Serica Shields Filtering:** Audit and patch the **Serica Shields** network request blocker and scriptlet injection rules for YouTube (`googlevideo.com` / `youtube.com`) so ad-blocking never blocks essential playback telemetry or stream manifests, eliminating the intermittent infinite spinner and *"Experiencing interruptions"* playback stall.
-5. **Picture-in-Picture (PiP) Miniplayer Lifecycle & Black Viewport Bug:** Fix the automatic and manual **Miniplayer** state machine so switching away from a playing video tab or opening a new tab reliably triggers the floating miniplayer every time, and resolve the compositor/WebView bounds-clipping bug that turns the active webpage completely black across the vertical height band occupied by the miniplayer.
-6. **Sidebar Scroll Compositing Performance:** Decouple sidebar open/close animations from main-thread layout reflows and active webpage scroll listeners by promoting the sidebar and webview container to independent GPU-composited layers (`transform: translate3d()`, `will-change: transform`), eliminating frame drops and scroll stutter when toggling the sidebar mid-scroll.
-7. **Right-Dock Favicon Persistence:** Fix asynchronous favicon fetching, disk/IndexedDB caching, and fallback SVG generation so pinned site logos in the right-edge dock never randomly disappear across sessions or network hiccups.
-8. **Downloads State Machine, Native Drag-and-Drop & UI Redesign:** Fix the download lifecycle state machine where completed files remain stuck displaying *"Download starting"*; implement full bidirectional **native OS drag-and-drop** so users can drag completed files directly out of Serica's downloads view into desktop folders/apps and drag local files from Windows File Explorer or macOS Finder directly into Serica tabs; and completely redesign the Downloads UI (as well as History and Right Dock panels) to purge the jarring pink color scheme and dated font in favor of Serica's unified minimal aesthetic.
-9. **Cross-Platform Apple San Francisco Typography & macOS Build Hardening:** Enforce **Apple San Francisco** (`-apple-system`, `SF Pro Display`, `SF Pro Text`) consistently across both the macOS build and the Windows build (bundling/loading crisp SF Pro font metrics so typography looks identical on both platforms), and audit the **macOS build** specifically to fix native traffic-light window button alignment, vibrancy/translucency rendering, fullscreen space transitions, and Cocoa/WebKit event handling quirks.
+---
 
-Finally, elevate the entire user experience by choreographing **bespoke, hardware-accelerated motion design and micro-interactions across every single element of the browser** so the interface never feels static, rigid, or bland: implement spring-physics animations (`stiffness`, `damping`, `mass` curves) for tab creation, tab closing, tab reordering, and skirted active-tab transitions; add shared-element geometric morphs between the homescreen search icon and expanded omnibox, segmented-control sliding pills, and modal entrances; engineer magnetic cursor-proximity hover scaling and spring rebounds on dock icons, toolbar buttons, and sidebar space dots; apply subtle, tactile active press compression (`scale(0.97)`) and specular hover highlights across every clickable surface; and choreograph staggered, GPU-composited (`transform` + `opacity` only, locked at 60/120fps) entrances for widgets, settings cards, downloads items, and context menus. Before concluding and reporting completion, compile, launch, and execute a thorough end-to-end verification pass across **both Windows and macOS builds**—testing cold first-run onboarding, audio playback, data import, top/sidebar tab switching, extension popups, YouTube playback under Serica Shields, pinch-to-zoom, miniplayer activation, bidirectional file drag-and-drop, and light/dark themes—to verify zero regressions and ship both platforms simultaneously.
+## Phase 2: Sidebar (blocking)
+
+**Do not start Phase 3 until the sidebar is fixed and tested 100%.**
+
+### Bugs
+- On websites, including Google Search, opening the sidebar flashes the whole screen, glitches, and then opens the sidebar **behind** the page. The browser feels clunky.
+- The "Your Spaces" card appears in the center of the screen. It belongs inside the sidebar.
+- That card shows dashes. Show dots instead.
+
+### How to approach it
+Many earlier attempts have failed, so don't repeat the same kind of patch.
+1. Reproduce the bug and explain the root cause before writing a fix.
+2. Check whether the web page is a native view layered above the app's UI. If so, `z-index` changes will never work.
+3. If the current design can't work reliably, replace it with a different technique. Resizing the page view to make room, or giving the sidebar its own view above the page, are both acceptable.
+
+### Done means
+- No flash, flicker or layering problem on: homescreen, Google Search, YouTube (video playing) and several ordinary sites.
+- Works with tabs on the side and on top, windowed and fullscreen, and after resizing.
+- Survives repeated rapid opening and closing, tab switching, and opening while a page is still loading.
+- "Your Spaces" stays inside the sidebar in all of the above.
+
+If you can't verify any of these yourself, say which and tell me exactly how to test it. Then wait for my confirmation.
+
+---
+
+## Phase 3: Homepage
+- Remove the right dock completely.
+- Remove the snowfall animation and the snow building up on the search bar.
+- Search bar: its text can't be selected (`user-select: none`), and it uses `cursor: pointer`. Clicking it and typing a search must still work.
+- Greeting: pick one from `greetings.md` based on the time of day. Place it directly above the search bar, centered on it and in the middle of the screen, using the font in `font.md`.
+- Date, day and clock: very bottom right.
+- Number of trackers blocked (Serica Shields): bottom center.
+- Pinning sites is done **only** through the sidebar.
+
+---
+
+## Phase 4: Bug fixes and polish
+
+### Settings
+- Make Settings fullscreen. Today it's a small window and scrolling outside it does nothing.
+- Make it look polished and consistent:
+  - Left-hand category buttons are all the same size, whatever the label length.
+  - Option rows and controls follow one uniform layout and size.
+- **Theme Studio** (opened from Space Palette) has no CSS. Style it properly and make it look really good.
+- **Accent color:** redesign it. Clicking it opens a new window for picking colors.
+- **Shortcuts creator:** reorganize it with uniform, equally sized elements.
+- **About:** remove "Guided walkthrough" and "Restart tour". Add "View changelog", which opens the changelog page on serica.live.
+- **Performance:** make the live browser activity chart larger, very detailed and attractive, using real data.
+- **MCP:** remove the "what agents can do" section, which doesn't work.
+- **Local models:** whenever the user opens this section, start Ollama / LM Studio if it isn't running. If it isn't installed or fails to start, say so clearly.
+
+### Ask window
+- Stop prompting the user to add Claude, ChatGPT and Gemini for Chrome.
+- Instead, let the models in the Ask window read the current page, through skills, tools or passing page content to them.
+- First tell me what is possible for each model and what it needs (API key, login, local model). If it can't be done, say so.
+- Tell me what page data leaves the computer.
+
+### Tabs on top
+- Align the "+" button with the new tab.
+- Add the option to create Spaces.
+- Remove the Settings button on the right (it's already in the left dropdown). Keep only Ask on the right.
+
+### Panels and overlays
+- Only one can be open at a time: Downloads, History, Serica Shields and any similar panel. Opening one closes the other.
+- Opening a new tab (including Ctrl+T) closes any open panel.
+
+### Page loading
+- Remove the loading screen shown in the middle when a site opens.
+- This must **not** bring back the white flash or flicker.
+
+### YouTube and new tabs
+When a video is playing and the user opens a new tab:
+- The video keeps playing (it currently pauses).
+- The miniplayer appears (it currently doesn't).
+- The miniplayer and tab highlighting point to the tab actually playing the video, not another tab such as the YouTube homepage.

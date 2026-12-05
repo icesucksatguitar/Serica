@@ -21,10 +21,35 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The browser window's saved geometry, applied (and the window shown) on finish.
 static WINDOW_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// Whether this launch starts with setup.
+/// This launch plays the opening because it is the first (setup follows) or
+/// the first since an update (the release notes follow, no setup).
+static UPDATE: AtomicBool = AtomicBool::new(false);
+
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Whether this launch starts with the setup window: setup on a new install,
+/// the opening and release notes on the first launch of a new version.
 pub fn needed(app: &Shared) -> bool {
     let s = app.settings();
-    s.extra.get("setupVersion").and_then(|v| v.as_u64()).unwrap_or(0) < SETUP_VERSION
+    let setup = s.extra.get("setupVersion").and_then(|v| v.as_u64()).unwrap_or(0) < SETUP_VERSION;
+    if setup {
+        return true;
+    }
+    let seen = s.extra.get("introVersion").and_then(|v| v.as_str()).map(str::to_owned);
+    // Installs from before the opening recorded a version play it once too.
+    let update = seen.as_deref() != Some(APP_VERSION);
+    UPDATE.store(update, Ordering::SeqCst);
+    update
+}
+
+/// Whether the setup window shows release notes instead of setup.
+#[tauri::command]
+pub fn onboarding_mode() -> &'static str {
+    if UPDATE.load(Ordering::SeqCst) {
+        "update"
+    } else {
+        "setup"
+    }
 }
 
 /// The required step (a name to greet) is done.
@@ -35,7 +60,7 @@ fn has_name(app: &Shared) -> bool {
 
 /// Records setup as finished, so it doesn't open again.
 fn mark_done(app: &Shared) {
-    app.store.lock().settings.apply_patch(&serde_json::json!({ "setupVersion": SETUP_VERSION, "onboardingCompleted": true }));
+    app.store.lock().settings.apply_patch(&serde_json::json!({ "setupVersion": SETUP_VERSION, "onboardingCompleted": true, "introVersion": APP_VERSION }));
     app.notify(crate::app::Notice::Settings);
 }
 
@@ -70,11 +95,13 @@ pub fn open(handle: &AppHandle, window_file: PathBuf) -> tauri::Result<()> {
     let builder = builder.decorations(false).transparent(true).shadow(true);
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0));
+    // 16:9, as large as 1200 x 675 and never more than 86% of the screen.
+    let (width, height) = setup_size(handle);
     let window = builder
         .title("Welcome to Serica")
-        .inner_size(1040.0, 680.0)
-        .min_inner_size(860.0, 600.0)
-        .resizable(true)
+        .inner_size(width, height)
+        .resizable(false)
+        .maximizable(false)
         .center()
         .visible(false)
         .disable_drag_drop_handler()
@@ -86,7 +113,7 @@ pub fn open(handle: &AppHandle, window_file: PathBuf) -> tauri::Result<()> {
             // after the name step that skips the rest; before it, Serica quits.
             if ACTIVE.swap(false, Ordering::SeqCst) {
                 match h.try_state::<Shared>() {
-                    Some(s) if has_name(&s) => {
+                    Some(s) if has_name(&s) || UPDATE.load(Ordering::SeqCst) => {
                         mark_done(&s);
                         show_browser(&h);
                     }
@@ -108,6 +135,19 @@ pub fn open(handle: &AppHandle, window_file: PathBuf) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The setup window's size in logical pixels: 16:9, at most 1200 x 675, and
+/// no more than 86% of the primary screen in either direction.
+fn setup_size(handle: &AppHandle) -> (f64, f64) {
+    let mut width: f64 = 1200.0;
+    if let Ok(Some(m)) = handle.primary_monitor() {
+        let scale = m.scale_factor().max(1.0);
+        let screen = m.size().to_logical::<f64>(scale);
+        width = width.min(screen.width * 0.86).min(screen.height * 0.86 * 16.0 / 9.0);
+    }
+    let width = width.max(640.0).round();
+    (width, (width * 9.0 / 16.0).round())
+}
+
 /// The browser window's saved geometry has been applied (it is only ever attached once).
 static ATTACHED: AtomicBool = AtomicBool::new(false);
 
@@ -127,7 +167,9 @@ fn show_browser(handle: &AppHandle) {
         }
         let _ = main.set_focus();
     }
-    let _ = tauri::Emitter::emit_to(handle, "main", "serica:onboarding-finished", ());
+    // `setup`: setup was just finished (not the release notes after an update),
+    // so the browser plays its first-run tour.
+    let _ = tauri::Emitter::emit_to(handle, "main", "serica:onboarding-finished", serde_json::json!({ "setup": !UPDATE.load(Ordering::SeqCst) }));
 }
 
 /// "Run setup again" (Settings › About): the setup window opens over the browser.
@@ -139,6 +181,7 @@ pub fn onboarding_open(app: AppHandle) -> Result<(), String> {
     }
     // The browser window is already placed and visible.
     ATTACHED.store(true, Ordering::SeqCst);
+    UPDATE.store(false, Ordering::SeqCst);
     let file = WINDOW_FILE.get().cloned().unwrap_or_default();
     open(&app, file).map_err(|e| e.to_string())
 }
@@ -163,7 +206,7 @@ pub fn onboarding_active() -> bool {
 #[tauri::command]
 pub async fn onboarding_finish(app: AppHandle) -> Result<(), String> {
     if let Some(s) = app.try_state::<Shared>() {
-        if !has_name(&s) {
+        if !has_name(&s) && !UPDATE.load(Ordering::SeqCst) {
             return Err("name-required".into());
         }
         mark_done(&s);
@@ -171,11 +214,26 @@ pub async fn onboarding_finish(app: AppHandle) -> Result<(), String> {
     if !ACTIVE.swap(false, Ordering::SeqCst) {
         return Ok(());
     }
-    show_browser(&app);
-    tokio::time::sleep(std::time::Duration::from_millis(260)).await;
-    if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.close();
+    // The setup window stays in front while the browser window appears and
+    // renders behind it; the page then fades itself out and closes the
+    // window, so nothing of either window shows half drawn.
+    let setup = app.get_webview_window(LABEL);
+    if let Some(w) = &setup {
+        let _ = w.set_always_on_top(true);
     }
+    // A first window (no size saved yet) opens filling the screen, so the
+    // full-screen welcome hands over to a browser window of the same size.
+    let first_window = !WINDOW_FILE.get().map(|f| f.exists()).unwrap_or(false);
+    show_browser(&app);
+    if first_window && !UPDATE.load(Ordering::SeqCst) {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.maximize();
+        }
+    }
+    if let Some(w) = &setup {
+        let _ = w.set_focus();
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(450)).await;
     Ok(())
 }
 
@@ -189,6 +247,11 @@ pub fn onboarding_window(action: String, app: AppHandle) {
         }
         "drag" => {
             let _ = w.start_dragging();
+        }
+        // The welcome at the end of setup fills the screen.
+        "fullscreen" => {
+            let _ = w.set_resizable(true);
+            let _ = w.set_fullscreen(true);
         }
         // Closing before the name step quits; after it, it finishes (see `open`).
         "close" => {

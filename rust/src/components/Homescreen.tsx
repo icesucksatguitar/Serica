@@ -8,8 +8,11 @@ import {
   Globe,
   Layers,
   RotateCcw,
+  Plus,
   Search,
+  ShieldCheck,
 } from 'lucide-react';
+import '@fontsource-variable/playfair-display';
 import { animate } from '../ui/motion';
 import { reduceMotion } from '../ui/tokens';
 import type {
@@ -45,12 +48,16 @@ import {
   type SiteShortcut,
 } from '../utils/homeQol';
 import { rankUrlSuggestions } from '../utils/urlAutocomplete';
+import { SiteIcon } from './SiteIcon';
+import { BELL_WORDS, playJingle, useFestive } from '../shared/festive';
 
 export interface HomescreenProps {
   tabId?: string;
   userName?: string | null;
   searchEngine: SearchEngineId;
   showGreeting?: boolean;
+  /** Everything Serica Shields has blocked so far (the Shields panel's "Trackers blocked"). */
+  trackersBlocked?: number;
   searchSuggestions?: boolean;
   searchQol?: SearchQolSettings;
   customShortcuts?: CustomSearchShortcut[];
@@ -200,6 +207,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   userName,
   searchEngine,
   showGreeting = true,
+  trackersBlocked = 0,
   searchSuggestions = true,
   searchQol = DEFAULT_SEARCH_QOL,
   customShortcuts,
@@ -244,7 +252,12 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   const [historyMatches, setHistoryMatches] = useState<HistoryEntry[]>([]);
 
   const [now, setNow] = useState(() => new Date());
-  const [greetingText, setGreetingText] = useState(() => getGreetingText(new Date(), userName));
+  // Which greeting (from greetings.md) this new tab shows: picked once per
+  // tab, so it never changes while someone reads it.
+  const greetingPick = useMemo(() => Math.random(), [tabId]);
+  const [greetingText, setGreetingText] = useState(() => getGreetingText(new Date(), userName, greetingPick));
+  const festive = useFestive();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   // Subtle staggered fade-up entrance on mount via WAAPI motion layer.
@@ -309,7 +322,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     let boundaryTimer = 0;
     const schedule = () => {
       const current = new Date();
-      const nextText = getGreetingText(current, userName);
+      const nextText = getGreetingText(current, userName, greetingPick);
       setGreetingText((prev) => {
         if (prev !== nextText && greetingRef.current) {
           animate(greetingRef.current, [{ opacity: 0 }, { opacity: 1 }], { durationMs: 200, ease: 'out' });
@@ -320,7 +333,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     };
     schedule();
     return () => window.clearTimeout(boundaryTimer);
-  }, [userName]);
+  }, [userName, greetingPick]);
 
   // Preload history domains once after mount for typo-safe domain preference without keystroke delay.
   useEffect(() => {
@@ -535,6 +548,23 @@ export const Homescreen: React.FC<HomescreenProps> = ({
 
     const out: SuggestionRow[] = [];
 
+    // A typed address opens it: first row, so Enter goes there rather than
+    // searching for it. (Numbers like "1.5" are not addresses.)
+    const direct = normalizeDirectNavigation(trimmedQuery, searchEngine);
+    if (direct !== buildSearchUrl(searchEngine, trimmedQuery)) {
+      const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmedQuery);
+      const host = trimmedQuery.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '').split(/[/?#]/)[0];
+      if (hasScheme || /^localhost(:\d+)?$/i.test(host) || /\.[a-z]{2,}(:\d+)?$/i.test(host)) {
+        out.push({
+          id: 'open-direct',
+          kind: 'typo',
+          primary: trimmedQuery,
+          secondary: `Open ${formatHostLabel(direct)}`,
+          url: direct,
+        });
+      }
+    }
+
     // Inline math, unit conversions, and time zones.
     if (searchQol.inlineAnswers) {
       const tz = evaluateTimezoneQuery(trimmedQuery, now);
@@ -667,7 +697,6 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     !activeSiteChip &&
     searchQol.recentlyClosed &&
     rows.some((r) => r.kind === 'closed');
-  const showDateLine = !trimmedQuery && !activeSiteChip && !showDropdown;
 
   const dateLine = useMemo(() => formatDateLine(now), [now]);
   const miniCalendar = useMemo(() => buildMiniCalendar(now), [now]);
@@ -769,6 +798,41 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     }
   };
 
+  // The bar's text can't be selected with the mouse (user-select: none does
+  // not reach the text inside an input): a press only places the caret, a
+  // double press does not pick a word, and dragging does not mark a range.
+  // Typing, the caret and the keyboard work as before.
+  const mouseSelectingRef = useRef(false);
+  const handleBarMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const input = inputRef.current;
+    if (!input) return;
+    if (e.target !== input || e.detail > 1) {
+      // Anywhere on the bar focuses the input (its padding and icon too).
+      e.preventDefault();
+      if (document.activeElement !== input) input.focus({ preventScroll: true });
+      if (e.target !== input) {
+        const end = input.value.length;
+        input.setSelectionRange(end, end);
+      }
+      handleInputPointerDown();
+      return;
+    }
+    mouseSelectingRef.current = true;
+    const release = () => {
+      mouseSelectingRef.current = false;
+      window.removeEventListener('mouseup', release, true);
+    };
+    window.addEventListener('mouseup', release, true);
+  };
+  const handleInputSelect = (e: React.SyntheticEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    if (mouseSelectingRef.current && input.selectionStart !== input.selectionEnd) {
+      const end = input.selectionEnd ?? input.value.length;
+      input.setSelectionRange(end, end);
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Tab' && !e.shiftKey && !activeSiteChip && searchQol.siteShortcuts && trimmedQuery && !trimmedQuery.includes(' ')) {
       const sc = findSiteShortcut(trimmedQuery, customShortcuts);
@@ -843,6 +907,13 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     if (e.key === 'Enter') {
       e.preventDefault();
       const openNew = e.altKey;
+      // Easter eggs (in season): words that ring bells.
+      if (festive && BELL_WORDS.test(trimmedQuery)) {
+        playJingle();
+        setQuery('');
+        setDropdownOpen(false);
+        return;
+      }
       if (showDropdown && clampedIndex >= 0 && rows[clampedIndex]) {
         executeRow(rows[clampedIndex], openNew);
         return;
@@ -890,8 +961,19 @@ export const Homescreen: React.FC<HomescreenProps> = ({
 
   return (
     <div
+      ref={rootRef}
       className="home-root"
-      style={{ top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft }}
+      style={
+        {
+          top: insetTop,
+          right: insetRight,
+          bottom: insetBottom,
+          left: insetLeft,
+          // Keeps the greeting and search centred on the window, so they stay
+          // put when the sidebar is pinned or unpinned.
+          '--home-shift': `${(insetRight - insetLeft) / 2}px`,
+        } as React.CSSProperties
+      }
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           setDropdownOpen(false);
@@ -899,7 +981,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
       }}
     >
       <div className="home-stage">
-        <div className="home-column">
+        <div className="home-column home-center">
           {showGreeting && (
             <h1 ref={greetingRef} className="home-greeting">
               {greetingText}
@@ -910,7 +992,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
             ref={barWrapRef}
             className={`home-search-shell${isFocused ? ' is-focused' : ''}${showDropdown ? ' has-dropdown' : ''}`}
           >
-            <div className="home-bar">
+            <div className="home-bar" onMouseDown={handleBarMouseDown}>
               <Search size={16} className="home-bar-icon" aria-hidden="true" />
               {activeSiteChip && (
                 <span className="home-site-chip">Search {activeSiteChip.name}</span>
@@ -923,6 +1005,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
                 onChange={handleInputChange}
                 onFocus={handleInputFocus}
                 onPointerDown={handleInputPointerDown}
+                onSelect={handleInputSelect}
                 onBlur={() => {
                   setIsFocused(false);
                   window.setTimeout(() => {
@@ -994,48 +1077,59 @@ export const Homescreen: React.FC<HomescreenProps> = ({
             )}
           </div>
 
-          <div
-            ref={dateRef}
-            className={`home-date-wrap${showDateLine ? ' is-visible' : ''}`}
-            onMouseEnter={() => setCalendarOpen(true)}
-            onMouseLeave={() => setCalendarOpen(false)}
-          >
-            <button
-              type="button"
-              className="home-date-trigger"
-              tabIndex={showDateLine ? 0 : -1}
-              aria-expanded={calendarOpen}
-              aria-label={`Date and week ${dateLine.weekNumber} calendar`}
-              onFocus={() => setCalendarOpen(true)}
-              onBlur={() => setCalendarOpen(false)}
-            >
-              <span>{dateLine.dateText}</span>
-              <span className="home-date-sep" aria-hidden="true">·</span>
-              <span className="home-date-time">{dateLine.timeText}</span>
-            </button>
+        </div>
+      </div>
 
-            {showDateLine && calendarOpen && (
-              <div className="home-calendar-popover" role="tooltip">
-                <div className="home-calendar-head">
-                  <span className="home-calendar-month">{miniCalendar.monthLabel}</span>
-                  <span className="home-calendar-week">Week {dateLine.weekNumber}</span>
-                </div>
-                <div className="home-calendar-grid">
-                  {miniCalendar.weekLabels.map((lbl, i) => (
-                    <span key={`w-${i}`} className="home-calendar-dow">{lbl}</span>
-                  ))}
-                  {miniCalendar.cells.map((cell) => (
-                    <span
-                      key={cell.key}
-                      className={`home-calendar-day${cell.inMonth ? '' : ' is-out'}${cell.isToday ? ' is-today' : ''}`}
-                    >
-                      {cell.day}
-                    </span>
-                  ))}
-                </div>
+      {/* Shields' running count, bottom centre; the day, date and time,
+          bottom right. */}
+      <div className="home-foot">
+        <p className="home-shields" aria-live="off">
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>
+            <span className="home-shields-count">{trackersBlocked.toLocaleString()}</span>{' '}
+            {trackersBlocked === 1 ? 'tracker' : 'trackers'} blocked
+          </span>
+        </p>
+        <div
+          ref={dateRef}
+          className="home-date-wrap"
+          onMouseEnter={() => setCalendarOpen(true)}
+          onMouseLeave={() => setCalendarOpen(false)}
+        >
+          <button
+            type="button"
+            className="home-date-trigger"
+            tabIndex={0}
+            aria-expanded={calendarOpen}
+            aria-label={`Date and week ${dateLine.weekNumber} calendar`}
+            onFocus={() => setCalendarOpen(true)}
+            onBlur={() => setCalendarOpen(false)}
+          >
+            <span>{dateLine.dateText}</span>
+            <span className="home-date-time">{dateLine.timeText}</span>
+          </button>
+
+          {calendarOpen && (
+            <div className="home-calendar-popover" role="tooltip">
+              <div className="home-calendar-head">
+                <span className="home-calendar-month">{miniCalendar.monthLabel}</span>
+                <span className="home-calendar-week">Week {dateLine.weekNumber}</span>
               </div>
-            )}
-          </div>
+              <div className="home-calendar-grid">
+                {miniCalendar.weekLabels.map((lbl, i) => (
+                  <span key={`w-${i}`} className="home-calendar-dow">{lbl}</span>
+                ))}
+                {miniCalendar.cells.map((cell) => (
+                  <span
+                    key={cell.key}
+                    className={`home-calendar-day${cell.inMonth ? '' : ' is-out'}${cell.isToday ? ' is-today' : ''}`}
+                  >
+                    {cell.day}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -99,30 +99,54 @@ export type GreetingPeriod = 'late' | 'morning' | 'afternoon' | 'evening';
 
 export function getGreetingPeriod(date: Date = new Date()): GreetingPeriod {
   const hour = date.getHours();
-  if (hour < 5) return 'late';
+  if (hour < 5 || hour >= 22) return 'late';
   if (hour < 12) return 'morning';
   if (hour < 17) return 'afternoon';
   return 'evening';
 }
 
-/** Time-aware plain greeting headline (no punctuation marks or emoji). */
-export function getGreetingText(date: Date = new Date(), userName?: string | null): string {
-  const period = getGreetingPeriod(date);
-  const base =
-    period === 'late'
-      ? 'Working late'
-      : period === 'morning'
-        ? 'Good morning'
-        : period === 'afternoon'
-          ? 'Good afternoon'
-          : 'Good evening';
+/** prompts/greetings.md: these fit any time of day. */
+const ANYTIME_GREETINGS = [
+  "What's percolating",
+  "What's marinating",
+  "What's fermenting",
+  "What's simmering",
+  "What's germinating",
+  "What's crystallizing",
+  "What's coalescing",
+  "What's hatching",
+  "What's whirring",
+  "What's unfurling",
+] as const;
+
+/** prompts/greetings.md: these only fit their part of the day. */
+const PERIOD_GREETINGS: Record<GreetingPeriod, readonly string[]> = {
+  morning: ['Early bird tinkering', 'Early bird foraging', 'Early bird scheming'],
+  afternoon: ['Afternoon noodling', 'Afternoon puttering', 'Afternoon meandering'],
+  evening: ['Evening ruminating', 'Evening lollygagging', 'Evening mulling'],
+  late: ['Late night spelunking', 'Late night conjuring', 'Late night rabbit-holing'],
+};
+
+/** Every greeting that fits this time of day (without the name). */
+export function greetingsFor(date: Date = new Date()): readonly string[] {
+  return [...PERIOD_GREETINGS[getGreetingPeriod(date)], ...ANYTIME_GREETINGS];
+}
+
+/**
+ * One greeting for this time of day, with the name: "Evening mulling, Sam?".
+ * `random` is in [0, 1) and picks it (fixed per new tab, so it does not
+ * change under the person).
+ */
+export function getGreetingText(date: Date = new Date(), userName?: string | null, random = Math.random()): string {
+  const pool = greetingsFor(date);
+  const base = pool[Math.min(pool.length - 1, Math.floor(Math.max(0, random) * pool.length))];
   const cleanName = userName?.trim();
-  return cleanName ? `${base}, ${cleanName}` : base;
+  return cleanName ? `${base}, ${cleanName}?` : `${base}?`;
 }
 
 export function msUntilNextGreetingBoundary(date: Date = new Date()): number {
   const h = date.getHours();
-  const nextHour = h < 5 ? 5 : h < 12 ? 12 : h < 17 ? 17 : 24;
+  const nextHour = h < 5 ? 5 : h < 12 ? 12 : h < 17 ? 17 : h < 22 ? 22 : 24 + 5;
   const target = new Date(date);
   target.setHours(nextHour, 0, 0, 50);
   return Math.max(500, target.getTime() - date.getTime());

@@ -11,6 +11,7 @@ import {
   type ThemePalette,
 } from '../shared/spaceTheme';
 import { getOsPrefersDark } from '../utils/applySpaceTheme';
+import '../styles/studio.css';
 
 /** A curated colour family: its hue and how much colour it carries. */
 interface Family {

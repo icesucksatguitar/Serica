@@ -18,7 +18,7 @@
   background: var(--ui-surface);
   color: var(--ui-fg);
   box-shadow: var(--ui-shadow-float);
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   animation: ui-fade-in var(--dur-enter) ease both;
 }
 
@@ -172,7 +172,7 @@ select.field {
   margin-top: 2px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--ui-line-strong);
-  transition: box-shadow var(--dur-fast) ease;
+
 }
 
 .radio-row.selected .radio-mark {
@@ -311,166 +311,7 @@ select.field {
   color: var(--ui-success);
 }
 
-/* --------------------------------------------------------------------------
-   Website dock: a slim, flat column at the right edge.
-   -------------------------------------------------------------------------- */
-
-.vertical-pins-dock-container {
-  padding-right: 8px;
-}
-
-.vertical-pins-dock-track {
-  gap: calc(4px * var(--dock-scale, 1));
-  padding: 8px 5px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--ui-line);
-  background: var(--ui-surface);
-  box-shadow: none;
-}
-
-[data-theme='light'] .vertical-pins-dock-track {
-  background: var(--ui-surface);
-  border-color: var(--ui-line-strong);
-  box-shadow: none;
-}
-
-.pin-dock-item {
-  transform-origin: right center;
-  transition: transform 140ms var(--ease-out);
-  will-change: transform;
-}
-
-.pin-dock-icon-capsule,
-[data-theme='light'] .pin-dock-icon-capsule {
-  width: calc(32px * var(--dock-scale, 1));
-  height: calc(32px * var(--dock-scale, 1));
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  box-shadow: none;
-  transition: background-color var(--dur-fast) ease;
-}
-
-.pin-dock-icon-capsule:hover,
-[data-theme='light'] .pin-dock-icon-capsule:hover,
-.pin-dock-add-item:hover .add-capsule,
-[data-theme='light'] .pin-dock-add-item:hover .add-capsule {
-  background: var(--ui-hover);
-  border: none;
-  box-shadow: none;
-  color: var(--ui-fg);
-}
-
-.pin-dock-favicon {
-  width: calc(16px * var(--dock-scale, 1));
-  height: calc(16px * var(--dock-scale, 1));
-  border-radius: 3px;
-}
-
-.pin-dock-fallback-icon,
-[data-theme='light'] .pin-dock-fallback-icon {
-  color: var(--ui-fg-muted);
-}
-
-.pin-dock-add-item .add-capsule,
-[data-theme='light'] .pin-dock-add-item .add-capsule {
-  color: var(--ui-fg-faint);
-}
-
-.pin-dock-divider,
-[data-theme='light'] .pin-dock-divider {
-  width: 16px;
-  margin: 3px 0;
-  background: var(--ui-line);
-}
-
-.pin-dock-remove-btn {
-  top: -3px;
-  right: -3px;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--ui-line-strong);
-  background: var(--ui-surface);
-  color: var(--ui-fg-muted);
-}
-
-.pin-dock-remove-btn:hover {
-  border-color: var(--ui-danger);
-  background: var(--ui-danger);
-  color: #fff;
-}
-
-.pin-dock-tooltip,
-[data-theme='light'] .pin-dock-tooltip {
-  right: calc(100% + 10px);
-  padding: 3px 8px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--ui-line-strong);
-  background: var(--ui-surface);
-  color: var(--ui-fg);
-  font-size: var(--text-sm);
-  box-shadow: var(--ui-shadow-float);
-  animation: none;
-}
-
-.pin-dock-menu-hint {
-  border-top-color: var(--ui-line);
-  color: var(--ui-fg-faint);
-  font-size: var(--text-xs);
-}
-
 /* Add-website dialog */
-.pin-add-modal-backdrop {
-  background: var(--ui-scrim);
-}
-
-.pin-add-modal-dialog {
-  width: min(380px, calc(100vw - 32px));
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--ui-line-strong);
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow-float);
-}
-
-.pin-add-modal-header h3 {
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-.pin-add-input {
-  height: var(--control-h);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--ui-line-strong);
-  background: var(--ui-bg);
-  color: var(--ui-fg);
-}
-
-.pin-add-input:focus {
-  border-color: var(--ui-focus);
-  box-shadow: none;
-}
-
-.pin-add-cancel-btn,
-.pin-add-submit-btn {
-  height: var(--control-h-sm);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-md);
-  font-weight: 500;
-}
-
-.pin-add-cancel-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ui-fg-muted);
-}
-
-.pin-add-submit-btn {
-  border: none;
-  background: var(--ui-fg);
-  color: var(--ui-bg);
-  box-shadow: none;
-}
 
 /* --------------------------------------------------------------------------
    Address bar: the dark-PDF toggle shows its state.
@@ -956,7 +797,9 @@ button.w-title.link:hover {
   position: fixed;
   border-radius: 12px;
   box-shadow: 0 0 0 2px var(--ui-fg), 0 0 0 9999px rgba(0, 0, 0, 0.5);
-  transition: left 220ms var(--ease-out), top 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out);
+  left: 0;
+  top: 0;
+  transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out); /* layout-anim-ok: one small fixed box resized once per tour step; it moves by transform. */
 }
 
 .guide-scrim {
@@ -977,20 +820,25 @@ button.w-title.link:hover {
   background: var(--ui-surface);
   color: var(--ui-fg);
   box-shadow: var(--ui-shadow-float);
-  transition: left 220ms var(--ease-out), top 220ms var(--ease-out);
+  left: 0;
+  top: 0;
+  transition: transform 220ms var(--ease-out);
   animation: ui-menu-in var(--dur-enter) var(--ease-out) both;
 }
 
+/* One dot per step. */
 .guide-progress {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
 }
 
 .guide-progress span {
-  width: 16px;
-  height: 3px;
-  border-radius: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   background: var(--ui-line-strong);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .guide-progress span.on {

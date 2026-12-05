@@ -1,0 +1,353 @@
+/* The accent colour picker window (AccentPicker.tsx). Its own accent is
+   painted live, so everything here that uses --accent is the preview. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.acc-root {
+  --acc-pad: 20px;
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-13);
+  border: 1px solid var(--border-default);
+  user-select: none;
+}
+
+.acc-head {
+  --app-region: drag;
+  flex-shrink: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 var(--acc-pad);
+}
+
+.acc-title {
+  margin: 0;
+  font-size: var(--text-14, 14px);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.acc-close {
+  --app-region: no-drag;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.acc-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.acc-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 4px var(--acc-pad) var(--acc-pad);
+  overflow-y: auto;
+}
+
+/* The preview: a strip of the things the accent colours. */
+.acc-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 16px;
+  border-radius: var(--radius-lg, 12px);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.acc-pv-btn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+}
+
+.acc-pv-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.acc-pv-switch i {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-text);
+}
+
+.acc-pv-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--text-12);
+  color: var(--text-secondary);
+}
+
+.acc-pv-seg span {
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.acc-pv-seg span.on {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.acc-pv-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: var(--text-12);
+}
+
+.acc-pv-field {
+  flex: 1 1 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  background: var(--bg-app);
+  color: var(--text-tertiary);
+  font-size: var(--text-12);
+}
+
+.acc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acc-label {
+  margin: 0;
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+
+/* Six presets, all the same size. */
+.acc-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.acc-preset {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.acc-preset:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.acc-preset.on {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.acc-dot {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+}
+
+.acc-custom {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px;
+  border-radius: var(--radius-lg, 12px);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.acc-custom.on {
+  border-color: var(--accent);
+}
+
+.acc-custom-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.acc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--text-11, 11px);
+  font-weight: var(--weight-medium);
+  color: var(--text-tertiary);
+}
+
+.acc-hex {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-13);
+  user-select: text;
+}
+
+.acc-hex:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* Lightness: the track shows the colour from dark to light. */
+.acc-light {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.acc-light::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    hsl(var(--acc-h) var(--acc-s) 20%),
+    hsl(var(--acc-h) var(--acc-s) 50%),
+    hsl(var(--acc-h) var(--acc-s) 80%)
+  );
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.acc-light::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.acc-light:focus-visible {
+  outline: none;
+}
+
+.acc-light:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.acc-note {
+  margin: 0;
+  font-size: var(--text-11, 11px);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
+.acc-foot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px var(--acc-pad);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.acc-btn {
+  height: 32px;
+  min-width: 88px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.acc-btn:hover {
+  background: var(--bg-hover);
+}
+
+.acc-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.acc-btn.primary:hover {
+  background: var(--accent-hover);
+}
+
+.acc-preset:focus-visible,
+.acc-btn:focus-visible,
+.acc-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

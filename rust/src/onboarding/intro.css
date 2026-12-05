@@ -1,572 +1,139 @@
-/* ==========================================================================
-   The opening (Cinematic.tsx): Serica assembles itself as real interface.
-   Scenes are driven by data-scene on .iv (-1 before the first beat, 0..5),
-   spaces by data-space. Transform and opacity only.
-   ========================================================================== */
+/* The opening (Intro.tsx). A flat #FEF2EB ground, one line of #1A1614 text
+   and a black button with a white arrow. Each letter rises 50px into place
+   on a spring, 35ms apart from 0.8s; the button follows. On start the
+   letters lift 14px and fade (0.3s, 12ms apart) while the ground fades to
+   setup's white page underneath. */
 
-.ob-backdrop {
+.iv5 {
   position: fixed;
   inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.ob-backdrop.on {
-  opacity: 1;
-}
-.ob-backdrop-metal,
-.iv-metal {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  filter: blur(20px) contrast(1.06);
-  transform: scale(1.1);
-}
-
-.iv {
-  --ink: #f5f5f7;
-  --ink-2: rgba(245, 245, 247, 0.78);
-  --ink-3: rgba(245, 245, 247, 0.46);
-  --ground: #08080a;
-  --pane: rgba(18, 18, 22, 0.52);
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --glide: cubic-bezier(0.65, 0, 0.35, 1);
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  overflow: hidden;
-  background: var(--ground);
-  color: var(--ink);
-  cursor: default;
-  user-select: none;
-  transition: opacity 800ms cubic-bezier(0.4, 0, 0.2, 1) 300ms;
-}
-.iv[data-space='0'],
-.iv[data-space='1'],
-.iv[data-space='2'] {
-  --tint: #e4e4e7;
-}
-.iv.handoff {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* Monochrome ambient vignette over the flowing liquid chrome. */
-.iv-glow {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(75% 70% at 50% 45%, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.56) 100%);
-  pointer-events: none;
-  opacity: 0.9;
-}
-
-.iv-window {
-  background: rgba(16, 16, 20, 0.48) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(110%);
-  backdrop-filter: blur(28px) saturate(110%);
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
-}
-
-.iv-cap {
-  padding: 12px 22px;
-  border-radius: 16px;
-  background: rgba(14, 14, 18, 0.48);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-.iv-grain {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-size: 256px 256px;
-  mix-blend-mode: overlay;
-  opacity: 0.18;
-}
-
-/* ---- 1. The name ------------------------------------------------------- */
-.iv-hero {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  margin: 0;
-  translate: -50% -50%;
-  font-family: var(--font-display, inherit);
-  font-size: clamp(72px, 12vw, 152px);
-  font-weight: 700;
-  letter-spacing: -0.05em;
-  line-height: 1;
-  white-space: nowrap;
-  transition: transform 1000ms var(--glide), opacity 600ms var(--glide) 250ms, filter 900ms var(--glide);
-}
-.iv-hero span {
-  display: inline-block;
-  animation: iv-letter 1000ms var(--ease) both;
-}
-@keyframes iv-letter {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 0.45em, 0) rotate(8deg);
-    filter: blur(10px);
-  }
-}
-.iv:where(:not([data-scene='-1'], [data-scene='0'])) .iv-hero {
-  opacity: 0;
-  transform: translate3d(0, -34vh, 0) scale(0.14);
-  filter: blur(4px);
-}
-
-/* ---- The window -------------------------------------------------------- */
-.iv-stage {
-  position: absolute;
-  inset: 0 0 15vh;
+  z-index: 30;
   display: grid;
   place-items: center;
-  perspective: 1600px;
-}
-.iv-window {
-  position: relative;
-  width: min(680px, 66vw);
-  aspect-ratio: 16 / 10;
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  border-radius: 14px;
-  background: var(--pane);
-  box-shadow: 0 0 0 1px rgba(243, 234, 216, 0.09), 0 40px 120px rgba(0, 0, 0, 0.55), 0 8px 24px rgba(0, 0, 0, 0.35);
   overflow: hidden;
+  background: #fef2eb;
+  color: #1a1614;
+  transition: opacity 450ms cubic-bezier(0, 0, 0.2, 1);
+}
+.iv5.leaving {
   opacity: 0;
-  transform: translate3d(0, 60px, 0) scale(0.82);
-  transition: transform 1300ms var(--ease), opacity 500ms var(--ease), background-color 600ms var(--glide), box-shadow 600ms var(--glide);
-}
-.iv:where(:not([data-scene='-1'], [data-scene='0'])) .iv-window {
-  opacity: 1;
-  transform: none;
-}
-/* The camera turns the window while you move between spaces. */
-.iv[data-scene='2'] .iv-window {
-  transform: rotateY(-14deg) rotateX(5deg) scale(0.94);
-  transition-duration: 1600ms;
-}
-.iv[data-scene='3'] .iv-window {
-  transform: scale(1.05);
-}
-.iv[data-scene='4'] .iv-window {
-  transform: rotateY(10deg) rotateX(3deg) scale(0.96);
-  transition-duration: 1600ms;
-}
-.iv[data-scene='5'] .iv-window {
-  background-color: transparent;
-  box-shadow: none;
+  pointer-events: none;
+  transition-delay: 300ms;
 }
 
-.iv-side {
+.iv5-start {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 10px 12px;
-  background-color: #232c46;
-  transition: background-color 700ms var(--glide), opacity 500ms var(--glide);
-}
-/* Each space's tint over the pane (some engines won't re-resolve color-mix() with
-   a changed variable, so these are spelled out). */
-.iv[data-space='1'] .iv-side {
-  background-color: #413420;
-}
-.iv[data-space='2'] .iv-side {
-  background-color: #412330;
-}
-.iv-side-head {
-  height: 24px;
-  display: flex;
   align-items: center;
-  padding: 0 8px;
+  gap: 32px;
 }
-.iv-space-name {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  animation: iv-swap 500ms var(--ease) both;
-}
-@keyframes iv-swap {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
-  }
-}
-.iv-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.iv-tab {
-  height: 30px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--ink-2);
+
+.iv5-title {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.7vw, 46px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.032em;
   white-space: nowrap;
-  overflow: hidden;
+  color: #1a1614;
+}
+.iv5-line {
+  display: block;
+}
+.iv5-space {
+  display: inline-block;
+  width: 0.26em;
+}
+.iv5-char {
+  display: inline-block;
   opacity: 0;
+  transform: translateY(50px);
+  will-change: transform, opacity;
+  /* A spring with a little bounce, about 0.45s to settle. */
+  animation: iv5-char 700ms
+    linear(0, 0.18 7%, 0.6 18%, 0.9 28%, 1.06 38%, 1.1 45%, 1.07 54%, 1.01 66%, 0.99 78%, 1)
+    calc(0.8s + var(--n) * 35ms) forwards;
 }
-.iv-tab > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.iv-tab.on {
-  background: rgba(243, 234, 216, 0.11);
-  color: var(--ink);
-}
-.iv:where(:not([data-scene='-1'], [data-scene='0'])) .iv-tab {
-  animation: iv-tab-in 650ms var(--ease) both;
-  animation-delay: calc(var(--i) * 70ms + 200ms);
-}
-.iv[data-scene='2'] .iv-tab {
-  animation-delay: calc(var(--i) * 55ms);
-}
-@keyframes iv-tab-in {
-  from {
+@keyframes iv5-char {
+  0% {
     opacity: 0;
-    transform: translate3d(-28px, 0, 0);
+    transform: translateY(50px);
   }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.iv5.leaving .iv5-char {
+  opacity: 1;
+  transform: none;
+  animation: iv5-out 300ms cubic-bezier(0.42, 0, 1, 1) calc(var(--n) * 12ms) forwards;
+}
+@keyframes iv5-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* Rectangular with a soft corner, not a pill; no border. */
+.iv5-go {
+  width: 52px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: #000000;
+  color: #ffffff;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(16px);
+  animation: iv5-go 600ms cubic-bezier(0.3, 1.3, 0.5, 1) var(--in) forwards;
+  transition: transform 150ms ease-out;
+  outline: none;
+}
+.iv5-go svg {
+  transition: transform 200ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.iv5-go:hover svg {
+  transform: translateX(3px);
+}
+.iv5-go:active {
+  scale: 0.97;
+}
+.iv5-go:focus-visible {
+  box-shadow: 0 0 0 3px #fef2eb, 0 0 0 5px #1a1614;
+}
+@keyframes iv5-go {
   to {
     opacity: 1;
     transform: none;
   }
 }
-.iv-dots {
-  margin-top: auto;
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-}
-.iv-dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ink-3);
-  transition: background-color 400ms var(--ease), transform 400ms var(--ease);
-}
-.iv-dots i.on {
-  background: var(--ink);
-  transform: scale(1.35);
-}
-
-.iv-main {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.iv-toolbar {
-  height: 46px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 16px;
-}
-.iv-url {
-  width: 78%;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 11px;
-  border-radius: 8px;
-  background: rgba(243, 234, 216, 0.08);
-  font-size: 12.5px;
-  color: var(--ink);
-  transform-origin: 50% 50%;
-  transition: transform 1000ms var(--glide), background-color 600ms var(--glide);
-}
-.iv-url > svg {
-  flex: none;
-  opacity: 0.55;
-}
-.iv-typed {
-  white-space: nowrap;
-  overflow: hidden;
-}
-.iv-caret {
-  flex: none;
-  width: 1.5px;
-  height: 14px;
-  margin-left: -5px;
-  background: var(--ink);
-  animation: iv-blink 1s steps(2, jump-none) infinite;
-}
-@keyframes iv-blink {
-  50% {
-    opacity: 0;
-  }
-}
-/* Last beat: the address bar steps forward, everything else falls away. */
-.iv[data-scene='5'] .iv-url {
-  transform: translate3d(var(--cx, 0), var(--cy, 0), 0) scale(1.3);
-  background: rgba(243, 234, 216, 0.12);
-}
-.iv.handoff .iv-url {
-  transform: translate3d(var(--hx, 0), var(--hy, 0), 0) scale(var(--hs, 1), 0.08);
-  background: rgba(243, 234, 216, 0.5);
-}
-.iv.handoff .iv-url > * {
-  opacity: 0;
-}
-
-.iv-page {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px 26px 24px;
-  animation: iv-swap 600ms var(--ease) both;
-  transition: opacity 500ms var(--glide), filter 500ms var(--glide);
-}
-.iv-page b {
-  display: block;
-  width: 46%;
-  height: 18px;
-  border-radius: 5px;
-  background: rgba(243, 234, 216, 0.2);
-}
-.iv-page i {
-  display: block;
-  width: 88%;
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(243, 234, 216, 0.09);
-}
-.iv-page i.short {
-  width: 58%;
-}
-.iv-cards {
-  margin-top: 10px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-.iv-cards span {
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--tint) 62%, #26242c);
-  transition: background-color 700ms var(--glide);
-}
-.iv[data-scene='3'] .iv-page,
-.iv[data-scene='4'] .iv-page {
-  opacity: 0.22;
-  filter: blur(3px);
-}
-.iv[data-scene='5'] .iv-page,
-.iv[data-scene='5'] .iv-side {
-  opacity: 0;
-}
-
-/* ---- 4. Shields -------------------------------------------------------- */
-.iv-shield,
-.iv-private {
-  position: absolute;
-  inset: 46px 0 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 500ms var(--glide);
-}
-.iv[data-scene='3'] .iv-shield,
-.iv[data-scene='4'] .iv-private {
+.iv5.leaving .iv5-go {
   opacity: 1;
-}
-.iv-shield-mark {
-  position: relative;
-  width: 72px;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(243, 234, 216, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(243, 234, 216, 0.22);
-  z-index: 1;
-}
-.iv[data-scene='3'] .iv-shield-mark {
-  animation: iv-pop 700ms var(--ease) both;
-}
-@keyframes iv-pop {
-  from {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-}
-.iv-shield-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(243, 234, 216, 0.4);
-}
-.iv[data-scene='3'] .iv-shield-ring {
-  animation: iv-ring 1100ms cubic-bezier(0.2, 0.6, 0.3, 1) 400ms infinite;
-}
-@keyframes iv-ring {
-  from {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  to {
-    transform: scale(2.1);
-    opacity: 0;
-  }
-}
-.iv-count {
-  font-size: 13px;
-  color: var(--ink-2);
-  z-index: 1;
-}
-.iv-count .tnum {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  color: var(--ink);
-}
-.iv-tracker {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - 14px);
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  border-radius: 50%;
-  background: #e2694f;
-  opacity: 0;
-  animation: iv-tracker 1000ms cubic-bezier(0.45, 0, 0.7, 0.3) both;
-}
-@keyframes iv-tracker {
-  0% {
-    opacity: 0;
-    transform: translate3d(var(--tx), var(--ty), 0);
-  }
-  20% {
-    opacity: 1;
-  }
-  86% {
-    opacity: 1;
-    transform: translate3d(calc(var(--tx) * 0.13), calc(var(--ty) * 0.13), 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(calc(var(--tx) * 0.12), calc(var(--ty) * 0.12), 0) scale(2.6);
-  }
-}
-
-/* ---- 5. Private -------------------------------------------------------- */
-.iv-lock {
-  width: 72px;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(243, 234, 216, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(243, 234, 216, 0.22);
-}
-.iv[data-scene='4'] .iv-lock {
-  animation: iv-pop 700ms var(--ease) both;
-}
-.iv-private-line {
-  font-size: 13px;
-  color: var(--ink-2);
-}
-
-/* ---- Captions ---------------------------------------------------------- */
-.iv-caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 10%;
-  display: flex;
-  justify-content: center;
-  text-align: center;
-  pointer-events: none;
-  transition: bottom 0s;
-}
-.iv[data-scene='-1'] .iv-caption,
-.iv[data-scene='0'] .iv-caption {
-  bottom: 28%;
-}
-.iv-cap {
-  animation-name: iv-cap-life;
-  animation-timing-function: linear;
-  animation-fill-mode: both;
-}
-@keyframes iv-cap-life {
-  0% {
-    opacity: 0;
-  }
-  10%,
-  86% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.iv-cap-title {
-  margin: 0 0 6px;
-  font-family: var(--font-display, inherit);
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-}
-.iv-cap-title span {
-  display: inline-block;
-  white-space: pre;
-  animation: iv-word 650ms var(--ease) both;
-}
-@keyframes iv-word {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0);
-    filter: blur(6px);
-  }
-}
-.iv-cap-line {
-  margin: 0;
-  font-size: 15px;
-  color: var(--ink-2);
-}
-.iv[data-scene='-1'] .iv-cap-line,
-.iv[data-scene='0'] .iv-cap-line {
-  font-size: 18px;
-  letter-spacing: -0.005em;
-  animation: iv-word 800ms var(--ease) both;
-}
-
-.iv-foot {
-  position: absolute;
-  left: 28px;
-  right: 24px;
-  bottom: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  z-index: 2;
+  transform: none;
+  animation: iv5-out 300ms cubic-bezier(0.42, 0, 1, 1) 120ms forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .iv,
-  .iv * {
-    animation: none !important;
-    transition: none !important;
+  .iv5-char,
+  .iv5-go,
+  .iv5.leaving .iv5-char,
+  .iv5.leaving .iv5-go {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
-}
-
-/* The window's own buttons (close, minimise, sound) stay above the intro. */
-.ob > header.ob-bar {
-  z-index: 6;
 }

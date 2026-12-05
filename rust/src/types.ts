@@ -83,7 +83,7 @@ export interface TabPartitionChange {
 /** Sidebar UI preferences persisted through the settings IPC. */
 export type SidebarState = Pick<
   BrowserSettings,
-  'sidebarExpanded' | 'sidebarAutoHide' | 'sidebarWidth' | 'rightPinsDockVisible' | 'archiveIntervalHours'
+  'sidebarExpanded' | 'sidebarAutoHide' | 'sidebarWidth' | 'archiveIntervalHours'
 >;
 
 export type SpaceState = Space;
@@ -361,6 +361,7 @@ export interface SericaAPI {
   assistantBounds?: (x: number, y: number, width: number, height: number) => Promise<void>;
   assistantClose?: () => Promise<void>;
   assistantInsertText?: (text: string) => Promise<boolean>;
+  readPageText?: (tabId?: string) => Promise<import('./adapter/tauriBridge').PageText>;
   navigate: (url: string) => Promise<void>;
   goBack: () => Promise<void>;
   goForward: () => Promise<void>;
@@ -426,7 +427,7 @@ export interface SericaAPI {
   getTabPreview?: (tabId: string) => Promise<string | null>;
   registerTabWebview?: (tabId: string, webContentsId: number) => Promise<boolean>;
   sampleTabTopColor?: (tabId: string) => Promise<{ r: number; g: number; b: number; a: number } | null>;
-  windowControl: (action: 'minimize' | 'maximize' | 'close') => Promise<void>;
+  windowControl: (action: 'minimize' | 'maximize' | 'close' | 'drag') => Promise<void>;
   setThemeMode?: (mode: 'dark' | 'light' | 'system') => Promise<{ success: boolean; isDark?: boolean }>;
   getSettings?: () => Promise<BrowserSettings>;
   getPerformanceStatus?: () => Promise<PerformanceStatus>;
@@ -495,10 +496,15 @@ export interface SericaAPI {
   onboardingOpen?: () => Promise<void>;
   onboardingReady?: () => Promise<void>;
   onboardingActive?: () => Promise<boolean>;
+  onboardingMode?: () => Promise<'setup' | 'update'>;
+  festiveState?: () => Promise<boolean>;
+  festiveApply?: () => Promise<void>;
   onboardingFinish?: () => Promise<void>;
-  onboardingWindow?: (action: 'minimize' | 'drag' | 'close') => Promise<void>;
-  onOnboardingFinished?: (cb: () => void) => () => void;
+  onboardingWindow?: (action: 'minimize' | 'drag' | 'close' | 'fullscreen') => Promise<void>;
+  onOnboardingFinished?: (cb: (info?: { setup?: boolean }) => void) => () => void;
   finishTabSwitch?: () => Promise<void>;
+  /** Interface chrome over a live page: see src-tauri/src/ui_layer.rs. */
+  uiHole?: (id: string, rect: [number, number, number, number], opts?: { from?: [number, number, number, number]; ms?: number; ease?: [number, number, number, number]; remove?: boolean }) => Promise<void>;
   getSystemAccent?: () => Promise<import('./adapter/tauriBridge').SystemAccentPalette | null>;
   assistantPrewarm?: () => Promise<void>;
   onPreviewUpdated?: (cb: (p: { tabId: string; url: string }) => void) => () => void;

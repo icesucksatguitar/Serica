@@ -53,6 +53,7 @@ function initial(): LayoutState {
     }),
     findBar: false,
     bottomReserve: 0,
+    liveCover: false,
   };
 }
 
@@ -60,6 +61,17 @@ let state: LayoutState = initial();
 let layout: Layout = computeLayout(state);
 const listeners = new Set<() => void>();
 let persister: ((p: Persisted) => void) | null = null;
+/** What this store saved to settings.json lately. Each save comes back as a
+ *  settings change; one that arrives after the user has moved on (the
+ *  sidebar opened, then closed before the "open" round trip finished) must
+ *  not undo what they did. */
+const ECHO_MS = 4000;
+let sent: { p: Persisted; at: number }[] = [];
+const isEcho = <K extends keyof Persisted>(key: K, value: Persisted[K]): boolean => {
+  const t = now();
+  sent = sent.filter((x) => t - x.at < ECHO_MS);
+  return sent.some((x) => x.p[key] === value);
+};
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let watchdog: ReturnType<typeof setTimeout> | null = null;
 
@@ -92,7 +104,10 @@ function schedulePersist(prev: Persisted) {
     } catch {
       // Storage unavailable: settings.json still has it.
     }
-    persister?.(p);
+    if (persister) {
+      sent.push({ p, at: now() });
+      persister(p);
+    }
   }, 300);
 }
 
@@ -158,13 +173,18 @@ export const layoutStore = {
     if (w === state.window.w && h === state.window.h && dpr === state.dpr) return;
     commit({ ...state, window: { w, h }, dpr, sidebar: sidebarReducer(state.sidebar, { type: 'WINDOW_RESIZE', now: now() }) });
   },
-  set(patch: Partial<Pick<LayoutState, 'tabLayout' | 'findBar' | 'bottomReserve'>>) {
+  set(patch: Partial<Pick<LayoutState, 'tabLayout' | 'findBar' | 'bottomReserve' | 'liveCover'>>) {
     const keys = Object.keys(patch) as (keyof typeof patch)[];
     if (keys.every((k) => state[k] === patch[k])) return;
     commit({ ...state, ...patch });
   },
   /** Applies values from settings.json (the durable copy) when they differ. */
   restore(p: Partial<Persisted>) {
+    // Our own saves coming back are not changes.
+    p = { ...p };
+    if (p.sidebarOpen !== undefined && isEcho('sidebarOpen', p.sidebarOpen)) delete p.sidebarOpen;
+    if (p.sidebarWidth !== undefined && isEcho('sidebarWidth', clampWidth(p.sidebarWidth))) delete p.sidebarWidth;
+    if (p.topBar !== undefined && isEcho('topBar', parseTopBarMode(p.topBar))) delete p.topBar;
     let sidebar = state.sidebar;
     if (p.sidebarSide && p.sidebarSide !== sidebar.side) sidebar = sidebarReducer(sidebar, { type: 'SET_SIDE', side: p.sidebarSide, now: now() });
     if (p.sidebarStyle && p.sidebarStyle !== sidebar.style) sidebar = sidebarReducer(sidebar, { type: 'SET_STYLE', style: p.sidebarStyle, now: now() });

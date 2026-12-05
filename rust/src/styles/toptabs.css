@@ -53,19 +53,19 @@
   color: var(--tt-ink);
   z-index: 10001;
   /* Empty parts of the strip move the window. */
-  -webkit-app-region: drag;
+  --app-region: drag;
   transition: background-color 220ms var(--ease-out);
 }
 .top-tabs-mode .top-tab-strip > :not(.ttab-drag),
 .top-tabs-mode .top-tab-strip button,
 .top-tabs-mode .top-tab-strip [role='tab'] {
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 .top-tabs-mode .ttab-drag {
   flex: 1 1 24px;
   min-width: 24px;
   align-self: stretch;
-  -webkit-app-region: drag;
+  --app-region: drag;
 }
 .top-tabs-mode .top-tab-strip .wctl {
   flex: none;
@@ -331,11 +331,13 @@
 
 .arc-app-shell.top-tabs-mode .ttab-new {
   flex: none;
-  align-self: center;
+  /* The tabs stand on the strip's bottom edge, so the + does too, centred
+     on the tabs' height: it lines up with their titles, not the strip. */
+  align-self: flex-end;
   width: 28px;
   height: 28px;
   margin-left: 6px;
-  margin-bottom: 0;
+  margin-bottom: calc((var(--tt-tab-h) - 28px) / 2);
   border-radius: 50%;
   background: transparent;
   color: var(--tt-ink-2);

@@ -136,7 +136,7 @@
   box-shadow: inset 0 0 0 1px var(--hairline);
   color: var(--ui-fg-muted);
   cursor: pointer;
-  transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--spring-snap);
+  transition: transform var(--dur-base) var(--spring-snap);
 }
 
 .setup-way:hover {
@@ -256,7 +256,7 @@
   aspect-ratio: 16 / 9;
   border-radius: 10px;
   box-shadow: inset 0 0 0 1px var(--hairline);
-  transition: transform var(--dur-base) var(--spring-snap), box-shadow var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-base) var(--spring-snap);
 }
 
 .setup-palette:hover > span,
@@ -348,7 +348,6 @@
   height: 6px;
   border-radius: 3px;
   background: var(--hairline-strong);
-  transition: width var(--dur-slow) var(--spring-snap), background-color var(--dur-fast) var(--ease-out);
 }
 
 .setup-dots span.done {
@@ -407,7 +406,7 @@
 }
 
 .guide-spotlight {
-  transition: left var(--dur-slow) var(--spring-snap), top var(--dur-slow) var(--spring-snap), width var(--dur-slow) var(--spring-snap), height var(--dur-slow) var(--spring-snap);
+  transition: transform var(--dur-slow) var(--spring-snap), width var(--dur-slow) var(--spring-snap), height var(--dur-slow) var(--spring-snap); /* layout-anim-ok: one small fixed box resized once per tour step; it moves by transform. */
 }
 
 /* ---- Focus pill (top bar) -------------------------------------------------- */
@@ -451,7 +450,7 @@
   font: 500 16px/1.3 inherit;
   text-align: center;
   outline: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease;
 }
 .setup-name-input:focus-visible {
   border-color: var(--accent, #8ab4f8);

@@ -102,7 +102,9 @@ pub struct Store {
 }
 
 pub fn default_spaces() -> Vec<Space> {
-    [("space-study", "Study", "BookOpen", "#E4E4E7"), ("space-work", "Work", "Briefcase", "#A1A1AA"), ("space-leisure", "Leisure", "Coffee", "#71717A")]
+    // One space to start with; people add their own. (The id is the first
+    // builds' and stays, so older data keeps pointing at it.)
+    [("space-study", "Personal", "Compass", "#E4E4E7")]
         .iter()
         .enumerate()
         .map(|(i, (id, name, icon, color))| Space {
@@ -222,12 +224,37 @@ impl Store {
             shield_stats: p.shield_stats,
             data_dir,
         };
+        store.retire_filler_spaces();
         store.repair();
         store.apply_startup_behavior();
         for t in &store.tabs {
             store.tab_nav.insert(t.id.clone(), (vec![t.url.clone()], 0));
         }
         store
+    }
+
+    /// Once: the first builds started everyone with three placeholder spaces,
+    /// Study, Work and Leisure. Work and Leisure go if nothing was ever put in
+    /// them, and Study, still under that name, becomes Personal. A space with
+    /// anything in it is kept.
+    fn retire_filler_spaces(&mut self) {
+        if self.settings.extra.get("fillerSpacesRetired").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return;
+        }
+        let used: std::collections::HashSet<String> =
+            self.tabs.iter().map(|t| t.space_id.clone()).chain(self.folders.iter().map(|f| f.space_id.clone())).collect();
+        let filler = |s: &Space| (s.id == "space-work" && s.name == "Work") || (s.id == "space-leisure" && s.name == "Leisure");
+        let keep: Vec<Space> = self.spaces.iter().filter(|s| !(filler(s) && !used.contains(&s.id))).cloned().collect();
+        if !keep.is_empty() {
+            self.spaces = keep;
+        }
+        for s in &mut self.spaces {
+            if s.id == "space-study" && s.name == "Study" {
+                s.name = "Personal".into();
+                s.icon = "Compass".into();
+            }
+        }
+        self.settings.apply_patch(&serde_json::json!({ "fillerSpacesRetired": true }));
     }
 
     /// Restores every invariant the rest of the code relies on.
@@ -1406,7 +1433,25 @@ pub fn same_url(a: &str, b: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// A fresh store with two more spaces, for the tests that move things
+    /// between spaces (a new profile starts with one).
     fn store() -> Store {
+        let mut s = fresh();
+        for (i, (id, name)) in [("space-work", "Work"), ("space-leisure", "Leisure")].iter().enumerate() {
+            s.spaces.push(Space {
+                id: id.to_string(),
+                name: name.to_string(),
+                icon: "Compass".into(),
+                color: "#A1A1AA".into(),
+                profile_id: Some(DEFAULT_PROFILE_ID.into()),
+                order: Some(i as i32 + 1),
+            });
+        }
+        s.repair();
+        s
+    }
+
+    fn fresh() -> Store {
         let dir = std::env::temp_dir().join(format!("serica-test-{}", uuid::Uuid::new_v4()));
         Store::load(dir)
     }
@@ -1503,9 +1548,26 @@ mod tests {
     }
 
     #[test]
+    fn filler_spaces_go_unless_used() {
+        let mut s = store();
+        s.spaces[0].name = "Study".into();
+        let work_tab = s.create_tab(Some("https://a.com".into()), Some("space-work".into()), false, None).id;
+        s.settings.apply_patch(&serde_json::json!({ "fillerSpacesRetired": false }));
+        s.retire_filler_spaces();
+        let names: Vec<&str> = s.spaces.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["Personal", "Work"]);
+        assert!(s.tab(&work_tab).is_some());
+        // Only once: a space named Study later stays.
+        s.spaces[0].name = "Study".into();
+        s.retire_filler_spaces();
+        assert_eq!(s.spaces[0].name, "Study");
+    }
+
+    #[test]
     fn fresh_store_has_one_active_tab() {
-        let s = store();
-        assert_eq!(s.spaces.len(), 3);
+        let s = fresh();
+        assert_eq!(s.spaces.len(), 1);
+        assert_eq!(s.spaces[0].name, "Personal");
         let active = s.active_tab().expect("active tab");
         assert_eq!(active.space_id, s.active_space_id);
     }

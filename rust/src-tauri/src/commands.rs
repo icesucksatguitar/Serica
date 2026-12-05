@@ -21,12 +21,20 @@ fn err(code: &str) -> Value {
 
 /// Awaits a callback-style native operation.
 async fn await_cb<T: Send + 'static>(start: impl FnOnce(Box<dyn FnOnce(T) + Send>)) -> Option<T> {
+    await_cb_for(std::time::Duration::from_secs(5), start).await
+}
+
+async fn await_cb_for<T: Send + 'static>(limit: std::time::Duration, start: impl FnOnce(Box<dyn FnOnce(T) + Send>)) -> Option<T> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     start(Box::new(move |v| {
         let _ = tx.send(v);
     }));
-    tokio::time::timeout(std::time::Duration::from_secs(5), rx).await.ok()?.ok()
+    tokio::time::timeout(limit, rx).await.ok()?.ok()
 }
+
+/// A page capture the interface is waiting on to cover the page: short, so
+/// a page that never answers can't hold an overlay (and the page) hostage.
+const CAPTURE_WAIT: std::time::Duration = std::time::Duration::from_millis(900);
 
 // ------------------------------------------------------------------ state
 
@@ -621,7 +629,7 @@ pub async fn viewport_capture(tab_id: Option<String>, app: State<'_, Shared>) ->
             host.views.get(id).filter(|v| host.visible && v.shown).map(|v| v.webview.clone())
         };
         if let Some(wv) = wv {
-            image = await_cb(|done| crate::webview_win::capture(&wv, done)).await.flatten();
+            image = await_cb_for(CAPTURE_WAIT, |done| crate::webview_win::capture(&wv, done)).await.flatten();
         }
     }
     Ok(match (image, active_id) {
@@ -642,7 +650,7 @@ pub async fn viewport_freeze(capture: Option<bool>, app: State<'_, Shared>) -> R
     if capture.unwrap_or(true) {
         if let Some(wv) = TabHost::active_webview(&app) {
             if app.host.lock().visible {
-                image = await_cb(|done| crate::webview_win::capture(&wv, done)).await.flatten();
+                image = await_cb_for(CAPTURE_WAIT, |done| crate::webview_win::capture(&wv, done)).await.flatten();
             }
         }
     }
@@ -658,6 +666,34 @@ pub async fn viewport_freeze(capture: Option<bool>, app: State<'_, Shared>) -> R
 pub async fn viewport_thaw(app: State<'_, Shared>) -> R<()> {
     let app = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || TabHost::set_visible(&app, true)).await.map_err(|e| e.to_string())
+}
+
+/// Puts interface chrome over a live page (or takes it away): hole `id`,
+/// a rectangle in interface CSS px, optionally animated from `from` over
+/// `ms` along `ease` (CSS cubic-bezier). Resolves once it is on screen, or,
+/// for an animated removal, once the hole is gone. See `ui_layer`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn ui_hole(id: String, rect: [f64; 4], from: Option<[f64; 4]>, ms: Option<u32>, ease: Option<[f64; 4]>, remove: Option<bool>, app: State<'_, Shared>) -> R<()> {
+    use crate::ui_layer::Rect;
+    let ok = |r: &[f64; 4]| r.iter().all(|v| v.is_finite());
+    if !ok(&rect) || from.as_ref().is_some_and(|f| !ok(f)) {
+        return Ok(());
+    }
+    // Widths may be negative: an edge panel slides past the window edge (its shadow).
+    let r = |a: [f64; 4]| Rect { x: a[0], y: a[1], w: a[2], h: a[3] };
+    let z = app.settings().text_scale;
+    let ms = ms.unwrap_or(0).min(2000);
+    let remove = remove.unwrap_or(false);
+    let layer = crate::ui_layer::get();
+    let seq = layer.set_hole(id.clone(), r(rect), from.map(r), ms, ease.unwrap_or([0.4, 0.0, 0.2, 1.0]), remove, z);
+    let layer = layer.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let gone = (remove && ms > 0).then_some(id.as_str());
+        layer.wait(seq, gone, std::time::Duration::from_millis(u64::from(ms) + 250));
+    })
+    .await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1114,6 +1150,11 @@ pub async fn window_control(action: String, window: Window, app: State<'_, Share
                 let _ = window.maximize();
             }
         }
+        // A press on the window's chrome (shared/windowDrag.ts): the system
+        // moves the window until the button is released.
+        "drag" => {
+            let _ = window.start_dragging();
+        }
         "close" => {
             app.save_now();
             #[cfg(windows)]
@@ -1363,12 +1404,103 @@ pub async fn assistant_close(app: State<'_, Shared>) -> R<()> {
 #[tauri::command]
 pub async fn assistant_insert_text(text: String, app: State<'_, Shared>) -> R<bool> {
     let Some(wv) = TabHost::assistant_webview(app.inner()) else { return Ok(false) };
+    // True only when a message box took the text: signed out, there is none.
     let js = format!(
-        "(() => {{ const el = document.querySelector('textarea, div[contenteditable=\"true\"]'); if (!el) return; el.focus(); document.execCommand('insertText', false, {}); }})()",
+        "(() => {{ const el = document.querySelector('textarea, div[contenteditable=\"true\"]'); if (!el) return false; el.focus(); document.execCommand('insertText', false, {}); return true; }})()",
         serde_json::to_string(&text).unwrap_or_default()
     );
-    let _ = wv.eval(js);
-    Ok(true)
+    #[cfg(windows)]
+    return Ok(await_cb(|done| crate::webview_win::media_eval(&wv, "assistant".into(), js, false, done)).await.flatten() == Some(Value::Bool(true)));
+    #[cfg(not(windows))]
+    {
+        let _ = wv.eval(js);
+        Ok(true)
+    }
+}
+
+// ------------------------------------------------------------------ page text
+
+/// Most of a page an assistant is given, in characters (about 6,000 words):
+/// enough for an article, small enough for a local model's context.
+const PAGE_TEXT_MAX: usize = 24_000;
+
+/// The readable text of the page: the selection if there is one, else the
+/// element holding most of its paragraphs (falling back to article / main /
+/// the body), without the menus inside it.
+const PAGE_TEXT_JS: &str = r#"(() => { try {
+  const sel = String(getSelection() || '').trim();
+  const clean = (t) => t.replace(/[ \t ]+/g, ' ').replace(/\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (sel.length > 40) return { title: document.title, url: location.href, selection: true, text: clean(sel) };
+  // The article: the element holding most of the page's paragraph text.
+  const score = new Map();
+  let all = 0;
+  for (const p of document.querySelectorAll('p')) {
+    const n = p.innerText.trim().length;
+    if (n < 25 || !p.parentElement) continue;
+    all += n;
+    score.set(p.parentElement, (score.get(p.parentElement) || 0) + n);
+  }
+  let best = null, top = 0;
+  for (const [el, n] of score) if (n > top) { best = el; top = n; }
+  let root = best && top > 400 && top > all * 0.5 ? best : document.querySelector('article, [role=main], main') || document.body;
+  if (root.innerText.trim().length < 200) root = document.body;
+  let text = root.innerText;
+  // Menus and asides inside it are not the page's content.
+  for (const el of root.querySelectorAll('nav, aside, header, footer, menu, [role=navigation], [role=complementary], [role=banner], [role=contentinfo]')) {
+    const t = el.innerText.trim();
+    if (t) text = text.replace(t, '');
+  }
+  const h1 = document.querySelector('h1');
+  const heading = h1 && !root.contains(h1) ? h1.innerText.trim() + '\n\n' : '';
+  return { title: document.title, url: location.href, selection: false, text: clean(heading + text) };
+} catch (e) { return null; } })()"#;
+
+/// Reads the text of a tab (the active one by default). Pages that are not
+/// web pages, and tabs that are asleep, give a plain error to show.
+pub async fn page_text(app: &Shared, tab_id: Option<String>, allow_private: bool) -> Result<Value, String> {
+    let tab = {
+        let s = app.store.lock();
+        match tab_id.as_deref() {
+            Some(id) => s.tab(id).cloned(),
+            None => s.active_tab().cloned(),
+        }
+    }
+    .ok_or("There is no tab to read.")?;
+    if tab.private && !allow_private {
+        return Err("That is a private tab; its pages are not shared.".into());
+    }
+    if !(tab.url.starts_with("http://") || tab.url.starts_with("https://")) {
+        return Err("This tab isn't showing a web page.".into());
+    }
+    let wv = TabHost::webview(app, &tab.id).ok_or("This tab is asleep. Open it, then try again.")?;
+    #[cfg(windows)]
+    let v = await_cb(|done| crate::webview_win::media_eval(&wv, tab.id.clone(), PAGE_TEXT_JS.to_string(), false, done)).await.flatten();
+    #[cfg(not(windows))]
+    let v: Option<Value> = {
+        let _ = wv;
+        None
+    };
+    let v = v.filter(|v| v.is_object()).ok_or("The page didn't answer. Wait for it to finish loading, then try again.")?;
+    let text = v["text"].as_str().unwrap_or("");
+    if text.trim().is_empty() {
+        return Err("This page has no text to read.".into());
+    }
+    let total = text.chars().count();
+    let kept: String = text.chars().take(PAGE_TEXT_MAX).collect();
+    Ok(json!({
+        "tabId": tab.id,
+        "title": v["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(&tab.title),
+        "url": v["url"].as_str().unwrap_or(&tab.url),
+        "selection": v["selection"].as_bool().unwrap_or(false),
+        "text": kept,
+        "chars": total,
+        "truncated": total > PAGE_TEXT_MAX,
+    }))
+}
+
+#[tauri::command]
+pub async fn read_page_text(tab_id: Option<String>, app: State<'_, Shared>) -> R<Value> {
+    page_text(app.inner(), tab_id, true).await.map_err(Into::into)
 }
 
 // ------------------------------------------------------------------ passwords
@@ -1871,6 +2003,43 @@ pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
     let (procs, cores) = (Vec::<(u32, String, f64, f64)>::new(), 1usize);
 
     let root_pid = std::process::id();
+    // What each WebView2 process is: asked of the interface's environment and
+    // of one page per profile (each profile is its own environment).
+    #[cfg(windows)]
+    let kinds: HashMap<u32, &'static str> = {
+        let mut wvs: Vec<tauri::Webview> = app.handle.get_webview("main").into_iter().collect();
+        {
+            let host = app.host.lock();
+            let mut seen = std::collections::HashSet::new();
+            for v in host.views.values() {
+                if seen.insert(v.profile.clone()) {
+                    wvs.push(v.webview.clone());
+                }
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let n = wvs.len();
+        for wv in &wvs {
+            let tx = tx.clone();
+            crate::webview_win::process_kinds(wv, move |list| {
+                let _ = tx.send(list);
+            });
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut map = HashMap::new();
+            for _ in 0..n {
+                match rx.recv_timeout(std::time::Duration::from_millis(400)) {
+                    Ok(list) => map.extend(list),
+                    Err(_) => break,
+                }
+            }
+            map
+        })
+        .await
+        .unwrap_or_default()
+    };
+    #[cfg(not(windows))]
+    let kinds: HashMap<u32, &'static str> = HashMap::new();
     let mut tab_pid_map: HashMap<u32, &TabState> = HashMap::new();
     let mut rows: Vec<ProcessMetric> = Vec::new();
 
@@ -1889,16 +2058,24 @@ pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
         total_mem += mem_mb;
         total_cpu += cpu_pct;
         let is_main = pid == root_pid;
-        let mapped_tab = tab_pid_map.get(&pid).copied();
+        // A process WebView2 named is shown as what it is; the tabs get rows
+        // of their own below.
+        let mapped_tab = if kinds.contains_key(&pid) { None } else { tab_pid_map.get(&pid).copied() };
         rows.push(ProcessMetric {
             id: format!("proc-{pid}"),
             pid,
             name: if is_main {
                 "Browser core".to_string()
-            } else if let Some(t) = mapped_tab {
-                t.title.clone()
             } else {
-                exe.clone()
+                match kinds.get(&pid).copied() {
+                    Some("browser") => "Web engine".to_string(),
+                    Some("gpu") => "Graphics (GPU)".to_string(),
+                    Some("renderer") => "Page renderer".to_string(),
+                    Some("utility") => "Utility (network, audio, storage)".to_string(),
+                    Some("sandbox") => "Sandbox helper".to_string(),
+                    Some(_) => "Plug-in".to_string(),
+                    None => mapped_tab.map(|t| t.title.clone()).unwrap_or_else(|| exe.clone()),
+                }
             },
             kind: if is_main {
                 "browser".into()

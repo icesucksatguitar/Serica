@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Globe, Search } from 'lucide-react';
 import { HistoryEntry, TabState, Space } from '../types';
 import { SEARCH_ENGINES, SearchEngineId } from '../shared/settings';
 import { rankUrlSuggestions, resolveAddressInput } from '../utils/urlAutocomplete';
@@ -131,7 +132,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
   const allCommands: Array<{ id: string; title: string; hint: string; action: () => void }> = [
     {
       id: 'cmd-private-tab',
-      title: '> New Private Tab',
+      title: '> New private tab',
       hint: 'Ctrl+Shift+N',
       action: () => {
         void window.serica?.createPrivateTab?.();
@@ -140,7 +141,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-back',
-      title: '> Go Back',
+      title: '> Go back',
       hint: 'Alt+Left',
       action: () => {
         onGoBack?.();
@@ -149,7 +150,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-forward',
-      title: '> Go Forward',
+      title: '> Go forward',
       hint: 'Alt+Right',
       action: () => {
         onGoForward?.();
@@ -158,7 +159,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-reload',
-      title: '> Reload Current Page',
+      title: '> Reload page',
       hint: 'Ctrl+R',
       action: () => {
         onReload?.();
@@ -167,7 +168,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-find',
-      title: '> Find in Page',
+      title: '> Find in page',
       hint: 'Ctrl+F',
       action: () => {
         onOpenFind?.();
@@ -176,7 +177,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-close-tab',
-      title: '> Close Current Tab',
+      title: '> Close tab',
       hint: 'Ctrl+W',
       action: () => {
         onCloseActiveTab?.();
@@ -185,7 +186,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-reopen-tab',
-      title: '> Reopen Closed Tab',
+      title: '> Reopen closed tab',
       hint: 'Ctrl+Shift+T',
       action: () => {
         onReopenClosedTab?.();
@@ -203,25 +204,25 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-theme',
-      title: '> Toggle Dark / Light Theme',
-      hint: 'Chrome',
+      title: '> Switch theme',
+      hint: 'Appearance',
       action: () => onToggleTheme?.(),
     },
     {
       id: 'cmd-new-tab',
-      title: '> Open New Tab',
+      title: '> New tab',
       hint: 'Ctrl+T',
       action: () => onCreateTab(),
     },
     {
       id: 'cmd-toggle-shields',
-      title: '> Toggle Tracker & Ad Protection',
+      title: '> Toggle Shields',
       hint: 'Shields',
       action: () => onToggleShields(),
     },
     {
       id: 'cmd-mcp',
-      title: '> Open AI Assistants & MCP Tools',
+      title: '> Open AI & MCP',
       hint: 'MCP',
       action: () => {
         onOpenMcp?.();
@@ -230,7 +231,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-theme-studio',
-      title: '> Open Themes & Appearance Studio',
+      title: '> Open Theme Studio',
       hint: 'Studio',
       action: () => {
         onOpenTheme?.();
@@ -239,7 +240,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-shields-stats',
-      title: '> View Shield Protection & Blocked Trackers',
+      title: '> Open Serica Shields',
       hint: 'Privacy',
       action: () => {
         onOpenShields?.();
@@ -248,7 +249,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-downloads',
-      title: '> View Downloads',
+      title: '> Open downloads',
       hint: 'Ctrl+J',
       action: () => {
         window.dispatchEvent(new CustomEvent('serica:open-downloads'));
@@ -257,7 +258,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-extensions',
-      title: '> Manage Extensions',
+      title: '> Open extensions',
       hint: 'Extensions',
       action: () => {
         window.dispatchEvent(new CustomEvent('serica:open-extensions'));
@@ -275,7 +276,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-history',
-      title: '> View Browsing History',
+      title: '> Open history',
       hint: 'Ctrl+H',
       action: () => {
         onOpenHistory?.();
@@ -286,7 +287,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
       ? [
           {
             id: 'cmd-archive',
-            title: '> View Archived Tabs',
+            title: '> View archived tabs',
             hint: 'Archive',
             action: () => {
               onOpenArchive();
@@ -297,8 +298,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
       : []),
     {
       id: 'cmd-vpn',
-      title: '> Open Built-in VPN & Privacy Tunnel',
-      hint: 'VPN / DoH',
+      title: '> Open VPN and DNS',
+      hint: 'VPN / DNS',
       action: () => {
         onOpenVpn?.();
         onClose();
@@ -334,8 +335,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     });
   }
 
-  // If user typed something that looks like search/url
-  if (query.trim()) {
+  // If user typed something that looks like search/url (skip beating '>' commands)
+  if (query.trim() && !query.trim().startsWith('>')) {
     const trimmed = query.trim();
     const hasScheme = trimmed.includes('://');
     const looksLikeHost = !hasScheme && trimmed.includes('.') && !trimmed.includes(' ');
@@ -383,7 +384,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     items.push({
       type: 'command',
       id: `switch-space-${sp.id}`,
-      title: `> Switch Space: ${sp.name}`,
+      title: `> Switch space: ${sp.name}`,
       hint: 'Space',
       action: () => {
         onSelectSpace(sp.id);
@@ -435,18 +436,21 @@ export const CommandBar: React.FC<CommandBarProps> = ({
 
   return (
     <div className="command-bar-modal-backdrop" onClick={onClose}>
-      <div className="command-bar-card-wrapper" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="command-bar-card-wrapper"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command bar"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="command-bar-input-strip">
-          <svg className="cmd-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
+          <Search size={18} strokeWidth={1.9} className="cmd-search-icon" aria-hidden="true" />
           <div className="cmd-input-ghost-container">
             <input
               ref={inputRef}
               type="text"
               className="command-bar-raw-input"
-              placeholder="Search, enter URL, or type > for commands..."
+              placeholder="Search, enter address, or type > for commands"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -483,9 +487,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
                   ) : item.type === 'command' ? (
                     <span className="cmd-symbol">&gt;</span>
                   ) : (
-                    <svg className="cmd-default-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <circle cx="12" cy="12" r="10"></circle>
-                    </svg>
+                    <Globe size={16} strokeWidth={1.8} className="cmd-default-icon" aria-hidden="true" />
                   )}
 
                   <div className="cmd-text-block">

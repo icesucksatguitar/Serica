@@ -27,6 +27,16 @@
           if (side === 'left' || side === 'right') root.setAttribute('data-sidebar-side', side);
           var acc = localStorage.getItem('serica_accent_preset');
           if (acc) root.setAttribute('data-accent', acc);
+          if (acc === 'custom') {
+            var cv = JSON.parse(localStorage.getItem('serica_accent_custom') || 'null');
+            var v = cv && cv[mode];
+            if (v) {
+              root.style.setProperty('--accent', v.accent);
+              root.style.setProperty('--accent-hover', v.hover);
+              root.style.setProperty('--accent-text', v.text);
+              root.style.setProperty('--focus-ring', v.focusRing);
+            }
+          }
         } catch (e) {}
       })();
     </script>

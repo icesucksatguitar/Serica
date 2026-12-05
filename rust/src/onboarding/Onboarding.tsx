@@ -1,17 +1,23 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Loader2, Minus, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowLeft, Check, CornerDownLeft, Feather, HardDrive, Layers, Loader2, Minus, PanelLeft, PanelTop, Pin, ShieldCheck, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
 import type { ImportReport, ImportSource, ImportStage } from '../adapter/tauriBridge';
-import { FAMILIES, familyTheme } from '../components/ThemeStudio';
-import { computeThemePalette, hslToHex, type SpaceTheme, type SpaceThemeMode, type ThemePalette } from '../shared/spaceTheme';
+import { familyTheme } from '../components/ThemeStudio';
+import { computeThemePalette, hslToHex, mixHex, type SpaceTheme, type SpaceThemeMode, type ThemePalette } from '../shared/spaceTheme';
 import { applySpaceThemeToRoot, getOsPrefersDark } from '../utils/applySpaceTheme';
-import { Cinematic } from './Cinematic';
-import { ColorWheel } from './ColorWheel';
-import { isMuted, playWelcome, resumeOnInteraction, setMuted } from './sound';
+import { ColorWheel, type WheelColor } from './ColorWheel';
+import { Intro } from './Intro';
+import { isMuted, resumeOnInteraction, setMuted } from './sound';
 import { SETUP_VERSION } from '../shared/settings';
+import { notesFor } from '../shared/releaseNotes';
+import { greeting as greetingFor } from '../shared/greetings';
+// The greeting's font (prompts/font.md), bundled: nothing is fetched from Google.
+import '@fontsource-variable/playfair-display';
+import '@fontsource-variable/playfair-display/wght-italic.css';
 import './onboarding.css';
 
-type Step = 'name' | 'import' | 'theme' | 'tabs' | 'dock' | 'keys';
-const STEPS: Step[] = ['name', 'import', 'theme', 'tabs', 'dock', 'keys'];
+// The email step (newsletter) is on hold: it goes between 'theme' and 'keys'.
+type Step = 'name' | 'import' | 'tabs' | 'theme' | 'keys';
+const STEPS: Step[] = ['name', 'import', 'tabs', 'theme', 'keys'];
 
 const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? '⌘' : 'Ctrl';
@@ -19,42 +25,38 @@ const THIS_COMPUTER = IS_MAC ? 'this Mac' : 'this PC';
 
 const BROWSER_SITE: Record<string, string> = {
   chrome: 'google.com/chrome',
+  'chrome-beta': 'google.com/chrome',
+  'chrome-dev': 'google.com/chrome',
+  'chrome-canary': 'google.com/chrome',
   edge: 'microsoft.com/edge',
+  'edge-beta': 'microsoft.com/edge',
+  'edge-dev': 'microsoft.com/edge',
+  'edge-canary': 'microsoft.com/edge',
   brave: 'brave.com',
+  'brave-beta': 'brave.com',
+  'brave-nightly': 'brave.com',
   vivaldi: 'vivaldi.com',
   opera: 'opera.com',
   operagx: 'opera.com/gx',
+  'opera-air': 'opera.com',
   arc: 'arc.net',
+  dia: 'diabrowser.com',
   chromium: 'chromium.org',
+  helium: 'helium.computer',
+  thorium: 'thorium.rocks',
+  comet: 'perplexity.ai',
+  yandex: 'browser.yandex.com',
+  cent: 'centbrowser.com',
   firefox: 'firefox.com',
   zen: 'zen-browser.app',
   librewolf: 'librewolf.net',
   waterfox: 'waterfox.net',
+  floorp: 'floorp.app',
+  palemoon: 'palemoon.org',
   safari: 'apple.com/safari',
-  dia: 'diabrowser.com',
 };
 
 const favicon = (domain: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
-
-/** Sites offered for the dock, most common first. */
-const DOCK_SITES = [
-  { id: 'youtube', title: 'YouTube', url: 'https://www.youtube.com', domain: 'youtube.com' },
-  { id: 'gmail', title: 'Gmail', url: 'https://mail.google.com', domain: 'mail.google.com' },
-  { id: 'calendar', title: 'Calendar', url: 'https://calendar.google.com', domain: 'calendar.google.com' },
-  { id: 'github', title: 'GitHub', url: 'https://github.com', domain: 'github.com' },
-  { id: 'notion', title: 'Notion', url: 'https://www.notion.so', domain: 'notion.so' },
-  { id: 'slack', title: 'Slack', url: 'https://app.slack.com', domain: 'slack.com' },
-  { id: 'claude', title: 'Claude', url: 'https://claude.ai', domain: 'claude.ai' },
-  { id: 'chatgpt', title: 'ChatGPT', url: 'https://chatgpt.com', domain: 'chatgpt.com' },
-  { id: 'figma', title: 'Figma', url: 'https://www.figma.com', domain: 'figma.com' },
-  { id: 'linear', title: 'Linear', url: 'https://linear.app', domain: 'linear.app' },
-  { id: 'spotify', title: 'Spotify', url: 'https://open.spotify.com', domain: 'spotify.com' },
-  { id: 'x', title: 'X', url: 'https://x.com', domain: 'x.com' },
-  { id: 'reddit', title: 'Reddit', url: 'https://www.reddit.com', domain: 'reddit.com' },
-  { id: 'whatsapp', title: 'WhatsApp', url: 'https://web.whatsapp.com', domain: 'whatsapp.com' },
-  { id: 'drive', title: 'Drive', url: 'https://drive.google.com', domain: 'drive.google.com' },
-] as const;
-const DOCK_DEFAULT = ['youtube', 'gmail', 'calendar', 'github'];
 
 const STAGE_LABEL: Record<ImportStage, string> = {
   reading: 'Reading',
@@ -65,19 +67,48 @@ const STAGE_LABEL: Record<ImportStage, string> = {
   done: 'Done',
 };
 
-const SWATCH_FAMILIES = ['graphite', 'slate', 'harbor', 'indigo', 'plum', 'rose', 'ember', 'sand', 'pine'];
+/**
+ * Setup's colours: quiet, slightly dusty tones that sit well behind web
+ * pages in light and dark, from neutral to warm.
+ */
+const PALETTE = [
+  { id: 'graphite', name: 'Graphite', hue: 220, sat: 5 },
+  { id: 'fog', name: 'Fog', hue: 208, sat: 20 },
+  { id: 'sage', name: 'Sage', hue: 92, sat: 30 },
+  { id: 'pine', name: 'Pine', hue: 158, sat: 34 },
+  { id: 'lagoon', name: 'Lagoon', hue: 186, sat: 44 },
+  { id: 'cobalt', name: 'Cobalt', hue: 220, sat: 56 },
+  { id: 'iris', name: 'Iris', hue: 252, sat: 42 },
+  { id: 'plum', name: 'Plum', hue: 298, sat: 26 },
+  { id: 'rose', name: 'Rose', hue: 346, sat: 44 },
+  { id: 'clay', name: 'Clay', hue: 16, sat: 46 },
+  { id: 'saffron', name: 'Saffron', hue: 40, sat: 62 },
+] as const;
+const swatchHex = (hue: number, sat: number) => hslToHex(hue, Math.max(8, sat), 52);
 
-/** A site's icon, or its initial on a quiet disc when the icon can't load. */
-const SiteIcon: React.FC<{ domain: string; name: string; size?: number }> = ({ domain, name, size = 20 }) => {
+/** Where a gradient's three colours sit in the theme (as Theme Studio's own). */
+const GRADIENT_POS = [
+  { x: 0.3, y: 0.35 },
+  { x: 0.7, y: 0.4 },
+  { x: 0.5, y: 0.75 },
+];
+
+interface Tint extends WheelColor {
+  /** 0.2 (faint) to 1 (full). */
+  strength: number;
+}
+
+/** A site's icon, or its initial on a quiet square when the icon can't load. */
+const SiteIcon: React.FC<{ domain: string; name: string }> = ({ domain, name }) => {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <span className="ob-monogram" style={{ width: size, height: size, fontSize: size * 0.5 }} aria-hidden="true">
+      <span className="ob-monogram" aria-hidden="true">
         {name.charAt(0)}
       </span>
     );
   }
-  return <img src={favicon(domain)} alt="" width={size} height={size} onError={() => setFailed(true)} draggable={false} />;
+  return <img className="ob-icon-img" src={favicon(domain)} alt="" onError={() => setFailed(true)} draggable={false} />;
 };
 
 function summary(r: ImportReport): string {
@@ -97,17 +128,62 @@ interface ImportJob {
   promise: Promise<void>;
 }
 
+/** on.png's list: an icon, a word in bold, the rest in the body colour. */
+const Points: React.FC<{ items: readonly (readonly [LucideIcon, string, string])[] }> = ({ items }) => (
+  <ul className="ob-points">
+    {items.map(([Icon, word, rest]) => (
+      <li key={word}>
+        <Icon className="ob-point-icon" strokeWidth={1.75} aria-hidden="true" />
+        <span>
+          <strong>{word}</strong> {rest}
+        </span>
+      </li>
+    ))}
+  </ul>
+);
+
+/** A flat, level slider: label, track, value. */
+const Slider: React.FC<{ label: string; value: number; min: number; max: number; dot?: string; onChange: (v: number) => void; tabbable: boolean }> = ({
+  label,
+  value,
+  min,
+  max,
+  dot,
+  onChange,
+  tabbable,
+}) => (
+  <label className="ob-slider">
+    <span className="ob-slider-label">
+      {dot && <i className="ob-slider-dot" style={{ background: dot }} aria-hidden="true" />}
+      {label}
+    </span>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      tabIndex={tabbable ? 0 : -1}
+      onChange={(e) => onChange(Number(e.target.value))}
+      style={{ '--v': (value - min) / (max - min) } as React.CSSProperties}
+    />
+    <output>{value}%</output>
+  </label>
+);
+
 export const Onboarding: React.FC = () => {
   const api = window.serica;
   const [intro, setIntro] = useState(true);
-  const [introMorph, setIntroMorph] = useState(false);
+  // 'update': the first launch after an update plays the opening, then the
+  // release notes; no setup.
+  const [mode, setFlowMode] = useState<'setup' | 'update' | null>(null);
+  const [version, setVersion] = useState('');
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<1 | -1>(1);
   const [leaving, setLeaving] = useState<{ step: Step; dir: 1 | -1 } | null>(null);
   const [finale, setFinale] = useState<'off' | 'in' | 'out'>('off');
+  const [ready, setReady] = useState(false);
   const [mutedUi, setMutedUi] = useState(isMuted());
   const step = STEPS[i];
-  const underlineRef = useRef<HTMLSpanElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // ---- name
@@ -123,21 +199,28 @@ export const Onboarding: React.FC = () => {
 
   // ---- theme
   const osDark = useMemo(() => getOsPrefersDark(), []);
-  const [mode, setMode] = useState<SpaceThemeMode>('dark');
+  const [themeMode, setMode] = useState<SpaceThemeMode>('dark');
   const [family, setFamily] = useState<string>('graphite');
-  const [custom, setCustom] = useState({ hue: 212, sat: 46, strength: 0.58, opacity: 0.86 });
+  const [customKind, setCustomKind] = useState<'solid' | 'gradient'>('solid');
+  const [solid, setSolid] = useState<Tint>({ hue: 212, saturation: 46, strength: 0.6 });
+  const [gradient, setGradient] = useState<Tint[]>([
+    { hue: 214, saturation: 52, strength: 0.7 },
+    { hue: 276, saturation: 40, strength: 0.6 },
+    { hue: 336, saturation: 46, strength: 0.5 },
+  ]);
+  const [handle, setHandle] = useState(0);
   const [spaceIds, setSpaceIds] = useState<string[]>([]);
 
-  // ---- tabs and dock
+  // ---- tabs
   const [tabLayout, setTabLayout] = useState<'sidebar' | 'top'>('sidebar');
-  const [dockOn, setDockOn] = useState(true);
-  const [dockPicks, setDockPicks] = useState<string[]>(DOCK_DEFAULT);
 
   // Show the window once this page has painted (no white flash), and pick up
   // what is needed from the backend.
   useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => void api?.onboardingReady?.()));
     const stopResume = resumeOnInteraction();
+    void (api?.onboardingMode?.() ?? Promise.resolve('setup' as const)).catch(() => 'setup' as const).then((m) => setFlowMode(m));
+    void api?.getUpdateStatus?.().then((u: any) => setVersion(u?.currentVersion ?? '')).catch(() => {});
     void api?.getState?.().then((s: any) => setSpaceIds(Array.isArray(s?.spaces) ? s.spaces.map((sp: any) => sp.id) : []));
     void api?.importSources?.().then((list) => setSources(list ?? []));
     const off = api?.onImportProgress?.(({ stage }) => setJob((j) => (j ? { ...j, stage } : j)));
@@ -148,15 +231,28 @@ export const Onboarding: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- theme: build, apply here at once, save for every space (debounced)
+  // ---- theme: build, apply at once, save for every space (debounced)
+  const dark = themeMode === 'dark' || (themeMode === 'auto' && osDark);
+  const wheelLightness = dark ? 50 : 66;
   const theme: SpaceTheme = useMemo(() => {
-    const dark = mode === 'dark' || (mode === 'auto' && osDark);
-    if (family === 'custom') {
-      return { ...familyTheme(custom.hue, custom.sat, mode, custom.strength, dark), opacity: custom.opacity };
+    if (family === 'custom' && customKind === 'solid') {
+      return familyTheme(solid.hue, solid.saturation, themeMode, solid.strength, dark);
     }
-    const f = FAMILIES.find((x) => x.id === family) ?? FAMILIES[0];
-    return familyTheme(f.hue, f.sat, mode, 0.58, dark);
-  }, [mode, family, custom, osDark]);
+    if (family === 'custom') {
+      // Each colour's strength is how far it stands out from the neutral ground.
+      const ground = dark ? '#0E0F11' : '#F1F0ED';
+      const L = dark ? 22 : 86;
+      return {
+        mode: themeMode,
+        intensity: gradient.reduce((n, g) => n + g.strength, 0) / gradient.length,
+        grain: 0,
+        points: gradient.map((g, k) => ({ color: mixHex(ground, hslToHex(g.hue, g.saturation, L), g.strength), ...GRADIENT_POS[k] })),
+        glow: { style: 'off', color: '#000000', intensity: 0, speed: 0, size: 0 },
+      };
+    }
+    const f = PALETTE.find((x) => x.id === family) ?? PALETTE[0];
+    return familyTheme(f.hue, f.sat, themeMode, 0.58, dark);
+  }, [themeMode, family, customKind, solid, gradient, dark]);
   const palette: ThemePalette = useMemo(() => computeThemePalette(theme, osDark), [theme, osDark]);
   const themeTouched = useRef(false);
   useLayoutEffect(() => {
@@ -167,10 +263,10 @@ export const Onboarding: React.FC = () => {
     const t = window.setTimeout(() => {
       const all = Object.fromEntries(spaceIds.map((id) => [id, theme]));
       void api?.updateSettings?.({ spaceThemes: all });
-      void api?.setThemeMode?.(mode === 'auto' ? 'system' : mode);
+      void api?.setThemeMode?.(themeMode === 'auto' ? 'system' : themeMode);
     }, 220);
     return () => window.clearTimeout(t);
-  }, [theme, mode, spaceIds, api]);
+  }, [theme, themeMode, spaceIds, api]);
   const touchTheme = () => {
     themeTouched.current = true;
   };
@@ -205,7 +301,7 @@ export const Onboarding: React.FC = () => {
 
   const startImport = () => {
     const source = sources?.find((s) => s.id === sourceId);
-    if (!source || job) return;
+    if (!source || source.engine === 'none' || job) return;
     const request = {
       source: source.id,
       profile: profileId || source.profiles[0]?.id || '',
@@ -229,10 +325,6 @@ export const Onboarding: React.FC = () => {
     if (step === 'name') saveName();
     if (step === 'import' && sourceId && !job) startImport();
     if (step === 'tabs') void api?.updateSettings?.({ tabLayout });
-    if (step === 'dock') {
-      const pins = DOCK_SITES.filter((s) => dockPicks.includes(s.id)).map((s) => ({ id: `pin-${s.id}`, title: s.title, url: s.url }));
-      void api?.updateSettings?.({ rightPinsDockVisible: dockOn, pinnedSites: pins });
-    }
     if (step === 'keys') {
       void finish();
       return;
@@ -240,34 +332,44 @@ export const Onboarding: React.FC = () => {
     go(1);
   };
 
+  // The hand-off: the window fills the screen with a soft green-white wash
+  // and says welcome; the browser window opens (maximized) behind it on the
+  // homescreen; this window fades away and closes, and the tour starts.
   const finish = async () => {
     if (finale !== 'off') return;
     setFinale('in');
-    playWelcome();
-    // Whatever was picked is saved before the browser window reads it.
-    const pins = DOCK_SITES.filter((s) => dockPicks.includes(s.id)).map((s) => ({ id: `pin-${s.id}`, title: s.title, url: s.url }));
-    await api?.updateSettings?.({
-      tabLayout,
-      rightPinsDockVisible: dockOn,
-      pinnedSites: pins,
-      spaceThemes: Object.fromEntries(spaceIds.map((id) => [id, theme])),
-      setupVersion: SETUP_VERSION,
-      onboardingCompleted: true,
-    });
-    const hold = new Promise((r) => window.setTimeout(r, 2300));
+    if (mode === 'setup') {
+      void api?.onboardingWindow?.('fullscreen');
+      // Whatever was picked is saved before the browser window reads it.
+      await api?.updateSettings?.({
+        tabLayout,
+        spaceThemes: Object.fromEntries(spaceIds.map((id) => [id, theme])),
+        setupVersion: SETUP_VERSION,
+        onboardingCompleted: true,
+      });
+    }
+    const hold = new Promise((r) => window.setTimeout(r, mode === 'setup' ? 2200 : 200));
     await Promise.all([hold, job?.promise]);
+    await api?.onboardingFinish?.().catch(() => undefined);
     setFinale('out');
-    window.setTimeout(() => void api?.onboardingFinish?.(), 700);
+    window.setTimeout(() => void api?.onboardingWindow?.('close'), 520);
   };
 
   // Keyboard: Enter continues, Escape/Alt+Left goes back.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (intro || finale !== 'off') return;
+      if (mode === 'update') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void finish();
+        }
+        return;
+      }
       const t = e.target as HTMLElement;
-      // Enter moves on from anywhere except another button (Back, a chip, a
-      // card), which keeps its own meaning.
-      const otherButton = t.closest('button, [role="slider"]') && !t.closest('.ob-btn.primary');
+      // Enter moves on from anywhere except another button (Back, a choice,
+      // a swatch), which keeps its own meaning.
+      const otherButton = t.closest('button, [role="slider"], input[type="range"]') && !t.closest('.ob-next');
       if (e.key === 'Enter' && !otherButton && !e.repeat) {
         e.preventDefault();
         next();
@@ -280,11 +382,11 @@ export const Onboarding: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Focus the first control of each step.
+  // Focus the name field when its step shows.
   useEffect(() => {
-    if (intro) return;
+    if (!ready || mode !== 'setup') return;
     if (step === 'name') nameInputRef.current?.focus();
-  }, [step, intro]);
+  }, [step, ready, mode]);
 
   const toggleMute = () => {
     setMuted(!mutedUi);
@@ -297,12 +399,20 @@ export const Onboarding: React.FC = () => {
     switch (s) {
       case 'name':
         return (
-          <section className={`ob-page ob-name${intro && !introMorph ? ' is-pre' : ''}`} aria-labelledby="ob-h-name">
+          <section className="ob-page" aria-labelledby="ob-h-name">
             <h1 id="ob-h-name" className="ob-title">
-              What should we call you?
+              Welcome to Serica
             </h1>
-            <label className="ob-name-field">
-              <span className="sr-only">Your name</span>
+            <p className="ob-sub light">The browser that’s open source, local-first, lightweight and bloat-free.</p>
+            <Points
+              items={[
+                [ShieldCheck, 'Private', 'by default, with trackers and ads blocked by Serica Shields.'],
+                [HardDrive, 'Local', `first: history, passwords and settings stay on ${THIS_COMPUTER}.`],
+                [Feather, 'Light', 'on memory, with tabs that sleep while you’re away.'],
+              ]}
+            />
+            <label className="ob-field">
+              <span className="ob-q">What should We call You?</span>
               <input
                 ref={nameInputRef}
                 type="text"
@@ -310,12 +420,11 @@ export const Onboarding: React.FC = () => {
                 maxLength={40}
                 spellCheck={false}
                 autoComplete="given-name"
-                placeholder="Your first name"
+                placeholder="Your name"
                 onChange={(e) => setName(e.target.value)}
               />
-              <span ref={underlineRef} className="ob-name-line" aria-hidden="true" />
             </label>
-            <p className="ob-sub">Stored only on {THIS_COMPUTER}. No account required.</p>
+            <p className="ob-note">Kept only on {THIS_COMPUTER}. No account needed.</p>
           </section>
         );
 
@@ -324,38 +433,46 @@ export const Onboarding: React.FC = () => {
         return (
           <section className="ob-page" aria-labelledby="ob-h-import">
             <h1 id="ob-h-import" className="ob-title">
-              {firstName ? `${firstName}, bring your stuff over` : 'Bring your stuff over'}
+              {firstName ? `${firstName}, Bring Your Stuff Over` : 'Bring Your Stuff Over'}
             </h1>
-            <p className="ob-sub">Pick the browser you’ve been using. Serica copies what you choose; the other browser stays exactly as it is.</p>
+            <p className="ob-sub">
+              Pick the browser you’ve been using. Serica copies <strong>bookmarks</strong>, <strong>history</strong> and <strong>passwords</strong>; the other browser stays as it is.
+            </p>
             {sources === null ? (
-              <p className="ob-quiet">
-                <Loader2 size={14} className="ob-spin" aria-hidden="true" /> Looking for browsers on {THIS_COMPUTER}…
+              <p className="ob-sub">
+                <Loader2 className="ob-spin ob-inline-icon" aria-hidden="true" /> Looking for browsers on {THIS_COMPUTER}…
               </p>
             ) : sources.length === 0 ? (
-              <p className="ob-quiet">No other browsers here. You can bring a passwords file over later in Settings.</p>
+              <p className="ob-sub">No other browsers on {THIS_COMPUTER}. You can bring a passwords file over later in Settings › General.</p>
             ) : (
               <>
-                <div className="ob-sources" role="radiogroup" aria-label="Browser to copy from">
-                  {sources.map((src, k) => {
+                <div className="ob-choices grid" role="radiogroup" aria-label="Browser to copy from">
+                  {sources.map((src) => {
                     const on = src.id === sourceId;
+                    const empty = src.engine === 'none';
                     return (
                       <button
                         key={src.id}
                         type="button"
                         role="radio"
                         aria-checked={on}
-                        disabled={!!job}
-                        className={`ob-source${on ? ' on' : ''}`}
-                        style={{ '--k': k } as React.CSSProperties}
+                        disabled={!!job || empty}
+                        className={`ob-choice${on ? ' on' : ''}`}
+                        title={empty ? `${src.name} is installed but has nothing to copy yet` : undefined}
                         onClick={() => {
                           setSourceId(on ? null : src.id);
                           setProfileId(src.profiles[0]?.id ?? '');
                         }}
                       >
-                        <SiteIcon domain={BROWSER_SITE[src.id] ?? `${src.id}.com`} name={src.name} size={28} />
-                        <span>{src.name}</span>
-                        <span className="ob-source-check" aria-hidden="true">
-                          <Check size={12} strokeWidth={2.6} />
+                        <span className="ob-choice-icon">
+                          <SiteIcon domain={BROWSER_SITE[src.id] ?? `${src.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`} name={src.name} />
+                        </span>
+                        <span className="ob-choice-text">
+                          <strong>{src.name}</strong>
+                          {empty && <span>Nothing to copy yet</span>}
+                        </span>
+                        <span className="ob-tick" aria-hidden="true">
+                          <Check strokeWidth={3} />
                         </span>
                       </button>
                     );
@@ -388,12 +505,13 @@ export const Onboarding: React.FC = () => {
                         type="button"
                         aria-pressed={what[k]}
                         disabled={!!job}
+                        tabIndex={source ? 0 : -1}
                         className={`ob-chip${what[k] ? ' on' : ''}`}
-                        onClick={() => {
-                          setWhat({ ...what, [k]: !what[k] });
-                        }}
+                        onClick={() => setWhat({ ...what, [k]: !what[k] })}
                       >
-                        {what[k] && <Check size={12} strokeWidth={2.4} aria-hidden="true" />}
+                        <span className="ob-chip-box" aria-hidden="true">
+                          {what[k] && <Check strokeWidth={3} />}
+                        </span>
                         {label}
                       </button>
                     ))}
@@ -401,218 +519,205 @@ export const Onboarding: React.FC = () => {
                 </div>
               </>
             )}
+            {sources !== null && sources.length > 0 && <p className="ob-sub">Everything is copied on {THIS_COMPUTER}. Nothing is uploaded, and you can bring more over later from Settings › General.</p>}
           </section>
         );
       }
-
-      case 'theme':
-        return (
-          <section className="ob-page ob-theme" aria-labelledby="ob-h-theme">
-            <div className="ob-theme-text">
-              <h1 id="ob-h-theme" className="ob-title">
-                Choose a colour
-              </h1>
-              <p className="ob-sub">Graphite keeps everything neutral. Each space can have a colour of its own later.</p>
-              <div className="ob-seg" role="radiogroup" aria-label="Appearance">
-                {(
-                  [
-                    ['dark', 'Dark'],
-                    ['light', 'Light'],
-                    ['auto', IS_MAC ? 'Match macOS' : 'Match Windows'],
-                  ] as const
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === m}
-                    className={mode === m ? 'on' : ''}
-                    onClick={() => {
-                      touchTheme();
-                      setMode(m);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-                <span className="ob-seg-pill" style={{ '--i': ['dark', 'light', 'auto'].indexOf(mode) } as React.CSSProperties} aria-hidden="true" />
-              </div>
-              <div className="ob-swatches" role="radiogroup" aria-label="Colour">
-                {SWATCH_FAMILIES.map((id) => {
-                  const f = FAMILIES.find((x) => x.id === id)!;
-                  const on = family === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      aria-label={f.name}
-                      title={f.name}
-                      className={`ob-swatch${on ? ' on' : ''}`}
-                      style={{ '--sw': hslToHex(f.hue, Math.max(8, f.sat), 52) } as React.CSSProperties}
-                      onClick={() => {
-                        touchTheme();
-                        setFamily(id);
-                      }}
-                    />
-                  );
-                })}
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={family === 'custom'}
-                  aria-label="Custom colour"
-                  title="Custom"
-                  className={`ob-swatch custom${family === 'custom' ? ' on' : ''}`}
-                  onClick={() => {
-                    touchTheme();
-                    setFamily('custom');
-                  }}
-                />
-              </div>
-              <div className={`ob-custom${family === 'custom' ? ' open' : ''}`} aria-hidden={family !== 'custom'}>
-                <div className="ob-custom-inner">
-                  <ColorWheel
-                    hue={custom.hue}
-                    saturation={custom.sat}
-                    size={148}
-                    lightness={mode === 'light' || (mode === 'auto' && !osDark) ? 70 : 50}
-                    onChange={(h, s) => {
-                      touchTheme();
-                      setCustom({ ...custom, hue: h, sat: s });
-                    }}
-                  />
-                  <div className="ob-sliders">
-                    <label className="ob-slider">
-                      <span>
-                        Strength <output>{Math.round(custom.strength * 100)}%</output>
-                      </span>
-                      <input
-                        type="range"
-                        min={20}
-                        max={95}
-                        value={Math.round(custom.strength * 100)}
-                        tabIndex={family === 'custom' ? 0 : -1}
-                        onChange={(e) => {
-                          touchTheme();
-                          setCustom({ ...custom, strength: Number(e.target.value) / 100 });
-                        }}
-                        style={{ '--v': (custom.strength * 100 - 20) / 75 } as React.CSSProperties}
-                      />
-                    </label>
-                    <label className="ob-slider">
-                      <span>
-                        Opacity <output>{Math.round(custom.opacity * 100)}%</output>
-                      </span>
-                      <input
-                        type="range"
-                        min={55}
-                        max={100}
-                        value={Math.round(custom.opacity * 100)}
-                        tabIndex={family === 'custom' ? 0 : -1}
-                        onChange={(e) => {
-                          touchTheme();
-                          setCustom({ ...custom, opacity: Number(e.target.value) / 100 });
-                        }}
-                        style={{ '--v': (custom.opacity * 100 - 55) / 45 } as React.CSSProperties}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <Preview palette={palette} layout={tabLayout} />
-          </section>
-        );
 
       case 'tabs':
         return (
           <section className="ob-page" aria-labelledby="ob-h-tabs">
             <h1 id="ob-h-tabs" className="ob-title">
-              Where should tabs live?
+              Tabs, As Per Your Taste
             </h1>
-            <p className="ob-sub">Down the side keeps long titles readable. Across the top is what most browsers do. Switch any time in Settings › Appearance.</p>
-            <div className="ob-ways" role="radiogroup" aria-label="Tabs">
+            <p className="ob-sub">Pick where your tabs sit. You can switch any time in Settings › Appearance.</p>
+            <div className="ob-choices" role="radiogroup" aria-label="Tabs">
               {(
                 [
-                  ['sidebar', 'Sidebar'],
-                  ['top', 'Across the top'],
+                  ['sidebar', 'Tabs on the side', 'Long titles stay readable, and spaces sit right beside them.', PanelLeft],
+                  ['top', 'Tabs on top', 'A row across the top of the window, like most browsers.', PanelTop],
                 ] as const
-              ).map(([id, label]) => {
+              ).map(([id, label, text, Icon]) => {
                 const on = tabLayout === id;
                 return (
+                  <button key={id} type="button" role="radio" aria-checked={on} className={`ob-choice tall${on ? ' on' : ''}`} onClick={() => setTabLayout(id)}>
+                    <span className="ob-choice-icon">
+                      <Icon strokeWidth={1.75} aria-hidden="true" />
+                    </span>
+                    <span className="ob-choice-text">
+                      <strong>{label}</strong>
+                      <span>{text}</span>
+                    </span>
+                    <span className="ob-tick" aria-hidden="true">
+                      <Check strokeWidth={3} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <Points
+              items={[
+                [Layers, 'Spaces', 'keep work and home apart, each with tabs of its own.'],
+                [Pin, 'Pinned', 'tabs stay where you put them, across restarts.'],
+              ]}
+            />
+          </section>
+        );
+
+      case 'theme': {
+        const custom = family === 'custom';
+        const tints = customKind === 'solid' ? [solid] : gradient;
+        return (
+          <section className="ob-page" aria-labelledby="ob-h-theme">
+            <h1 id="ob-h-theme" className="ob-title">
+              Choose a colour
+            </h1>
+            <p className="ob-sub">It tints the sidebar and the new tab page. Each space can have a colour of its own later.</p>
+            <div className="ob-seg three" role="radiogroup" aria-label="Appearance">
+              {(
+                [
+                  ['dark', 'Dark'],
+                  ['light', 'Light'],
+                  ['auto', IS_MAC ? 'Match macOS' : 'Match Windows'],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={themeMode === m}
+                  className={themeMode === m ? 'on' : ''}
+                  onClick={() => {
+                    touchTheme();
+                    setMode(m);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="ob-seg-pill" style={{ '--i': ['dark', 'light', 'auto'].indexOf(themeMode) } as React.CSSProperties} aria-hidden="true" />
+            </div>
+            <div className="ob-swatches" role="radiogroup" aria-label="Colour">
+              {PALETTE.map((f) => {
+                const on = family === f.id;
+                return (
                   <button
-                    key={id}
+                    key={f.id}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    className={`ob-way${on ? ' on' : ''}`}
+                    aria-label={f.name}
+                    title={f.name}
+                    className={`ob-swatch${on ? ' on' : ''}`}
+                    style={{ '--sw': swatchHex(f.hue, f.sat) } as React.CSSProperties}
                     onClick={() => {
-                      setTabLayout(id);
+                      touchTheme();
+                      setFamily(f.id);
                     }}
-                  >
-                    <Wireframe layout={id} />
-                    <span className="ob-way-label">{label}</span>
-                  </button>
+                  />
                 );
               })}
-            </div>
-          </section>
-        );
-
-      case 'dock':
-        return (
-          <section className="ob-page" aria-labelledby="ob-h-dock">
-            <h1 id="ob-h-dock" className="ob-title">
-              Sites you open all day
-            </h1>
-            <p className="ob-sub">A small dock on the right edge keeps them one click away. On websites it tucks itself in until you move to the edge.</p>
-            <label className="ob-toggle">
-              <span>Show the dock</span>
               <button
                 type="button"
-                role="switch"
-                aria-checked={dockOn}
-                className={`ob-switch${dockOn ? ' on' : ''}`}
+                role="radio"
+                aria-checked={custom}
+                aria-label="Custom colour"
+                title="Custom"
+                className={`ob-swatch custom${custom ? ' on' : ''}`}
                 onClick={() => {
-                  setDockOn(!dockOn);
+                  touchTheme();
+                  setFamily('custom');
                 }}
-              >
-                <span aria-hidden="true" />
-              </button>
-            </label>
-            <div className={`ob-sites${dockOn ? '' : ' off'}`} role="group" aria-label="Sites in the dock">
-              {DOCK_SITES.map((s, k) => {
-                const on = dockPicks.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-pressed={on}
-                    disabled={!dockOn}
-                    className={`ob-site${on ? ' on' : ''}`}
-                    style={{ '--k': k } as React.CSSProperties}
-                    onClick={() => {
-                      setDockPicks(on ? dockPicks.filter((x) => x !== s.id) : [...dockPicks, s.id]);
-                    }}
-                  >
-                    <SiteIcon domain={s.domain} name={s.title} size={18} />
-                    <span>{s.title}</span>
-                  </button>
-                );
-              })}
+              />
+            </div>
+            <div className={`ob-custom${custom ? ' open' : ''}`} aria-hidden={!custom}>
+              <div className="ob-custom-inner">
+                <ColorWheel
+                  colors={tints}
+                  active={customKind === 'solid' ? 0 : handle}
+                  size={Math.round(80 * 0.68 * Math.min(window.innerWidth / 539, window.innerHeight / 313))}
+                  lightness={wheelLightness}
+                  onActiveChange={setHandle}
+                  onChange={(k, h, sat) => {
+                    touchTheme();
+                    if (customKind === 'solid') setSolid({ ...solid, hue: h, saturation: sat });
+                    else setGradient(gradient.map((g, j) => (j === k ? { ...g, hue: h, saturation: sat } : g)));
+                  }}
+                />
+                <div className="ob-custom-side">
+                  <div className="ob-seg two" role="radiogroup" aria-label="Kind of colour">
+                    {(
+                      [
+                        ['solid', 'Solid'],
+                        ['gradient', 'Gradient'],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        role="radio"
+                        aria-checked={customKind === k}
+                        tabIndex={custom ? 0 : -1}
+                        className={customKind === k ? 'on' : ''}
+                        onClick={() => {
+                          touchTheme();
+                          setCustomKind(k);
+                          setHandle(0);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <span className="ob-seg-pill" style={{ '--i': customKind === 'solid' ? 0 : 1 } as React.CSSProperties} aria-hidden="true" />
+                  </div>
+                  <div className="ob-sliders">
+                    {customKind === 'solid' ? (
+                      <Slider
+                        label="Strength"
+                        value={Math.round(solid.strength * 100)}
+                        min={20}
+                        max={100}
+                        tabbable={custom}
+                        onChange={(v) => {
+                          touchTheme();
+                          setSolid({ ...solid, strength: v / 100 });
+                        }}
+                      />
+                    ) : (
+                      gradient.map((g, k) => (
+                        <Slider
+                          key={k}
+                          label={`Colour ${k + 1}`}
+                          dot={hslToHex(g.hue, g.saturation, wheelLightness)}
+                          value={Math.round(g.strength * 100)}
+                          min={20}
+                          max={100}
+                          tabbable={custom}
+                          onChange={(v) => {
+                            touchTheme();
+                            setHandle(k);
+                            setGradient(gradient.map((x, j) => (j === k ? { ...x, strength: v / 100 } : x)));
+                          }}
+                        />
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
         );
+      }
 
       case 'keys':
         return (
-          <section className="ob-page ob-page-wide" aria-labelledby="ob-h-keys">
+          <section className="ob-page wide" aria-labelledby="ob-h-keys">
             <h1 id="ob-h-keys" className="ob-title">
               A few keys worth learning
             </h1>
-            <p className="ob-sub">The rest are in Settings › Keyboard &amp; Mouse. Press Enter when you’re ready.</p>
+            <p className="ob-sub">
+              The rest are in <strong>Settings › Keyboard &amp; Mouse</strong>. Press Enter when you’re ready.
+            </p>
             <dl className="ob-keys">
               {(
                 [
@@ -625,8 +730,8 @@ export const Onboarding: React.FC = () => {
                   [[MOD, '⇧', 'A'], 'Ask about the page you’re on'],
                   [[MOD, ','], 'Settings'],
                 ] as const
-              ).map(([keys, label], k) => (
-                <div key={label} className="ob-key" style={{ '--k': k } as React.CSSProperties}>
+              ).map(([keys, label]) => (
+                <div key={label} className="ob-key">
                   <dt>
                     {keys.map((c) => (
                       <kbd key={c}>{c}</kbd>
@@ -643,7 +748,7 @@ export const Onboarding: React.FC = () => {
 
   const importPill = job && (
     <div className={`ob-job${job.stage === 'done' ? ' done' : ''}${job.error ? ' failed' : ''}`} role="status" aria-live="polite">
-      {job.stage === 'done' ? <Check size={13} strokeWidth={2.4} aria-hidden="true" /> : <Loader2 size={13} className="ob-spin" aria-hidden="true" />}
+      {job.stage === 'done' ? <Check className="ob-inline-icon" strokeWidth={2.4} aria-hidden="true" /> : <Loader2 className="ob-spin ob-inline-icon" aria-hidden="true" />}
       <span>
         {job.error
           ? job.error
@@ -654,80 +759,112 @@ export const Onboarding: React.FC = () => {
     </div>
   );
 
-  const continueLabel =
-    step === 'import'
-      ? sourceId && !job
-        ? `Copy from ${sources?.find((s) => s.id === sourceId)?.name ?? ''}`
-        : job
-          ? 'Continue'
-          : 'Skip'
-      : step === 'keys'
-        ? 'Start browsing'
-        : 'Continue';
+  const nextLabel = mode === 'update' || step === 'keys' ? 'Start browsing' : 'Continue';
+  const notes = notesFor(version || '0.6.0');
+  const showPreview = mode === 'update' || step !== 'keys';
 
   return (
-    <div className={`ob${IS_MAC ? ' mac' : ' win'}${finale !== 'off' ? ` finale-${finale}` : ''}`}>
+    <div className={`ob${IS_MAC ? ' mac' : ' win'}${ready ? ' ready' : ''}${finale !== 'off' ? ` finale-${finale}` : ''}${showPreview ? '' : ' no-preview'}`}>
       <header
         className="ob-bar"
         onPointerDown={(e) => {
           if (e.button === 0 && !(e.target as HTMLElement).closest('button')) void api?.onboardingWindow?.('drag');
         }}
       >
-        <div className="ob-wctl" role="group" aria-label="Window">
-          <button type="button" className="ob-wbtn close" aria-label="Close" title="Close" onClick={() => void api?.onboardingWindow?.('close')}>
-            <X size={13} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <button type="button" className="ob-wbtn min" aria-label="Minimize" title="Minimize" onClick={() => void api?.onboardingWindow?.('minimize')}>
-            <Minus size={13} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </div>
-        <button type="button" className="ob-mute" aria-pressed={mutedUi} aria-label={mutedUi ? 'Turn sound on' : 'Turn sound off'} title={mutedUi ? 'Sound off' : 'Sound on'} onClick={toggleMute}>
-          {mutedUi ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
-        </button>
-      </header>
-
-      <main className="ob-stage">
-        {leaving && (
-          <div key={`leave-${leaving.step}`} className={`ob-slot leave ${leaving.dir > 0 ? 'fwd' : 'back'}`} aria-hidden="true">
-            {page(leaving.step)}
+        {mode === 'setup' && (
+          <div className="ob-meter" role="progressbar" aria-label="Setup" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={i + 1}>
+            <span style={{ transform: `scaleX(${(i + 1) / STEPS.length})` }} />
           </div>
         )}
-        <div key={step} className={`ob-slot enter ${dir > 0 ? 'fwd' : 'back'}${intro ? ' first' : ''}`}>
-          {page(step)}
-        </div>
-      </main>
-
-      <footer className={`ob-foot${intro && !introMorph ? ' is-pre' : ''}`}>
-        <ol className="ob-progress" aria-label={`Step ${i + 1} of ${STEPS.length}`}>
-          {STEPS.map((s, k) => (
-            <li key={s} className={k === i ? 'on' : k < i ? 'done' : ''} />
-          ))}
-        </ol>
-        {importPill}
-        <span className="ob-spacer" />
-        {i > 0 && (
-          <button type="button" className="ob-btn quiet" onClick={() => go(-1)}>
-            <ArrowLeft size={14} aria-hidden="true" /> Back
+        <div className="ob-wctl" role="group" aria-label="Window">
+          <button type="button" className="ob-wbtn" aria-pressed={mutedUi} aria-label={mutedUi ? 'Turn sound on' : 'Turn sound off'} title={mutedUi ? 'Sound off' : 'Sound on'} onClick={toggleMute}>
+            {mutedUi ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
           </button>
-        )}
-        <button type="button" className={`ob-btn ${continueLabel === 'Skip' ? 'quiet strong' : 'primary'}`} disabled={!canContinue} onClick={next}>
-          {continueLabel}
-        </button>
-      </footer>
+          <button type="button" className="ob-wbtn" aria-label="Minimize" title="Minimize" onClick={() => void api?.onboardingWindow?.('minimize')}>
+            <Minus aria-hidden="true" />
+          </button>
+          <button type="button" className="ob-wbtn close" aria-label="Close" title="Close" onClick={() => void api?.onboardingWindow?.('close')}>
+            <X aria-hidden="true" />
+          </button>
+        </div>
+      </header>
 
-      <Cinematic
-        target={underlineRef}
-        playing={intro}
-        onMorph={() => setIntroMorph(true)}
-        onDone={() => {
-          setIntro(false);
-          nameInputRef.current?.focus();
-        }}
-      />
+      {mode && (
+        <div className="ob-body" aria-hidden={!ready}>
+          <main className="ob-stage">
+            {mode === 'update' ? (
+              <div className="ob-slot">
+                <section className="ob-page ob-notes" aria-labelledby="ob-h-notes">
+                  <h1 id="ob-h-notes" className="ob-title">
+                    What’s new in Serica {notes.version}
+                  </h1>
+                  <ul className="ob-note-list">
+                    {notes.notes.map((n) => (
+                      <li key={n.title}>
+                        <strong>{n.title}</strong>
+                        <p>{n.text}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            ) : (
+              <>
+                {leaving && (
+                  <div key={`leave-${leaving.step}`} className={`ob-slot leave ${leaving.dir > 0 ? 'fwd' : 'back'}`} aria-hidden="true">
+                    {page(leaving.step)}
+                  </div>
+                )}
+                <div key={step} className={`ob-slot enter ${dir > 0 ? 'fwd' : 'back'}`}>
+                  {page(step)}
+                </div>
+              </>
+            )}
+          </main>
+          <footer className="ob-foot">
+            <button type="button" className="ob-next" disabled={mode === 'setup' && !canContinue} onClick={() => (mode === 'update' ? void finish() : next())}>
+              <span>{nextLabel}</span>
+              <CornerDownLeft className="ob-next-icon" strokeWidth={2} aria-hidden="true" />
+            </button>
+            {mode === 'setup' && i > 0 && (
+              <button type="button" className="ob-back" onClick={() => go(-1)}>
+                <ArrowLeft className="ob-inline-icon" aria-hidden="true" /> Back
+              </button>
+            )}
+            {mode === 'setup' && importPill}
+          </footer>
+          <LivePreview
+            palette={palette}
+            layout={tabLayout}
+            greeting={mode === 'update' ? 'Welcome back' : greetingFor(firstName)}
+            focus={mode === 'update' ? 'home' : step}
+            shown={showPreview}
+          />
+        </div>
+      )}
+
+      {intro && (
+        <Intro
+          sound={!mutedUi}
+          onLeave={() => setReady(true)}
+          onDone={() => {
+            setIntro(false);
+            setReady(true);
+          }}
+        />
+      )}
 
       {finale !== 'off' && (
-        <div className="ob-finale" aria-live="polite">
-          <p className="ob-finale-word">Welcome to Serica{firstName ? `, ${firstName}` : ''}</p>
+        <div className={`ob-finale${mode === 'setup' ? ' calm' : ''}`} aria-live="polite">
+          {mode === 'setup' && (
+            <div className="ob-finale-wash" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+          )}
+          {mode === 'setup' && <p className="ob-finale-word">Welcome to Serica{firstName ? `, ${firstName}` : ''}</p>}
           {job && job.stage !== 'done' && <p className="ob-finale-note">Finishing the copy from {job.source.name}…</p>}
         </div>
       )}
@@ -735,10 +872,20 @@ export const Onboarding: React.FC = () => {
   );
 };
 
-/** A small, restrained preview of the chosen colours: a window with a sidebar and a page. */
-const Preview: React.FC<{ palette: ThemePalette; layout: 'sidebar' | 'top' }> = ({ palette, layout }) => (
+/**
+ * The right-hand pane: Serica as it will look, drawn from the choices on the
+ * left (colours, where tabs live, the greeting with your name). The part a
+ * step is about is brought forward.
+ */
+const LivePreview: React.FC<{
+  palette: ThemePalette;
+  layout: 'sidebar' | 'top';
+  greeting: string;
+  focus: Step | 'home';
+  shown: boolean;
+}> = ({ palette, layout, greeting, focus, shown }) => (
   <div
-    className={`ob-preview ${layout}`}
+    className={`ob-live ${layout} focus-${focus}${shown ? '' : ' hidden'}`}
     aria-hidden="true"
     style={
       {
@@ -748,50 +895,43 @@ const Preview: React.FC<{ palette: ThemePalette; layout: 'sidebar' | 'top' }> = 
         '--pv-fg': palette.fg,
         '--pv-muted': palette.fgFaint,
         '--pv-line': palette.border,
-        '--pv-c1': palette.backdropC1,
-        '--pv-c2': palette.backdropC2,
+        '--pv-accent': palette.accent,
       } as React.CSSProperties
     }
   >
-    <div className="pv-side">
-      <i className="on" />
-      <i />
-      <i />
-      <i />
-    </div>
-    <div className="pv-page">
-      <b />
-      <i />
-      <i />
-      <i className="short" />
+    <div className="pv-window">
+      <div className="pv-top">
+        <span className="pv-dots">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="pv-tabs">
+          <b className="on" />
+          <b />
+          <b />
+        </span>
+      </div>
+      <div className="pv-body">
+        <div className="pv-side">
+          <span className="pv-url" />
+          <i className="on" />
+          <i />
+          <i />
+          <i className="short" />
+          <span className="pv-label" />
+          <i />
+          <i className="short" />
+        </div>
+        <div className="pv-page">
+          <p className="pv-greeting">{greeting}</p>
+          <span className="pv-search">
+            <i />
+          </span>
+        </div>
+      </div>
     </div>
   </div>
-);
-
-/** The two tab layouts as small line drawings. */
-const Wireframe: React.FC<{ layout: 'sidebar' | 'top' }> = ({ layout }) => (
-  <svg className="ob-wire" viewBox="0 0 240 150" aria-hidden="true">
-    <rect className="w-frame" x="0.5" y="0.5" width="239" height="149" rx="10" />
-    {layout === 'sidebar' ? (
-      <>
-        <rect className="w-panel" x="8" y="8" width="58" height="134" rx="6" />
-        <rect className="w-on" x="14" y="16" width="46" height="9" rx="3" />
-        {[32, 46, 60, 74].map((y) => (
-          <rect key={y} className="w-row" x="14" y={y} width={y === 74 ? 30 : 42} height="6" rx="3" />
-        ))}
-        <rect className="w-page" x="72" y="8" width="160" height="134" rx="6" />
-      </>
-    ) : (
-      <>
-        <circle className="w-on" cx="16" cy="15" r="5" />
-        <rect className="w-row" x="28" y="11" width="28" height="8" rx="4" />
-        <path className="w-tab" d="M62 24 q4 0 4 -4 v-6 q0 -5 5 -5 h52 q5 0 5 5 v6 q0 4 4 4 z" />
-        <rect className="w-row" x="140" y="12" width="36" height="6" rx="3" />
-        <rect className="w-tool" x="8" y="24" width="224" height="14" rx="0" />
-        <rect className="w-page" x="8" y="42" width="224" height="100" rx="6" />
-      </>
-    )}
-  </svg>
 );
 
 export default Onboarding;

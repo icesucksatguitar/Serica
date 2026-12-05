@@ -1,8 +1,8 @@
 // Profile data model persisted in `userData/serica-data/profiles.json`.
 // Pure types: no Electron imports, so tests and pure modules can use them.
 //
-// App-wide UI preferences (sidebar expanded/auto-hide, RightPinsDock
-// visibility, archive interval) are NOT stored here. They live in the
+// App-wide UI preferences (sidebar expanded/auto-hide,
+// archive interval) are NOT stored here. They live in the
 // settings object (`src/main/settings.ts`), so each value has one home.
 
 /** Bump when the `ProfilesFile` shape changes; migration skips when equal. */

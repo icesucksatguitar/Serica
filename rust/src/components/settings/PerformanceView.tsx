@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react';
 import type { BrowserMetrics, BrowserSettings, PerformanceStatus, ProcessMetric } from '../../types';
 import type { PreloadMode, TabSleepMinutes } from '../../shared/settings';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { splitHighlightSegments } from './settingsData';
+import { ActivityChart, getHistory, pushSample, toSample, type ActivitySample } from './ActivityChart';
 
 interface PerformanceViewProps {
   active: boolean;
@@ -66,12 +67,14 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
 }) => {
   const H = (text: string) => <HighlightText text={text} query={query} />;
   const [metrics, setMetrics] = useState<BrowserMetrics | null>(null);
-  const [historyMb, setHistoryMb] = useState<number[]>([]);
+  const [samples, setSamples] = useState<ActivitySample[]>(getHistory);
   const [perfStatus, setPerfStatus] = useState<PerformanceStatus | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>('memoryMb');
   const [sortDesc, setSortDesc] = useState(true);
   const [neverSiteDraft, setNeverSiteDraft] = useState('');
   const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
+  const [freeResult, setFreeResult] = useState<string | null>(null);
+  const [freeing, setFreeing] = useState(false);
   const [initialSmooth] = useState<boolean>(() => settings.smoothScrolling !== false);
 
   const visibleRef = useRef(true);
@@ -82,7 +85,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
       const m = await window.serica?.getBrowserMetrics?.();
       if (m) {
         setMetrics(m);
-        setHistoryMb((prev) => [...prev.slice(-29), m.totalMemoryMb]);
+        setSamples(pushSample(toSample(m, Date.now())));
       }
     } catch {
       // ignore transient IPC error during close
@@ -99,7 +102,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
       if (visibleRef.current && document.visibilityState !== 'hidden') {
         void pollMetrics();
       }
-    }, 2000);
+    }, 1000);
 
     const onVis = () => {
       visibleRef.current = document.visibilityState !== 'hidden';
@@ -153,22 +156,6 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
   const hwNeedsRelaunch =
     perfStatus !== null && (settings.hardwareAcceleration !== false) !== perfStatus.hardwareAcceleration;
   const smoothNeedsRelaunch = (settings.smoothScrolling !== false) !== initialSmooth;
-
-  const sparklinePoints = useMemo(() => {
-    if (historyMb.length < 2) return '';
-    const w = 200;
-    const h = 24;
-    const max = Math.max(...historyMb, 1);
-    const min = Math.min(...historyMb) * 0.9;
-    const span = Math.max(1, max - min);
-    return historyMb
-      .map((v, i) => {
-        const x = (i / (historyMb.length - 1)) * w;
-        const y = h - ((v - min) / span) * (h - 4) - 2;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-  }, [historyMb]);
 
   const sleepVal = (SLEEP_CHOICES.find((c) => c.value === settings.tabSleepMinutes)?.value ?? 60) as TabSleepMinutes;
 
@@ -266,6 +253,38 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
               </ul>
             )}
           </div>
+          <div className="set-row">
+            <div className="set-row-text">
+              <div className="set-row-label">Free memory now</div>
+              <div className="set-row-desc">
+                {freeResult ?? 'Puts every background tab to sleep right away. Pinned tabs, tabs playing media and the sites above stay awake.'}
+              </div>
+            </div>
+            <div className="set-row-control">
+              <button
+                type="button"
+                className="set-btn"
+                disabled={freeing}
+                onClick={async () => {
+                  setFreeing(true);
+                  try {
+                    const r = await window.serica?.zenOptimize?.();
+                    const n = Number(r?.sleepingCount ?? 0);
+                    setFreeResult(
+                      n > 0
+                        ? `Put ${n} tab${n === 1 ? '' : 's'} to sleep, about ${Math.round(Number(r?.memorySavedMb ?? 0))} MB freed.`
+                        : 'Nothing to free: no background tab could sleep.'
+                    );
+                    window.setTimeout(() => void pollMetrics(), 600);
+                  } finally {
+                    setFreeing(false);
+                  }
+                }}
+              >
+                {freeing ? 'Freeing…' : 'Free memory'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -273,24 +292,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
         <div className="set-group">
           <h2 className="set-group-title">Live browser activity</h2>
           <div className="set-row set-row-col">
-            <div className="set-metrics-bar">
-              <div className="set-metric-summary">
-                <span>
-                  Total memory:{' '}
-                  <strong className="set-mono">{metrics ? `${metrics.totalMemoryMb.toFixed(1)} MB` : '—'}</strong>
-                </span>
-                <span className="set-sep" aria-hidden="true">·</span>
-                <span>
-                  CPU:{' '}
-                  <strong className="set-mono">{metrics ? `${metrics.totalCpuPct.toFixed(1)}%` : '—'}</strong>
-                </span>
-              </div>
-              {sparklinePoints && (
-                <svg className="set-sparkline" viewBox="0 0 200 24" width={200} height={24} aria-hidden="true">
-                  <polyline fill="none" stroke="var(--accent)" strokeWidth="1.5" points={sparklinePoints} />
-                </svg>
-              )}
-            </div>
+            <ActivityChart samples={samples} />
 
             <div className="set-table-wrap">
               <table className="set-table">
@@ -298,22 +300,22 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
                   <tr>
                     <th>
                       <button type="button" className="set-th-btn" onClick={() => toggleSort('name')}>
-                        Process / Tab {sortBy === 'name' ? (sortDesc ? '↓' : '↑') : ''}
+                        Process / Tab {sortBy === 'name' && (sortDesc ? <ArrowDown size={11} aria-hidden="true" /> : <ArrowUp size={11} aria-hidden="true" />)}
                       </button>
                     </th>
                     <th className="num">
                       <button type="button" className="set-th-btn" onClick={() => toggleSort('pid')}>
-                        PID {sortBy === 'pid' ? (sortDesc ? '↓' : '↑') : ''}
+                        PID {sortBy === 'pid' && (sortDesc ? <ArrowDown size={11} aria-hidden="true" /> : <ArrowUp size={11} aria-hidden="true" />)}
                       </button>
                     </th>
                     <th className="num">
                       <button type="button" className="set-th-btn" onClick={() => toggleSort('memoryMb')}>
-                        Memory {sortBy === 'memoryMb' ? (sortDesc ? '↓' : '↑') : ''}
+                        Memory {sortBy === 'memoryMb' && (sortDesc ? <ArrowDown size={11} aria-hidden="true" /> : <ArrowUp size={11} aria-hidden="true" />)}
                       </button>
                     </th>
                     <th className="num">
                       <button type="button" className="set-th-btn" onClick={() => toggleSort('cpuPct')}>
-                        CPU {sortBy === 'cpuPct' ? (sortDesc ? '↓' : '↑') : ''}
+                        CPU {sortBy === 'cpuPct' && (sortDesc ? <ArrowDown size={11} aria-hidden="true" /> : <ArrowUp size={11} aria-hidden="true" />)}
                       </button>
                     </th>
                     <th className="act">Action</th>

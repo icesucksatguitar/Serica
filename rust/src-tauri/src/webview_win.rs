@@ -916,6 +916,41 @@ unsafe fn read_stream(stream: &IStream) -> Vec<u8> {
 }
 
 /// Captures the webview's current frame as JPEG bytes.
+/// What each process of `wv`'s WebView2 environment is (browser, GPU,
+/// renderer, utility...), by pid, for Settings > Performance.
+pub fn process_kinds(wv: &Webview, done: impl FnOnce(Vec<(u32, &'static str)>) + Send + 'static) {
+    let done = std::sync::Mutex::new(Some(done));
+    let r = wv.with_webview(move |pw| unsafe {
+        let mut out = Vec::new();
+        if let Ok(env8) = pw.environment().cast::<ICoreWebView2Environment8>() {
+            if let Ok(list) = env8.GetProcessInfos() {
+                let mut n = 0u32;
+                let _ = list.Count(&mut n);
+                for i in 0..n {
+                    let Ok(info) = list.GetValueAtIndex(i) else { continue };
+                    let (mut pid, mut kind) = (0i32, COREWEBVIEW2_PROCESS_KIND::default());
+                    if info.ProcessId(&mut pid).is_err() || info.Kind(&mut kind).is_err() {
+                        continue;
+                    }
+                    let label = match kind {
+                        COREWEBVIEW2_PROCESS_KIND_BROWSER => "browser",
+                        COREWEBVIEW2_PROCESS_KIND_GPU => "gpu",
+                        COREWEBVIEW2_PROCESS_KIND_RENDERER => "renderer",
+                        COREWEBVIEW2_PROCESS_KIND_UTILITY => "utility",
+                        COREWEBVIEW2_PROCESS_KIND_SANDBOX_HELPER => "sandbox",
+                        _ => "plugin",
+                    };
+                    out.push((pid as u32, label));
+                }
+            }
+        }
+        if let Some(f) = done.lock().ok().and_then(|mut d| d.take()) {
+            f(out);
+        }
+    });
+    let _ = r;
+}
+
 pub fn capture(wv: &Webview, done: impl FnOnce(Option<Vec<u8>>) + Send + 'static) {
     let done = std::sync::Mutex::new(Some(done));
     let r = wv.with_webview(move |pw| unsafe {
@@ -1881,29 +1916,32 @@ const ERROR_PAGE_JS: &str = r#"(() => {
     unreachable: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',
   };
   document.documentElement.innerHTML = `<head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title></title><style>
-    :root { --bg: ${dark ? '#111113' : '#f6f6f7'}; --card: ${dark ? '#1b1b1e' : '#ffffff'}; --fg: ${dark ? '#ececef' : '#17171a'};
-            --muted: ${dark ? '#9b9ba3' : '#6b6b73'}; --line: ${dark ? '#2a2a2f' : '#e6e6ea'}; --accent: ${dark ? '#ececef' : '#17171a'}; --on-accent: ${dark ? '#111113' : '#ffffff'}; }
+    :root { --bg: ${dark ? '#111214' : '#f8f9fa'}; --card: ${dark ? '#1c1e22' : '#ffffff'}; --fg: ${dark ? '#f4f4f5' : '#111827'};
+            --muted: ${dark ? '#a1a1aa' : '#525866'}; --line: ${dark ? '#2b2d33' : '#e4e7ec'}; --accent: ${dark ? '#f4f4f5' : '#111827'}; --on-accent: ${dark ? '#111214' : '#ffffff'};
+            --focus: #5b8cff; --danger: #e5484d; --success: #30a46c; }
     * { box-sizing: border-box; margin: 0; }
     html, body { height: 100%; }
-    body { background: var(--bg); color: var(--fg); font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    body { background: var(--bg); color: var(--fg); font: 400 14px/1.55 "Geist", "Inter", system-ui, -apple-system, sans-serif;
            display: grid; place-items: center; padding: 24px; -webkit-font-smoothing: antialiased; }
-    main { width: min(440px, 100%); text-align: left; animation: in .35s cubic-bezier(.2,.8,.2,1); }
+    main { width: min(440px, 100%); text-align: left; animation: in .24s cubic-bezier(.16,1,.3,1); }
     @keyframes in { from { opacity: 0; transform: translateY(6px); } }
     .icon { width: 52px; height: 52px; border-radius: 14px; background: var(--card); border: 1px solid var(--line);
             display: grid; place-items: center; margin-bottom: 22px; }
     .icon svg { width: 24px; height: 24px; stroke: var(--fg); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    h1 { font: 600 22px/1.25 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; margin-bottom: 8px; }
+    h1 { font: 600 22px/1.25 "Geist", "Inter", system-ui, -apple-system, sans-serif; letter-spacing: -.01em; margin-bottom: 8px; }
     p { color: var(--muted); }
     .host { display: inline-block; margin: 14px 0 26px; padding: 3px 10px; border-radius: 999px; background: var(--card);
             border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .row { display: flex; align-items: center; gap: 14px; }
-    button { font: 600 13px "Segoe UI", system-ui, sans-serif; border: 0; border-radius: 10px; padding: 9px 18px; cursor: pointer;
-             background: var(--accent); color: var(--on-accent); transition: opacity .15s, transform .1s; }
+    button { font: 600 13px "Geist", "Inter", system-ui, -apple-system, sans-serif; border: 0; border-radius: 10px; padding: 9px 18px; cursor: pointer;
+             background: var(--accent); color: var(--on-accent); transition: opacity 120ms cubic-bezier(.16,1,.3,1), transform 90ms cubic-bezier(.16,1,.3,1); }
     button:hover { opacity: .88; } button:active { transform: scale(.98); }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .status { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: #d9534f; }
-    .dot.on { background: #3fb950; }
-    .code { margin-top: 34px; font: 11.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); opacity: .7; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+    .dot.on { background: var(--success); }
+    .code { margin-top: 34px; font: 400 11.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); opacity: .75; }
+    @media (prefers-reduced-motion: reduce) { main { animation: none; } button { transition: none; } }
   </style></head><body><main>
     <div class="icon"><svg viewBox="0 0 24 24">${icons[d.kind] || icons.unreachable}</svg></div>
     <h1></h1><p class="body"></p><div class="host"></div>

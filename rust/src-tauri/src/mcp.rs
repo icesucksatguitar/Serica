@@ -14,6 +14,8 @@ fn tools() -> Value {
         { "name": "browser_list_tabs", "description": "List open tabs in the active space.", "inputSchema": obj(json!({ "allSpaces": { "type": "boolean" } }), &[]) },
         { "name": "browser_create_tab", "description": "Open a new tab in the active space.", "inputSchema": obj(json!({ "url": { "type": "string" } }), &[]) },
         { "name": "browser_close_tab", "description": "Close a tab by id.", "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &["tabId"]) },
+        { "name": "browser_read_page", "description": "Read the text of a web page open in the browser: the active tab, or the tab given by id. Returns its title, URL and text (the user's selection if they selected some). Private tabs are never read.",
+          "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &[]) },
         { "name": "browser_get_adblock_stats", "description": "Serica Shields statistics.", "inputSchema": obj(json!({}), &[]) },
         { "name": "browser_zen_optimize", "description": "Put inactive tabs to sleep to free memory.", "inputSchema": obj(json!({}), &[]) },
         { "name": "browser_media_control", "description": "Control media in a tab: play, pause, toggle, mute, unmute, seek, volume.",
@@ -70,6 +72,7 @@ async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, Stri
             let closed = app.mutate(|s| s.close_tab(&id));
             Ok(json!({ "ok": closed }))
         }
+        "browser_read_page" => crate::commands::page_text(app, args["tabId"].as_str().map(str::to_string), false).await,
         "browser_get_adblock_stats" => Ok(json!({ "stats": app.shields.stats(), "engine": app.shields.info.lock().clone() })),
         "browser_zen_optimize" => {
             let n = app.mutate(|s| s.sleep_inactive(0));
@@ -116,7 +119,7 @@ pub async fn dispatch(app: &Shared, msg: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "serverInfo": { "name": "serica-browser", "title": "Serica Browser", "version": env!("CARGO_PKG_VERSION") },
                 "capabilities": { "tools": { "listChanged": false } },
-                "instructions": "Controls the user's Serica browser: read status, list/open/close tabs, navigate, hibernate background tabs, control media and read ad-blocker stats. Tab ids come from browser_list_tabs."
+                "instructions": "Controls the user's Serica browser: read status, list/open/close tabs, read a page's text, navigate, hibernate background tabs, control media and read ad-blocker stats. Tab ids come from browser_list_tabs."
             }))
         }
         "tools/list" => ok(json!({ "tools": tools() })),

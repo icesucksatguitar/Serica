@@ -472,7 +472,6 @@ body {
   position: relative;
   overflow: hidden;
   box-sizing: border-box;
-  transition: margin-left var(--transition-base), opacity var(--transition-fast);
 }
 
 .arc-sidebar.collapsed {
@@ -840,7 +839,7 @@ button:hover:not(:disabled) .pixel-art-icon,
 
 .arc-section-title {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-faint);
@@ -925,7 +924,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
   cursor: pointer;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, background-color 0.2s ease;
   user-select: none;
   opacity: 1;
 }
@@ -1285,7 +1284,6 @@ button:hover:not(:disabled) .pixel-art-icon,
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  transition: left 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s ease;
   z-index: 1;
 }
 
@@ -1810,7 +1808,6 @@ webview,
   border: 2px solid #ffffff;
   box-shadow: 0 2px 8px rgba(90, 51, 69, 0.25), 0 0 12px var(--accent-glow);
   pointer-events: none;
-  transition: left 0.1s linear;
 }
 
 .workspace-slider-tooltip {
@@ -1916,7 +1913,7 @@ webview,
   inset: 0;
   background-color: rgba(0, 0, 0, 0.25);
   z-index: 10050;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   animation: backdropFade 0.2s ease-out;
 }
 
@@ -1948,7 +1945,7 @@ webview,
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--border);
   z-index: 10100;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1960,7 +1957,7 @@ webview,
 }
 
 .mcp-drawer * {
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 .mcp-drawer.floating-panel.is-dragging,
@@ -2838,7 +2835,7 @@ webview,
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: box-shadow 0.2s ease;
+
   user-select: none;
 }
 
@@ -3010,7 +3007,7 @@ webview,
   inset: 0;
   background-color: rgba(0, 0, 0, 0.55);
   z-index: 10200;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -3066,7 +3063,7 @@ webview,
   inset: 0;
   background-color: rgba(0, 0, 0, 0.55);
   z-index: 10300;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -3167,7 +3164,6 @@ input:focus-visible {
   outline: none;
 }
 
-
 /* ==========================================================================
    RADICAL MINIMALISM & NOTIFICATION TAB SYSTEM
    ========================================================================== */
@@ -3197,7 +3193,7 @@ input:focus-visible {
   transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
   pointer-events: auto !important;
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
   overflow: hidden;
 }
 
@@ -3687,7 +3683,7 @@ input:focus-visible {
   flex-shrink: 0;
   position: relative;
   animation: cardCascadeSpring 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
 }
 
 .mini-window-card:hover,
@@ -4178,7 +4174,6 @@ input:focus-visible {
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), width 0.32s cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
   z-index: 1;
 }
@@ -4835,7 +4830,7 @@ input:focus-visible {
 
 .flip-clock-ampm-pill {
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 2px 7px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
@@ -4897,11 +4892,11 @@ input:focus-visible {
   right: 0;
   text-align: center;
   height: 154px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter Display', 'Outfit', 'DM Sans', sans-serif;
+  font-family: var(--font-ui);
   font-size: 104px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 154px;
-  color: #F5F5F7;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
 }
@@ -5044,10 +5039,10 @@ input:focus-visible {
 }
 
 .seconds-num {
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter Display', sans-serif;
+  font-family: var(--font-ui);
   font-size: 26px;
-  font-weight: 700;
-  color: #cbd5e1;
+  font-weight: 600;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -5192,7 +5187,6 @@ input:focus-visible {
   background: transparent !important;
 }
 
-
 /* Group / Spaces Cards in Notification Deck */
 .tab-group-cards-row {
   display: flex;
@@ -5298,11 +5292,10 @@ input:focus-visible {
   }
 
   html.space-theme-transitioning .floating-top-chrome-capsule.on-webpage,
-  html.space-theme-transitioning .minimal-pill-btn,
-  html.space-theme-transitioning .minimal-icon-btn,
-  html.space-theme-transitioning .top-floating-url-pill,
-  html.space-theme-transitioning .macos-tabs-toggle-pill,
-  html.space-theme-transitioning .vertical-pins-dock-track {
+html.space-theme-transitioning .minimal-pill-btn,
+html.space-theme-transitioning .minimal-icon-btn,
+html.space-theme-transitioning .top-floating-url-pill,
+html.space-theme-transitioning .macos-tabs-toggle-pill {
     transition: border-color 480ms ease, opacity 480ms ease;
   }
 }
@@ -5348,7 +5341,7 @@ input:focus-visible {
   z-index: 9999;
   pointer-events: auto !important;
   background: transparent;
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
 }
 
 /* Floating Top Chrome Capsule (Uniform Search-inspired 3-Column Header) */
@@ -5452,7 +5445,7 @@ input:focus-visible {
   align-items: center;
   gap: 7px;
   pointer-events: auto !important;
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
   z-index: 10002 !important;
 }
 
@@ -5740,143 +5733,6 @@ input:focus-visible {
    VERTICAL WEBSITE PINS DOCK (RIGHT SIDE with macOS MAGNIFICATION)
    ========================================================================== */
 /* Right edge hover trigger on active web pages */
-.right-pins-edge-hover-zone {
-  position: fixed;
-  top: var(--app-content-top, 44px);
-  right: 0;
-  bottom: 0;
-  width: 6px;
-  z-index: 149;
-  pointer-events: auto;
-}
-
-.vertical-pins-dock-container {
-  position: fixed;
-  right: 0;
-  padding-right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 150;
-  display: flex;
-  align-items: center;
-  user-select: none;
-  will-change: transform;
-  transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-/* On sites the page is clipped around the dock as it slides (no fade, which
-   would show the flat background behind it). */
-.vertical-pins-dock-container.on-webpage.autohidden {
-  transform: translateY(-50%) translateX(calc(100% + 20px));
-  visibility: hidden;
-  pointer-events: none;
-  transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.32s;
-}
-
-.vertical-pins-dock-container.on-webpage.revealed {
-  transform: translateY(-50%) translateX(0);
-  visibility: visible;
-  pointer-events: auto;
-}
-
-.vertical-pins-dock-track {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 8px;
-  border-radius: 26px;
-  background: var(--theme-surface);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
-}
-
-.pin-dock-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transform-origin: right center;
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.pin-dock-icon-capsule {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: visible;
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-.pin-dock-icon-capsule:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-.pin-dock-favicon {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  object-fit: contain;
-  pointer-events: none;
-}
-
-.pin-dock-fallback-icon {
-  color: #D4D4D8;
-}
-
-.pin-dock-remove-btn {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: #27272A;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #E4E4E7;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  transition: background 0.15s ease;
-  z-index: 10;
-}
-
-.pin-dock-remove-btn:hover {
-  background: #EF4444;
-  border-color: #EF4444;
-  color: #FFFFFF;
-}
-
-/* Tooltip on Left of Dock Item */
-.pin-dock-tooltip {
-  position: absolute;
-  right: calc(100% + 12px);
-  top: 50%;
-  transform: translateY(-50%);
-  background: rgba(24, 24, 28, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
-  font-size: 11.5px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 8px;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  animation: fadeInTooltip 0.14s ease forwards;
-}
 
 @keyframes fadeInTooltip {
   from {
@@ -5890,87 +5746,7 @@ input:focus-visible {
   }
 }
 
-.pin-dock-divider {
-  width: 22px;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.10);
-  margin: 2px 0;
-}
-
-.pin-dock-add-item .add-capsule {
-  color: #A1A1AA;
-}
-
-.pin-dock-add-item:hover .add-capsule {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.25);
-}
-
-/* Theme-aware Styling for Vertical Pins Dock */
-[data-theme="light"] .vertical-pins-dock-track {
-  background: var(--theme-surface);
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-lg);
-}
-
-[data-theme="light"] .pin-dock-icon-capsule {
-  background: rgba(60, 50, 40, 0.05);
-  border-color: rgba(60, 50, 40, 0.10);
-  box-shadow: 0 2px 6px rgba(50, 40, 30, 0.04);
-}
-
-[data-theme="light"] .pin-dock-icon-capsule:hover {
-  background: #FFFFFF;
-  border-color: rgba(60, 50, 40, 0.22);
-  box-shadow: 0 6px 18px rgba(50, 40, 30, 0.10);
-}
-
-[data-theme="light"] .pin-dock-fallback-icon {
-  color: #1C1917;
-}
-
-[data-theme="light"] .pin-dock-tooltip {
-  background: rgba(255, 255, 255, 0.98);
-  border-color: rgba(60, 50, 40, 0.14);
-  color: #1C1917;
-  box-shadow: 0 6px 20px rgba(50, 40, 30, 0.12);
-}
-
-[data-theme="light"] .pin-dock-divider {
-  background: rgba(60, 50, 40, 0.10);
-}
-
-[data-theme="light"] .pin-dock-add-item .add-capsule {
-  color: #756E66;
-}
-
-[data-theme="light"] .pin-dock-add-item:hover .add-capsule {
-  color: #1C1917;
-  background: #FFFFFF;
-  border-color: rgba(60, 50, 40, 0.25);
-}
-
 /* Modal for Adding Website Pin */
-.pin-add-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pin-add-modal-dialog {
-  width: 360px;
-  border-radius: 16px;
-  background: rgba(20, 20, 24, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
-  padding: 20px;
-  animation: scaleInModal 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
 
 @keyframes scaleInModal {
   from {
@@ -5982,107 +5758,6 @@ input:focus-visible {
     opacity: 1;
     transform: scale(1);
   }
-}
-
-.pin-add-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.pin-add-modal-header h3 {
-  font-size: 15px;
-  font-weight: 600;
-  color: #FFFFFF;
-  margin: 0;
-}
-
-.pin-add-close-btn {
-  background: transparent;
-  border: none;
-  color: #8E8E96;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-}
-
-.pin-add-close-btn:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.pin-add-modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.pin-add-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pin-add-field label {
-  font-size: 12px;
-  font-weight: 500;
-  color: #A1A1AA;
-}
-
-.pin-add-input {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  padding: 9px 12px;
-  font-size: 13.5px;
-  color: #FFFFFF;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-
-.pin-add-input:focus {
-  border-color: #FFFFFF;
-}
-
-.pin-add-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.pin-add-cancel-btn {
-  background: transparent;
-  border: none;
-  color: #A1A1AA;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 7px 12px;
-  border-radius: 6px;
-}
-
-.pin-add-cancel-btn:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.pin-add-submit-btn {
-  background: #FFFFFF;
-  border: none;
-  color: #090A0E;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 8px 16px;
-  border-radius: 8px;
-  transition: background 0.15s ease;
-}
-
-.pin-add-submit-btn:hover {
-  background: #E4E4E7;
 }
 
 /* ==========================================================================
@@ -6353,12 +6028,11 @@ input:focus-visible {
   background: #FFFFFF;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.15);
   cursor: grab;
-  transition: left 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.1s ease, box-shadow 0.15s ease;
   z-index: 10;
 }
 
 .proper-slider-thumb.dragging {
-  transition: transform 0.1s ease, box-shadow 0.15s ease;
+  transition: transform 0.1s ease;
 }
 
 .proper-slider-thumb:active {
@@ -6499,7 +6173,7 @@ input:focus-visible {
   right: 0;
   height: 38px;
   z-index: 9998;
-  -webkit-app-region: drag;
+  --app-region: drag;
   pointer-events: auto;
 }
 
@@ -6515,7 +6189,7 @@ input:focus-visible {
   gap: 8px;
   height: 32px;
   z-index: 10002 !important;
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
   pointer-events: auto !important;
 }
 
@@ -6530,7 +6204,7 @@ input:focus-visible {
   background: var(--theme-surface);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-sm);
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
   pointer-events: auto !important;
 }
 
@@ -6547,7 +6221,7 @@ input:focus-visible {
   cursor: pointer;
   padding: 0;
   transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
 }
 
 .site-nav-btn:hover:not(:disabled) {
@@ -6570,7 +6244,7 @@ input:focus-visible {
   gap: 8px;
   padding: 4px;
   border-radius: 20px;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 .traffic-light {
@@ -6586,7 +6260,7 @@ input:focus-visible {
   padding: 0;
   position: relative;
   transition: filter 0.15s ease, transform 0.1s ease;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 .traffic-light.close {
@@ -6607,7 +6281,7 @@ input:focus-visible {
 .traffic-glyph {
   opacity: 0;
   font-size: 8px;
-  font-weight: 800;
+  font-weight: 600;
   color: rgba(0, 0, 0, 0.65);
   line-height: 1;
   pointer-events: none;
@@ -6644,7 +6318,7 @@ input:focus-visible {
   cursor: pointer;
   box-shadow: var(--shadow-sm);
   transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 .macos-tabs-toggle-pill:hover {
@@ -6698,7 +6372,6 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-
 .macos-tabs-toggle-pill.active .macos-tabs-space-name {
   color: inherit;
   opacity: 0.9;
@@ -6716,8 +6389,6 @@ input:focus-visible {
   border-color: var(--border-focus);
   color: var(--theme-fg);
 }
-
-
 
 /* ==========================================================================
    ARC SIDEBAR PLACEMENT (App.tsx) & NOTIFICATION HAIRLINES
@@ -6863,9 +6534,6 @@ input:focus-visible {
 .top-floating-url-pill,
 .floating-url-pill,
 .floating-url-input-wrap,
-.right-pins-dock,
-.right-pins-container,
-.right-pin-item,
 .notification-tabs-deck,
 .command-bar-overlay,
 .command-bar-container,
@@ -6880,7 +6548,7 @@ input:focus-visible {
 .theme-modal-backdrop,
 .theme-modal-card,
 .media-player-pip {
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 /* ==========================================================================
@@ -6896,12 +6564,12 @@ input:focus-visible {
   gap: 6px;
   height: 38px;
   padding: 0 8px 0 12px;
-  border-radius: 12px;
-  background: var(--theme-surface-solid, rgba(24, 24, 27, 0.94));
+  border-radius: var(--radius-lg);
+  background: var(--theme-surface-solid, var(--bg-elevated));
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-lg);
-  color: var(--theme-fg);
-  -webkit-app-region: no-drag;
+  box-shadow: var(--shadow-popover);
+  color: var(--theme-fg, var(--text-primary));
+  --app-region: no-drag;
 }
 
 .find-bar-icon {
@@ -6933,7 +6601,7 @@ input:focus-visible {
 }
 
 .find-bar-count.empty {
-  color: #f87171;
+  color: var(--danger);
 }
 
 .find-bar-actions {
@@ -6963,6 +6631,11 @@ input:focus-visible {
   background: var(--theme-surface-hover);
 }
 
+.find-bar-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .find-bar-btn:disabled {
   opacity: 0.3;
   cursor: default;
@@ -6978,10 +6651,10 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--theme-surface-solid, rgba(24, 24, 27, 0.92));
+  background: var(--theme-surface-solid, var(--bg-elevated));
   border: 1px solid var(--border-strong);
-  color: var(--theme-fg);
-  box-shadow: var(--shadow-lg);
+  color: var(--theme-fg, var(--text-primary));
+  box-shadow: var(--shadow-popover);
   pointer-events: none;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
@@ -7027,7 +6700,6 @@ input:focus-visible {
   }
 }
 
-
 /* ==========================================================================
    SETTINGS PANEL (layered on .modal-overlay / .modal-content-card)
    Centrally positioned ~60% popup card with backdrop blur & tabs
@@ -7037,7 +6709,7 @@ input:focus-visible {
   inset: 0;
   background-color: rgba(0, 0, 0, 0.62);
   z-index: 10200;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7071,7 +6743,7 @@ input:focus-visible {
   border-radius: 18px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
   animation: settings-card-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 @keyframes settings-card-pop {
@@ -7344,7 +7016,6 @@ input:focus-visible {
   line-height: 1.5;
   color: var(--text-muted);
 }
-
 
 @media (max-width: 768px) {
   .settings-overlay {
@@ -7861,7 +7532,7 @@ input:focus-visible {
   inset: 0;
   background: transparent;
   z-index: 10200;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -7885,7 +7556,7 @@ input:focus-visible {
   flex-direction: column;
   gap: 12px;
   gap: 10px;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 .theme-popover-header {
@@ -8594,7 +8265,7 @@ input:focus-visible {
 
 .history-bucket-header {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
@@ -8762,14 +8433,14 @@ input:focus-visible {
   border-radius: 16px;
   padding: 7px 16px;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .vpn-power-btn.on {
-  background-color: var(--shield-green, #10b981);
-  color: #ffffff;
+  background-color: var(--shield-green, var(--success));
+  color: var(--accent-text);
   border: none;
 }
 
@@ -8787,7 +8458,7 @@ input:focus-visible {
 
 .vpn-section-label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
@@ -8896,14 +8567,14 @@ input:focus-visible {
   padding: 4px 12px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .vpn-mini-switch.on {
-  background-color: var(--shield-green, #10b981);
-  color: #ffffff;
+  background-color: var(--shield-green, var(--success));
+  color: var(--accent-text);
   border: none;
 }
 
@@ -9019,7 +8690,6 @@ html[data-reduced-effects="on"] .modal-content-card,
 html[data-reduced-effects="on"] .command-bar-card-wrapper,
 html[data-reduced-effects="on"] .mcp-drawer,
 html[data-reduced-effects="on"] .floating-media-player,
-html[data-reduced-effects="on"] .pin-add-modal-dialog,
 html[data-reduced-effects="on"] .proper-space-slider-wrap,
 html[data-reduced-effects="on"] .spaces-smooth-slider,
 html[data-reduced-effects="on"] .mini-window-card,
@@ -9345,7 +9015,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 }
 
 .download-row.state-failed .download-status {
-  color: #f87171;
+  color: var(--danger);
 }
 
 .download-progress {
@@ -9358,10 +9028,12 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 }
 
 .download-progress-fill {
+  width: 100%;
   height: 100%;
   border-radius: inherit;
-  background-color: var(--theme-accent, #3b82f6);
-  transition: width 0.25s linear;
+  transform-origin: left center;
+  background-color: var(--theme-accent, var(--accent));
+  transition: transform var(--dur-base) linear;
 }
 
 .download-progress.paused .download-progress-fill {
@@ -9370,6 +9042,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 
 .download-progress.indeterminate .download-progress-fill {
   width: 35%;
+  transition: none;
   animation: download-indeterminate 1.2s ease-in-out infinite;
 }
 
@@ -9638,7 +9311,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   gap: 8px;
   z-index: 9990;
   color: var(--theme-fg);
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 /* Under a web page's solid top bar the strip is part of the same chrome. */
@@ -9945,10 +9618,9 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 }
 
 .topbar-new-tab-btn {
-  -webkit-app-region: no-drag !important;
+  --app-region: no-drag !important;
   pointer-events: auto !important;
 }
-
 
 /* "Update ready" notice (UpdateNotice.tsx) */
 .update-notice {
@@ -10475,12 +10147,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
    (see hooks/useTopBarAutoHide). */
 .floating-top-chrome-capsule.on-webpage.topbar-autohide {
   transform: translate3d(0, calc(-1 * var(--topbar-h, 30px) - 2px), 0) !important;
-  transition:
-    transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
-    box-shadow 200ms ease,
-    background-color 200ms ease,
-    border-color 200ms ease,
-    color 200ms ease !important;
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), background-color 200ms ease, border-color 200ms ease, color 200ms ease !important;
   will-change: transform;
 }
 
@@ -10501,7 +10168,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   right: 0;
   height: 6px;
   z-index: 10001;
-  -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 @media (prefers-reduced-motion: reduce) {

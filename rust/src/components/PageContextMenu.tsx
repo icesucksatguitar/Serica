@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
+  ChevronRight,
   ClipboardPaste,
   Code,
   Copy,
@@ -189,9 +191,9 @@ export function PageContextMenu() {
       >
         {Icon ? <Icon size={14} aria-hidden="true" /> : <span className="menu-icon-blank" aria-hidden="true" />}
         <span>{item.label}</span>
-        {item.type === 'command' && item.checked && <span className="nsb-menu-hint">✓</span>}
+        {item.type === 'command' && item.checked && <Check size={13} className="nsb-menu-hint" aria-hidden="true" />}
         {item.type === 'command' && item.shortcut && <span className="nsb-menu-hint">{item.shortcut}</span>}
-        {isSub && <span className="nsb-menu-more">›</span>}
+        {isSub && <ChevronRight size={13} className="nsb-menu-more" aria-hidden="true" />}
       </button>
     );
   };

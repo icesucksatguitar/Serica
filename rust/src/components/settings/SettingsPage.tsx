@@ -1,15 +1,24 @@
+import { refreshFestive } from '../../shared/festive';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Cookie,
   ExternalLink,
   FolderOpen,
+  Gauge,
   Globe,
+  Info,
+  Keyboard,
+  Palette,
+  PanelsTopLeft,
   RefreshCw,
-  RotateCcw,
   Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { tauriBridge, type UpdateStatus } from '../../adapter/tauriBridge';
 import {
@@ -49,6 +58,7 @@ import {
   searchSettingsRows,
   splitHighlightSegments,
 } from './settingsData';
+import '../../styles/settings.css';
 
 export interface SettingsPageProps {
   tabUrl: string;
@@ -60,8 +70,6 @@ export interface SettingsPageProps {
   onOpenThemeStudio: () => void;
   userName?: string | null;
   onUserNameChange: (name: string) => void;
-  onRunSetup: () => void;
-  onStartTour: () => void;
   onSleepTab: (tabId: string) => void;
   toolActions?: ToolActions;
   insetLeft: number;
@@ -103,6 +111,19 @@ function siteFromInput(input: string): string | null {
   }
 }
 
+/** One icon per category, so every button in the rail reads the same. */
+const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
+  general: SlidersHorizontal,
+  appearance: Palette,
+  search: Search,
+  tabs: PanelsTopLeft,
+  privacy: ShieldCheck,
+  ai: Sparkles,
+  performance: Gauge,
+  shortcuts: Keyboard,
+  about: Info,
+};
+
 export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   tabUrl,
   onNavigateSection,
@@ -113,8 +134,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   onOpenThemeStudio,
   userName,
   onUserNameChange,
-  onRunSetup,
-  onStartTour,
   onSleepTab,
   toolActions,
   insetLeft,
@@ -504,7 +523,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 Appearance
               </button>
             )}
-            {hasGroupMatch('appearance.theme', 'appearance.accent') && (
+            {hasGroupMatch('appearance.theme', 'appearance.accent', 'appearance.festive') && (
             <div className="set-group">
               <h2 className="set-group-title">Theme & color</h2>
               {matchesRow('appearance.theme') && (
@@ -538,26 +557,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                     <div className="set-row-desc">{H('Used for focus rings, active controls, and selected states')}</div>
                   </div>
                   <div className="set-row-control">
-                    <div className="set-accent-row" role="radiogroup" aria-label="Accent color">
-                      {(Object.keys(ACCENT_PRESETS) as AccentPreset[]).map((key) => {
-                        const preset = ACCENT_PRESETS[key];
-                        const active = (settings.accentPreset ?? 'cobalt') === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            className={`set-accent-chip${active ? ' on' : ''}`}
-                            title={preset.label}
-                            onClick={() => onUpdateSettings({ accentPreset: key })}
-                          >
-                            <span className="set-accent-dot" style={{ background: `var(--accent-preset-${key})` }} aria-hidden="true" />
-                            <span>{preset.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {(() => {
+                      const key: AccentPreset = settings.accentPreset ?? 'cobalt';
+                      const custom = key === 'custom' && settings.accentCustom;
+                      return (
+                        <button
+                          type="button"
+                          className="set-btn set-accent-open"
+                          aria-haspopup="dialog"
+                          onClick={() => void window.serica?.openAccentWindow?.()}
+                        >
+                          <span
+                            className="set-accent-dot"
+                            style={{ background: custom || (key === 'custom' ? 'var(--accent)' : `var(--accent-preset-${key})`) }}
+                            aria-hidden="true"
+                          />
+                          <span>{custom ? custom.toUpperCase() : ACCENT_PRESETS[key].label}</span>
+                          <span className="set-accent-more">Change…</span>
+                        </button>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+
+              {matchesRow('appearance.festive') && (
+                <div className="set-row">
+                  <div className="set-row-text">
+                    <div className="set-row-label">{H('Festive')}</div>
+                    <div className="set-row-desc">{H('From 1 December to 6 January: a Santa hat on the app icon, and a few surprises')}</div>
+                  </div>
+                  <div className="set-row-control">
+                    <Switch
+                      checked={settings.festive !== false}
+                      label="Festive"
+                      onChange={(festive) => void Promise.resolve(onUpdateSettings({ festive })).then(refreshFestive)}
+                    />
                   </div>
                 </div>
               )}
@@ -655,26 +690,45 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Text size')}</div>
                     <div className="set-row-desc">
-                      {H(`Interface & default page zoom (${Math.round((settings.textScale ?? 1) * 100)}%)`)}
+                      {H('Interface and default page zoom')}
                     </div>
                   </div>
                   <div className="set-row-control">
-                    <input
-                      type="range"
-                      className="set-range"
-                      min={0}
-                      max={TEXT_SCALE_OPTIONS.length - 1}
-                      step={1}
-                      aria-label="Text size"
-                      value={Math.max(
+                    {(() => {
+                      const idx = Math.max(
                         0,
                         TEXT_SCALE_OPTIONS.findIndex((o) => Math.abs((settings.textScale ?? 1) - o.value) < 0.01)
-                      )}
-                      onChange={(e) => {
-                        const opt = TEXT_SCALE_OPTIONS[Number(e.target.value)];
-                        if (opt) onUpdateSettings({ textScale: opt.value });
-                      }}
-                    />
+                      );
+                      const last = TEXT_SCALE_OPTIONS.length - 1;
+                      return (
+                        <div className="set-scale" style={{ '--pct': `${(idx / last) * 100}%` } as React.CSSProperties}>
+                          <span className="set-scale-a small" aria-hidden="true">A</span>
+                          <div className="set-scale-track">
+                            <input
+                              type="range"
+                              className="set-scale-input"
+                              min={0}
+                              max={last}
+                              step={1}
+                              aria-label="Text size"
+                              aria-valuetext={`${Math.round(TEXT_SCALE_OPTIONS[idx].value * 100)}%`}
+                              value={idx}
+                              onChange={(e) => {
+                                const opt = TEXT_SCALE_OPTIONS[Number(e.target.value)];
+                                if (opt) onUpdateSettings({ textScale: opt.value });
+                              }}
+                            />
+                            <div className="set-scale-ticks" aria-hidden="true">
+                              {TEXT_SCALE_OPTIONS.map((o, i) => (
+                                <i key={o.value} className={i <= idx ? 'on' : ''} />
+                              ))}
+                            </div>
+                          </div>
+                          <span className="set-scale-a large" aria-hidden="true">A</span>
+                          <output className="set-scale-value">{Math.round(TEXT_SCALE_OPTIONS[idx].value * 100)}%</output>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               )}
@@ -800,75 +854,86 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                       <div className="set-row-desc">Built-ins include yt, g, gh, w, r, mdn, npm; add custom %s templates below</div>
                     </div>
                   </div>
-                  <div className="set-shortcut-form">
-                    <input
-                      type="text"
-                      className="set-input sm"
-                      placeholder="crate"
-                      aria-label="Shortcut keyword"
-                      value={scKw}
-                      onChange={(e) => setScKw(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="set-input sm"
-                      placeholder="Crates.io"
-                      aria-label="Site name"
-                      value={scName}
-                      onChange={(e) => setScName(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="set-input lg"
-                      placeholder="https://crates.io/search?q=%s"
-                      aria-label="Search URL with %s"
-                      value={scUrl}
-                      onChange={(e) => setScUrl(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="set-btn"
-                      disabled={!scKw.trim() || !scName.trim() || !/^https?:\/\/.+%s/i.test(scUrl.trim())}
-                      onClick={() => {
-                        const kw = scKw.trim().toLowerCase();
-                        if (customShortcuts.some((c) => c.keyword === kw)) return;
-                        onUpdateSettings({
-                          customSearchShortcuts: [
-                            ...customShortcuts,
-                            { keyword: kw, name: scName.trim(), urlTemplate: scUrl.trim() },
-                          ],
-                        });
-                        setScKw('');
-                        setScName('');
-                        setScUrl('');
-                      }}
-                    >
-                      Add
-                    </button>
-                  </div>
-                  {customShortcuts.length > 0 && (
-                    <ul className="set-token-list">
-                      {customShortcuts.map((c) => (
-                        <li key={c.keyword} className="set-token-row">
-                          <span className="set-mono">{c.keyword}</span>
-                          <span>{c.name}</span>
-                          <span className="set-sub set-mono">{c.urlTemplate}</span>
-                          <button
-                            type="button"
-                            className="set-icon-btn"
-                            aria-label={`Remove shortcut ${c.keyword}`}
-                            onClick={() =>
-                              onUpdateSettings({
-                                customSearchShortcuts: customShortcuts.filter((x) => x.keyword !== c.keyword),
-                              })
-                            }
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
+                  {(() => {
+                    const kw = scKw.trim().toLowerCase();
+                    const taken = Boolean(kw) && customShortcuts.some((c) => c.keyword === kw);
+                    const urlOk = /^https?:\/\/.+%s/i.test(scUrl.trim());
+                    const ready = Boolean(kw) && !taken && Boolean(scName.trim()) && urlOk;
+                    const add = () => {
+                      if (!ready) return;
+                      onUpdateSettings({
+                        customSearchShortcuts: [...customShortcuts, { keyword: kw, name: scName.trim(), urlTemplate: scUrl.trim() }],
+                      });
+                      setScKw('');
+                      setScName('');
+                      setScUrl('');
+                    };
+                    return (
+                      <form
+                        className="set-sc"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          add();
+                        }}
+                      >
+                        <label className="set-sc-field">
+                          <span>Keyword</span>
+                          <input type="text" className="set-input" placeholder="crate" value={scKw} onChange={(e) => setScKw(e.target.value)} />
+                        </label>
+                        <label className="set-sc-field">
+                          <span>Site name</span>
+                          <input type="text" className="set-input" placeholder="Crates.io" value={scName} onChange={(e) => setScName(e.target.value)} />
+                        </label>
+                        <label className="set-sc-field">
+                          <span>Search address, with %s for the words</span>
+                          <input
+                            type="text"
+                            className="set-input"
+                            placeholder="https://crates.io/search?q=%s"
+                            value={scUrl}
+                            onChange={(e) => setScUrl(e.target.value)}
+                          />
+                        </label>
+                        <div className="set-sc-foot">
+                          <span className="set-sc-hint" role="status">
+                            {taken
+                              ? `“${kw}” is already a shortcut.`
+                              : scUrl.trim() && !urlOk
+                                ? 'The address needs to start with http(s):// and contain %s.'
+                                : ''}
+                          </span>
+                          <button type="submit" className="set-btn primary" disabled={!ready}>
+                            Add shortcut
                           </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                        </div>
+                        {customShortcuts.length > 0 && (
+                          <ul className="set-sc-list" aria-label="Your site search shortcuts">
+                            {customShortcuts.map((c) => (
+                              <li key={c.keyword} className="set-sc-item">
+                                <span className="set-mono">{c.keyword}</span>
+                                <span className="set-sc-name">{c.name}</span>
+                                <span className="set-sc-url set-mono" title={c.urlTemplate}>
+                                  {c.urlTemplate}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="set-icon-btn"
+                                  aria-label={`Remove shortcut ${c.keyword}`}
+                                  onClick={() =>
+                                    onUpdateSettings({
+                                      customSearchShortcuts: customShortcuts.filter((x) => x.keyword !== c.keyword),
+                                    })
+                                  }
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </form>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -1473,10 +1538,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                       <div className="set-row-label">{def.label}</div>
                     </div>
                     <div className="set-row-control">
-                      {isCustom && (
+                      {(
                         <button
                           type="button"
-                          className="set-btn"
+                          className={`set-btn${isCustom ? '' : ' set-slot-empty'}`}
+                          tabIndex={isCustom ? 0 : -1}
+                          aria-hidden={!isCustom}
                           title={`Restore default (${def.defaultCombo})`}
                           onClick={() => {
                             const next = { ...customMap };
@@ -1548,31 +1615,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 </div>
               )}
 
-              {matchesRow('about.onboarding') && (
-                <>
-                  <div className="set-row">
-                    <div className="set-row-text">
-                      <div className="set-row-label">{H('Guided walkthrough')}</div>
-                      <div className="set-row-desc">{H('Interactive spotlight tour of the sidebar, top bar, and homescreen')}</div>
-                    </div>
-                    <div className="set-row-control">
-                      <button type="button" className="set-btn" onClick={onStartTour}>
-                        Start tour
-                      </button>
-                    </div>
+              {matchesRow('about.changelog') && (
+                <div className="set-row">
+                  <div className="set-row-text">
+                    <div className="set-row-label">{H('Changelog')}</div>
+                    <div className="set-row-desc">{H('What changed in each version, on serica.live')}</div>
                   </div>
-                  <div className="set-row">
-                    <div className="set-row-text">
-                      <div className="set-row-label">{H('Welcome intro')}</div>
-                      <div className="set-row-desc">{H('Replay the opening intro and setup flow without changing saved data')}</div>
-                    </div>
-                    <div className="set-row-control">
-                      <button type="button" className="set-btn" onClick={onRunSetup}>
-                        <RotateCcw size={13} aria-hidden="true" /> Replay intro
-                      </button>
-                    </div>
+                  <div className="set-row-control">
+                    <button
+                      type="button"
+                      className="set-btn"
+                      onClick={() => void window.serica?.createTab?.('https://www.serica.live/changelog')}
+                    >
+                      <ExternalLink size={13} aria-hidden="true" /> View changelog
+                    </button>
                   </div>
-                </>
+                </div>
               )}
 
               {matchesRow('about.credits') && (
@@ -1616,6 +1674,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
 
   return (
     <div
+      ref={contentRef}
       className="settings-page-root"
       style={{ top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft }}
     >
@@ -1673,15 +1732,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                   }}
                   onKeyDown={(e) => handleNavKeyDown(idx, e)}
                 >
-                  {sec.label}
+                  {(() => {
+                    const Icon = SECTION_ICONS[sec.id];
+                    return <Icon size={15} strokeWidth={1.75} className="set-nav-icon" aria-hidden="true" />;
+                  })()}
+                  <span className="set-nav-label">{sec.label}</span>
                 </button>
               );
             })}
           </nav>
         </aside>
 
-        <div ref={contentRef} className="settings-content-scroll" role="tabpanel">
+        <div className="settings-content-scroll" role="tabpanel">
           <div ref={contentInnerRef} className="settings-content-inner">
+            {!isSearching && (
+              <h1 className="set-page-title">{SETTINGS_SECTIONS.find((s) => s.id === activeSection)?.label}</h1>
+            )}
             {isSearching && sectionsToRender.length === 0 ? (
               <div className="set-empty-search" role="status">
                 No settings match “{query.trim()}”
