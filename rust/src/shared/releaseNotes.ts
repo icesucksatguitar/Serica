@@ -1,10 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { tauriBridge } from '../adapter/tauriBridge';
-import { shouldReplayIntroAfterUpdate } from '../shared/updateOnboarding';
-import { UpdateIntro } from './UpdateIntro';
-
+// What changed in each version. The setup window shows the running
+// version's notes after the opening on the first launch after an update.
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
+  '0.6.0': [
+    {
+      title: 'Sites load again',
+      text: 'Google searches, sites and PDFs open without getting stuck, and Ctrl+T, Ctrl+W and the other shortcuts work every time.',
+    },
+    {
+      title: 'A sidebar that slides over the page',
+      text: 'The sidebar, menus and the hidden top bar now appear over a live page, with no flash, no frozen picture and nothing left behind when they close.',
+    },
+    {
+      title: 'A simpler new tab',
+      text: 'Search, the date, and your pinned sites under the search bar. The dock on the right edge is gone; your pinned sites moved here.',
+    },
+    {
+      title: 'Ask about the page you’re on',
+      text: 'Add page gives Claude, ChatGPT or Gemini the page’s text, and local models can read it too, without anything leaving your PC.',
+    },
+    {
+      title: 'A new opening',
+      text: 'Serica opens with a short film after each update, then shows what changed, like this.',
+    },
+  ],
   '0.5.9': [
     {
       title: 'Framed rounded pages & video overlay fix',
@@ -221,79 +240,9 @@ export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = 
   ],
 };
 
-const SEEN_KEY = 'serica_last_seen_version';
-
-function readSeen(): string | null {
-  try {
-    return localStorage.getItem(SEEN_KEY);
-  } catch {
-    return null;
-  }
+/** The notes for `version`, or the newest ones when it has none. */
+export function notesFor(version: string): { version: string; notes: { title: string; text: string }[] } {
+  if (RELEASE_NOTES[version]) return { version, notes: RELEASE_NOTES[version] };
+  const newest = Object.keys(RELEASE_NOTES)[0];
+  return { version: newest, notes: RELEASE_NOTES[newest] };
 }
-
-function writeSeen(v: string) {
-  try {
-    localStorage.setItem(SEEN_KEY, v);
-  } catch {
-    /* private storage unavailable: the card may show again, harmless */
-  }
-}
-
-/**
- * A card listing what's new, shown once on the first launch after an update.
- * A fresh install, or an update that shows the setup screen (which already
- * says what's new, and is followed by the tour), only records the version.
- */
-export const WhatsNew: React.FC<{ onboarded: boolean | null }> = ({ onboarded }) => {
-  const [version, setVersion] = useState<string | null>(null);
-  const [currentVer, setCurrentVer] = useState<string>('0.5.9');
-  const replayIntroAfterClose = useRef(false);
-
-  useEffect(() => {
-    const onReplay = () => {
-      setVersion(currentVer);
-    };
-    window.addEventListener('serica:replay-update-intro', onReplay);
-    return () => window.removeEventListener('serica:replay-update-intro', onReplay);
-  }, [currentVer]);
-
-  useEffect(() => {
-    // Not known yet (settings loading): decide once it is.
-    if (onboarded === null) return;
-    let alive = true;
-    void tauriBridge
-      .getUpdateStatus()
-      .then((s) => {
-        const current = s?.currentVersion;
-        if (!alive || !current) return;
-        setCurrentVer(current);
-        if (!onboarded) {
-          writeSeen(current);
-          return;
-        }
-        const previous = readSeen();
-        replayIntroAfterClose.current = shouldReplayIntroAfterUpdate(previous, current);
-        if (previous !== null && previous !== current && (RELEASE_NOTES[current] || replayIntroAfterClose.current)) {
-          setVersion(current);
-        } else {
-          writeSeen(current);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [onboarded]);
-
-  if (!version) return null;
-  const close = () => {
-    writeSeen(version);
-    setVersion(null);
-    if (replayIntroAfterClose.current) {
-      replayIntroAfterClose.current = false;
-      window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), 250);
-    }
-  };
-
-  return <UpdateIntro open={Boolean(version)} version={version} notes={RELEASE_NOTES[version] ?? RELEASE_NOTES['0.5.9']} onDone={close} />;
-};

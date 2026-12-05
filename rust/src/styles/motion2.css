@@ -6,13 +6,6 @@
    presses in to 0.97 and answers hover with a faint light.
    ========================================================================== */
 
-/* Dock icons are driven per frame by springs (RightPinsDock): a CSS
-   transition on top would add lag to every frame. */
-.pin-dock-item,
-.pin-dock-item.pin-dock-item {
-  transition: none;
-}
-
 /* Sidebar: it slides on the compositor (transform only, its own layer) and
    its contents are contained, so opening it mid-scroll never makes the rest
    of the window lay out or repaint. The swipe track moves the same way. */
@@ -36,7 +29,7 @@
   transform: scale(0.97);
 }
 :where(.minimal-icon-btn, .minimal-pill-btn, .site-nav-btn, .nsb-icon-btn, .btn) {
-  transition-property: transform, background-color, color, opacity, box-shadow;
+  transition-property: transform, background-color, color, opacity;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-out);
 }

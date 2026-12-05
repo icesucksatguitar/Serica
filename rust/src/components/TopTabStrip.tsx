@@ -4,6 +4,8 @@ import { reduceMotion } from '../ui/tokens';
 import {
   Bot,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   EyeOff,
   Globe,
@@ -29,11 +31,13 @@ import {
   type SidebarMenuAction,
 } from '../utils/sidebarModel';
 import { useHoverPreview } from '../hooks/useHoverPreview';
-import { useElementHole, useViewportOverlay } from '../hooks/useViewportOverlay';
+import { liveChrome, useElementHole, useViewportOverlay } from '../hooks/useViewportOverlay';
 import { addSettledBlurListener } from '../utils/settledBlur';
 import { TabPreviewCard } from './TabPreviewCard';
 import { isFreshTab, noteTabs } from '../utils/freshTabs';
-import { MENU_ICONS, MENU_LABELS, PlacementMark, SpaceIcon, runPageMenuAction } from './Sidebar';
+import { MENU_ICONS, MENU_LABELS, PlacementMark, SPACE_ICON_NAMES, SpaceIcon, runPageMenuAction } from './Sidebar';
+import { SpaceEditor } from './SpaceEditor';
+import type { Space } from '../types';
 import { favoriteActivation } from '../utils/sidebarModel';
 
 /** The tab commands the strip's right-click menu issues (names match `useBrowser()`). */
@@ -44,6 +48,8 @@ export interface TopTabActions {
   duplicateTab: (id: string, spaceId?: string) => unknown;
   moveTab: (op: MoveOp) => unknown;
   createTab: (url?: string, spaceId?: string) => unknown;
+  createSpace?: (name: string, color?: string) => Promise<Space | null | undefined> | unknown;
+  updateSpace?: (spaceId: string, patch: Partial<Space>) => unknown;
 }
 
 const MENU_WIDTH = 210;
@@ -100,13 +106,23 @@ export const TopTabStrip: React.FC<TopTabStripProps> = React.memo(({
   noteTabs(state.tabs.map((t) => t.id));
   const preview = useHoverPreview(!hoverPreviews);
   // The preview card hangs over the native page; freeze the page while it shows.
-  useViewportOverlay(Boolean(preview.state));
+  useViewportOverlay(Boolean(preview.state) && !liveChrome());
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const emit = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
   // --- The avatar's menu: tab search, the browser's places and tools, spaces --
   const [switcher, setSwitcher] = useState<{ x: number; y: number } | null>(null);
+  // A space just made from the menu: its editor opens so it can be named.
+  const [editingSpaceId, setEditingSpaceId] = useState<string | null>(null);
+  const editingSpace = editingSpaceId ? state.spaces.find((s) => s.id === editingSpaceId) : undefined;
+  const addSpace = async () => {
+    const taken = new Set(state.spaces.map((s) => s.name));
+    let n = state.spaces.length + 1;
+    while (taken.has(`Space ${n}`)) n += 1;
+    const created: any = await actions.createSpace?.(`Space ${n}`);
+    if (created?.id) setEditingSpaceId(created.id);
+  };
   const [switcherEl, setSwitcherEl] = useState<HTMLDivElement | null>(null);
   const switcherReady = useElementHole('top-tab-switcher', switcher ? switcherEl : null);
   const avatarRef = useRef<HTMLButtonElement>(null);
@@ -643,7 +659,33 @@ export const TopTabStrip: React.FC<TopTabStripProps> = React.memo(({
               })}
             </React.Fragment>
           ))}
+          {actions.createSpace && (
+            <button
+              type="button"
+              role="menuitem"
+              className="nsb-menu-item"
+              onClick={() => {
+                setSwitcher(null);
+                void addSpace();
+              }}
+            >
+              <Plus size={14} />
+              <span>New space</span>
+            </button>
+          )}
         </div>
+      )}
+
+      {editingSpace && (
+        <SpaceEditor
+          key={editingSpace.id}
+          space={editingSpace}
+          icons={SPACE_ICON_NAMES}
+          renderIcon={(icon, color) => <SpaceIcon space={{ icon, color, name: editingSpace.name }} size={16} />}
+          onUpdate={(patch) => actions.updateSpace?.(editingSpace.id, patch)}
+          onOpenTheme={() => window.dispatchEvent(new CustomEvent('serica:open-theme-studio'))}
+          onClose={() => setEditingSpaceId(null)}
+        />
       )}
 
       {menu && (
@@ -669,7 +711,7 @@ export const TopTabStrip: React.FC<TopTabStripProps> = React.memo(({
                 >
                   <Icon size={13} />
                   <span>{MENU_LABELS[action]}</span>
-                  {action === 'move-to-space' && <span className="nsb-menu-more">›</span>}
+                  {action === 'move-to-space' && <ChevronRight size={13} className="nsb-menu-more" aria-hidden="true" />}
                 </button>
               );
             })
@@ -681,7 +723,8 @@ export const TopTabStrip: React.FC<TopTabStripProps> = React.memo(({
                 className="nsb-menu-item nsb-menu-back"
                 onClick={() => setMenu((m) => (m ? { ...m, showSpaces: false } : m))}
               >
-                <span>‹ Move to space</span>
+                <ChevronLeft size={13} aria-hidden="true" />
+                <span>Move to space</span>
               </button>
               {view.groups.map(({ profile, spaces }) =>
                 spaces

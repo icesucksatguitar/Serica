@@ -45,7 +45,7 @@
   border-radius: 9px;
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--hairline);
-  transition: box-shadow var(--dur-fast) var(--ease-out);
+
 }
 .history-modal-card .history-search-box:focus-within {
   border: 0;
@@ -176,32 +176,6 @@
   color: var(--ui-fg-muted);
 }
 
-/* The dock's "add a site" dialog. */
-.pin-add-modal-dialog {
-  border: 0;
-  border-radius: 16px;
-  background: var(--ui-bg);
-  color: var(--ui-fg);
-  font-family: var(--font-ui);
-  box-shadow: var(--shadow-sheet);
-  animation: panel-row-in var(--dur-snap) var(--spring-snap) both;
-}
-.pin-add-input {
-  border: 0;
-  border-radius: 9px;
-  background: var(--wash);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-  color: var(--ui-fg);
-}
-.pin-add-input:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 40%, transparent);
-}
-.pin-add-submit-btn {
-  border-radius: 9px;
-  font-weight: 500;
-}
-
 @keyframes panel-row-in {
   from {
     opacity: 0;
@@ -210,8 +184,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .history-modal-card .history-row,
-  .history-modal-card .download-row,
-  .pin-add-modal-dialog {
+  .history-modal-card .download-row {
     animation: none;
   }
 }
@@ -221,7 +194,7 @@
    caret): in light mode what was typed could not be seen. Every colour here
    comes from the active theme. */
 .command-bar-card-wrapper {
-  background: color-mix(in srgb, var(--ui-surface) 94%, transparent);
+  background: var(--ui-surface);
   border: 0;
   box-shadow: 0 0 0 1px var(--ui-line), 0 24px 64px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
   color: var(--ui-fg);

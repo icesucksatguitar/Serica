@@ -155,7 +155,7 @@
   padding: 0;
   gap: 0;
   border-radius: 10px;
-  transition: transform var(--dur-base) var(--spring-snap), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-base) var(--spring-snap), background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .assistant-chip.logo-only:not(.selected) {
@@ -247,7 +247,7 @@
   border-radius: 50%;
   background: var(--swatch);
   cursor: pointer;
-  transition: transform var(--dur-base) var(--spring-snap), box-shadow var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-base) var(--spring-snap);
 }
 
 .space-editor-swatch:hover {

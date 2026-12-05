@@ -2,18 +2,20 @@ import React, { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, u
 import { useBrowser } from './hooks/useBrowser';
 import { useProfiles } from './hooks/useProfiles';
 import { Sidebar } from './components/Sidebar';
-import { buildSidebarView } from './utils/sidebarModel';
+import { startGuide } from './components/GuideTour';
+import { spaceOrderOf } from './utils/sidebarModel';
 import { selectSpaceByIndex } from './shared/layout';
 import { FloatingUrlPill, type FloatingUrlPillProps } from './components/FloatingUrlPill';
 import { SiteControls, type SiteControlsProps, type SiteControlsVariant } from './components/SiteControls';
 import { BrowserViewport } from './components/BrowserViewport';
-import { RightPinsDock, type PinnedSite } from './components/RightPinsDock';
+import { useEvent } from './hooks/useEvent';
+import { onKonami, playJingle, useFestive } from './shared/festive';
+import { DEFAULT_CUSTOM_ACCENT, customAccentVars } from './shared/accent';
 import { TopTabStrip } from './components/TopTabStrip';
 import { TopBarActions } from './components/TopBarActions';
 import { AuthHandoffNotice } from './components/AuthHandoffNotice';
 import { UpdateNotice } from './components/UpdateNotice';
 import { UiPatchNotice } from './components/UiPatchNotice';
-import { WhatsNew } from './components/WhatsNew';
 import { PasswordPrompt } from './components/PasswordPrompt';
 import { PageDialog } from './components/PageDialog';
 import { PermissionPrompt } from './components/PermissionPrompt';
@@ -23,7 +25,7 @@ import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
 import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
-import { prewarmPageUnderlay, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
+import { liveChrome, prewarmPageUnderlay, setViewportHole, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
 import { Presence } from './ui/motion';
 import type { SettingsSectionId } from './components/settings/settingsData';
 import { buildSettingsUrl, isSettingsUrl } from './components/settings/settingsData';
@@ -56,14 +58,14 @@ import { PageContextMenu } from './components/PageContextMenu';
 import { normalizePinnedTools, type ToolActions } from './shared/tools';
 import './styles/theme.css';
 import './styles/system.css';
-import './styles/settings.css';
+import './styles/settings-core.css';
 import './styles/panels.css';
 import './styles/sidebar-v2.css';
 import './styles/foundation.css';
 import './styles/features.css';
+import './styles/sheets.css';
 import './styles/chrome.css';
 import './styles/home.css';
-import './styles/ai.css';
 import './styles/setup.css';
 import './styles/window-controls.css';
 import './styles/motion.css';
@@ -228,6 +230,27 @@ export function App() {
     layoutStore.send('TOGGLE');
   }, [updateSettings]);
   const closeSidebar = useCallback(() => layoutStore.send('CLOSE'), []);
+  // Setup just finished (main.tsx): once the homescreen has settled, the
+  // first-run tour walks through the browser.
+  useEffect(() => {
+    let first = false;
+    try {
+      first = sessionStorage.getItem('serica_first_tour') === '1';
+    } catch {
+      return;
+    }
+    if (!first) return;
+    // Cleared when it plays, not here: StrictMode runs this effect twice.
+    const t = window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem('serica_first_tour');
+      } catch {
+        // It would play again on reload at worst.
+      }
+      startGuide('sidebar');
+    }, 1100);
+    return () => window.clearTimeout(t);
+  }, []);
   // Settings are the durable copy of the layout; the store saves back to them.
   useEffect(() => {
     layoutStore.setPersister((p) =>
@@ -262,6 +285,15 @@ export function App() {
   // at once with the search ready on its new tab page, per Settings.
   const newTabAsPage = settings.newTabStyle === 'page';
   const openNewTabCommandBar = useCallback(() => {
+    // A new tab closes any open panel (Downloads, History, Shields…).
+    setIsDownloadsOpen(false);
+    setIsHistoryModalOpen(false);
+    setIsExtensionsOpen(false);
+    setIsShieldModalOpen(false);
+    setIsVpnModalOpen(false);
+    setIsThemeModalOpen(false);
+    setIsArchiveOpen(false);
+    setIsMcpModalOpen(false);
     if (newTabAsPage) {
       setIsCommandBarOpen(false);
       void createTab(undefined, state.activeSpaceId);
@@ -457,6 +489,20 @@ export function App() {
       root.style.removeProperty('--accent-text');
       root.style.removeProperty('--focus-ring');
     };
+    if (settings.accentPreset === 'custom') {
+      // A colour from the accent window, fitted to the light or dark theme.
+      const hex = settings.accentCustom ?? DEFAULT_CUSTOM_ACCENT;
+      const v = customAccentVars(hex, isDarkMode);
+      // For the first paint of the next launch (index.html).
+      try {
+        localStorage.setItem('serica_accent_custom', JSON.stringify({ light: customAccentVars(hex, false), dark: customAccentVars(hex, true) }));
+      } catch {}
+      root.style.setProperty('--accent', v.accent);
+      root.style.setProperty('--accent-hover', v.hover);
+      root.style.setProperty('--accent-text', v.text);
+      root.style.setProperty('--focus-ring', v.focusRing);
+      return;
+    }
     if (settings.accentPreset !== 'system') {
       clearInlineAccent();
       return;
@@ -475,7 +521,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [settings.accentPreset, isDarkMode]);
+  }, [settings.accentPreset, settings.accentCustom, isDarkMode]);
 
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
@@ -618,29 +664,14 @@ export function App() {
       } catch { }
     }
 
-    if (!Array.isArray(settings.pinnedSites)) {
-      try {
-        const savedPins = (localStorage.getItem('serica_pinned_sites') || localStorage.getItem('neutrino_pinned_sites'));
-        if (savedPins) migrationPatch.pinnedSites = JSON.parse(savedPins);
-      } catch { }
-    }
-
     if (Object.keys(migrationPatch).length > 0) {
       void updateSettings(migrationPatch);
     }
   }, [settingsLoaded, settings, isDarkMode, userProfile, updateSettings]);
 
-  // First-run setup happens in its own window before this one is shown
-  // (onboarding.rs). Right after it, the new tab's callouts introduce the
-  // window once.
-  const tourChecked = useRef(false);
-  useEffect(() => {
-    if (!settingsLoaded || tourChecked.current) return;
-    tourChecked.current = true;
-    if (!settings.tourDone && (settings.setupVersion ?? 0) >= SETUP_VERSION) {
-      window.setTimeout(() => window.dispatchEvent(new CustomEvent('serica:start-tour')), 900);
-    }
-  }, [settingsLoaded, settings.tourDone, settings.setupVersion]);
+  // First-run setup (its own window, onboarding.rs) already shows the
+  // window and its keys; the tour no longer starts by itself. It is still
+  // there from Settings › About.
 
   // Clean up any legacy zoom locks or invalid custom themes
   useEffect(() => {
@@ -690,7 +721,10 @@ export function App() {
   }, []);
 
   // Space_Switcher order (profiles in creation order, then each profile's spaces), used by Ctrl+1..9.
-  const spaceSwitcherOrder = useMemo(() => buildSidebarView(state).spaceOrder, [state]);
+  const spaceSwitcherOrder = useMemo(
+    () => spaceOrderOf({ spaces: state.spaces, profiles: state.profiles, activeProfileId: state.activeProfileId }),
+    [state.spaces, state.profiles, state.activeProfileId],
+  );
   const pageDialogTabIds = useMemo(() => state.tabs.map((t) => t.id), [state.tabs]);
 
   // Space switching is immediate: the UI state and the backend switch in the
@@ -717,29 +751,88 @@ export function App() {
     [createSpace, triggerThemeCrossFade],
   );
 
-  // Keyboard shortcuts & events
+  // One panel at a time: whichever opens (shortcut, menu or event) closes
+  // the one already open, so they never stack.
+  const openPanels = {
+    downloads: isDownloadsOpen,
+    history: isHistoryModalOpen,
+    extensions: isExtensionsOpen,
+    shields: isShieldModalOpen,
+    vpn: isVpnModalOpen,
+    theme: isThemeModalOpen,
+    archive: isArchiveOpen,
+    ai: isMcpModalOpen,
+  };
+  const panelClosers: Record<keyof typeof openPanels, (open: false) => void> = {
+    downloads: setIsDownloadsOpen,
+    history: setIsHistoryModalOpen,
+    extensions: setIsExtensionsOpen,
+    shields: setIsShieldModalOpen,
+    vpn: setIsVpnModalOpen,
+    theme: setIsThemeModalOpen,
+    archive: setIsArchiveOpen,
+    ai: setIsMcpModalOpen,
+  };
+  const prevOpenPanels = useRef(openPanels);
+  useLayoutEffect(() => {
+    const prev = prevOpenPanels.current;
+    prevOpenPanels.current = openPanels;
+    const keys = Object.keys(openPanels) as (keyof typeof openPanels)[];
+    const opened = keys.filter((k) => openPanels[k] && !prev[k]);
+    if (!opened.length) return;
+    const keep = opened[opened.length - 1];
+    for (const k of keys) if (k !== keep && openPanels[k]) panelClosers[k](false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDownloadsOpen, isHistoryModalOpen, isExtensionsOpen, isShieldModalOpen, isVpnModalOpen, isThemeModalOpen, isArchiveOpen, isMcpModalOpen]);
+
+  // A new tab (Ctrl+T, the +, the sidebar, a shortcut) closes every panel.
+  const seenTabIds = useRef<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    const seen = seenTabIds.current;
+    seenTabIds.current = new Set(state.tabs.map((t) => t.id));
+    if (!seen) return;
+    const t = state.tabs.find((x) => x.id === state.activeTabId);
+    if (!t || seen.has(t.id)) return;
+    if (t.url && t.url !== 'serica://newtab' && t.url !== 'about:blank') return;
+    for (const close of Object.values(panelClosers)) close(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.tabs, state.activeTabId]);
+
+  // The holidays: the Konami code anywhere plays Jingle Bells.
+  const festive = useFestive();
   useEffect(() => {
-    const handleOpenCommandBar = () => openCommandBar();
+    if (!festive) return;
+    return onKonami(playJingle);
+  }, [festive]);
+
+  // Keyboard shortcuts & events. Subscribed once: the native events are
+  // async Tauri listeners, and re-subscribing on every state update (page
+  // title, favicon, blocked-tracker ticks) left gaps in which Ctrl+T and the
+  // other shortcuts pressed inside a page were silently dropped.
+  const shortcutRef = useRef({ activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings });
+  shortcutRef.current = { activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings };
+  useEffect(() => {
+    const handleOpenCommandBar = () => shortcutRef.current.openCommandBar();
     const handleCloseCommandBar = () => setIsCommandBarOpen(false);
     const handleToggleTabs = (e: any) => {
       const open = e?.detail?.open;
-      if (typeof open === 'boolean') setSidebarExpanded(open);
-      else toggleSidebar();
+      if (typeof open === 'boolean') shortcutRef.current.setSidebarExpanded(open);
+      else shortcutRef.current.toggleSidebar();
     };
     const handleCloseActiveTab = () => {
-      if (state.activeTabId) {
-        closeTab(state.activeTabId);
+      if (shortcutRef.current.activeTabId) {
+        shortcutRef.current.closeTab(shortcutRef.current.activeTabId);
       }
     };
 
     // Native Electron IPC listeners (authoritative single-dispatch from main process)
     const unsubIpcToggle = window.serica?.onToggleTabs?.(() => {
-      toggleSidebar();
+      shortcutRef.current.toggleSidebar();
     });
     // Ctrl+T arrives as `{ newTab: true }` (R12.8); Ctrl+K/L/F6 open the bar normally.
     const unsubIpcCmd = window.serica?.onOpenCommandBar?.((opts) => {
-      if (opts?.newTab) openNewTabCommandBar();
-      else openCommandBar();
+      if (opts?.newTab) shortcutRef.current.openNewTabCommandBar();
+      else shortcutRef.current.openCommandBar();
     });
     const unsubIpcEsc = window.serica?.onEscapePressed?.(() => {
       setIsCommandBarOpen(false);
@@ -752,7 +845,7 @@ export function App() {
     });
     // Ctrl+Comma while a webview has focus (main process before-input-event)
     const unsubIpcSettings = window.serica?.onOpenSettings?.(() => {
-      openSettings('general');
+      shortcutRef.current.openSettings('general');
     });
     const unsubIpcHistory = window.serica?.onOpenHistory?.(() => {
       setIsHistoryModalOpen(true);
@@ -762,12 +855,12 @@ export function App() {
       setIsMcpModalOpen((open) => !open);
     });
     const unsubIpcSpaceSwitched = window.serica?.onSpaceSwitched?.(() => {
-      triggerThemeCrossFade();
+      shortcutRef.current.triggerThemeCrossFade();
     });
     // Custom/default shortcut matching: any keybinding set in Settings -> Shortcuts is honored here.
     const handleOpenSettingsEvent = (e: Event) => {
       const page = (e as CustomEvent).detail;
-      openSettings(typeof page === 'string' ? (page as SettingsSectionId) : undefined);
+      shortcutRef.current.openSettings(typeof page === 'string' ? (page as SettingsSectionId) : undefined);
     };
     const handleOpenMcpEvent = (e: Event) => {
       const tab = (e as CustomEvent).detail;
@@ -784,7 +877,7 @@ export function App() {
     const handleOpenDownloadsEvent = () => setIsDownloadsOpen(true);
     // The sidebar guide needs the sidebar on screen.
     const handleGuideEvent = (e: Event) => {
-      if ((e as CustomEvent).detail === 'sidebar') setSidebarExpanded(true);
+      if ((e as CustomEvent).detail === 'sidebar') shortcutRef.current.setSidebarExpanded(true);
     };
     window.addEventListener('serica:guide', handleGuideEvent);
     window.addEventListener('serica:open-downloads', handleOpenDownloadsEvent);
@@ -804,9 +897,9 @@ export function App() {
       // Ctrl+1..9: the Nth space in Space_Switcher order; fewer than N keeps the current one (R13.4/13.5).
       if ((e.ctrlKey || e.metaKey) && e.key.length === 1 && e.key >= '1' && e.key <= '9') {
         e.preventDefault();
-        const nextId = selectSpaceByIndex(spaceSwitcherOrder, Number(e.key), state.activeSpaceId);
-        if (nextId !== state.activeSpaceId) {
-          handleSelectSpace(nextId);
+        const nextId = selectSpaceByIndex(shortcutRef.current.spaceSwitcherOrder, Number(e.key), shortcutRef.current.activeSpaceId);
+        if (nextId !== shortcutRef.current.activeSpaceId) {
+          shortcutRef.current.handleSelectSpace(nextId);
         }
       }
     };
@@ -835,7 +928,7 @@ export function App() {
       window.removeEventListener('serica:toggle-tabs', handleToggleTabs);
       window.removeEventListener('serica:close-active-tab', handleCloseActiveTab);
     };
-}, [state.activeTabId, state.activeSpaceId, spaceSwitcherOrder, activeTab, closeTab, handleSelectSpace, setIsCommandBarOpen, setIsMcpModalOpen, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings]);
+}, [setIsCommandBarOpen, setIsMcpModalOpen]);
 
 // Built-in VPN state hydration & lazy History hydration (only fetch 500 history entries when open)
 useEffect(() => {
@@ -1146,6 +1239,10 @@ const handleCommandBarNavigate = (url: string) => {
 const activeTabInSpace = activeTab && activeTab.spaceId === state.activeSpaceId ? activeTab : undefined;
 const activeProfilePartition = activeTabInSpace?.partition ?? activeProfile?.partition;
 
+// A closing sidebar slides out over a live page (src/layout: slideCover).
+const liveCover = liveChrome() && isWebpage && !activeTab?.unloaded;
+useLayoutEffect(() => layoutStore.set({ liveCover }), [liveCover]);
+
 // Tab layout: the sidebar (default) or tabs across the top.
 const topTabs = settings.tabLayout === 'top';
 const showTopTabs = topTabs && !isHtmlFullscreen;
@@ -1178,9 +1275,39 @@ const topBarMode = layoutState.topBar;
 const [topBarPeek, setTopBarPeek] = useState(false);
 const peekLeaveTimer = useRef<number | null>(null);
 const topBarHidden = !showTopTabs && !isHtmlFullscreen && topBarMode === 'hidden';
-useViewportOverlay(topBarHidden && topBarPeek && isWebpage);
+const liveTopBar = liveChrome();
+useViewportOverlay(topBarHidden && topBarPeek && isWebpage && !liveTopBar);
 const pageCoveredForPeek = useViewportCovered();
-const topBarShown = !isHtmlFullscreen && (!topBarHidden || (topBarPeek && (!isWebpage || pageCoveredForPeek)));
+const topBarShown = !isHtmlFullscreen && (!topBarHidden || (topBarPeek && (!isWebpage || liveTopBar || pageCoveredForPeek)));
+// Over a live page the peeking bar is uncovered by the interface layer
+// (ui_layer.rs): the region follows the bar's 200ms slide, starting two
+// frames behind it on the way in and finishing ahead of it on the way out,
+// so it never uncovers more than the bar.
+const topBarHoleOpen = useRef(false);
+useEffect(() => {
+  if (!liveTopBar) return;
+  const peekOverPage = topBarHidden && isWebpage && topBarShown;
+  const w = window.innerWidth;
+  const h = (document.querySelector('.floating-top-chrome-capsule') as HTMLElement | null)?.offsetHeight ?? 40;
+  const gone: [number, number, number, number] = [0, 0, w, -2];
+  if (peekOverPage) {
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const first = !topBarHoleOpen.current;
+        topBarHoleOpen.current = true;
+        void setViewportHole('topbar', [0, 0, w, h], first ? { from: gone, ms: 200, ease: [0.32, 0.72, 0, 1] } : undefined);
+      });
+    });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }
+  if (topBarHoleOpen.current) {
+    topBarHoleOpen.current = false;
+    void setViewportHole('topbar', gone, { remove: true, ms: 150, ease: [0.32, 0.72, 0, 1] });
+  }
+}, [liveTopBar, topBarHidden, isWebpage, topBarShown]);
 const startTopBarPeek = useCallback(() => {
   if (peekLeaveTimer.current) window.clearTimeout(peekLeaveTimer.current);
   peekLeaveTimer.current = null;
@@ -1314,7 +1441,7 @@ useLayoutEffect(() => {
 // Each <Presence coversPage> owns its own viewport overlay lifetime across enter + exit.
 
 // Browser tools, run from the top bar's menu (when pinned) or from Settings.
-const toolActions: ToolActions = {
+const toolActions = useMemo<ToolActions>(() => ({
   history: () => setIsHistoryModalOpen(true),
   downloads: () => setIsDownloadsOpen(true),
   'open-file': () => void window.serica?.openFile?.().catch(() => {}),
@@ -1324,7 +1451,62 @@ const toolActions: ToolActions = {
   },
   vpn: () => setIsVpnModalOpen(true),
   theme: () => setIsThemeModalOpen(true),
-};
+}), []);
+
+// Handlers for BrowserViewport (memoized): stable identities, latest logic.
+const vpUpdateTab = useEvent(handleUpdateTab);
+const vpNavigate = useEvent(navigate);
+const vpOpenCommandBar = useEvent(() => setIsCommandBarOpen(true));
+const vpOpenThemeStudio = useEvent(() => setIsThemeModalOpen(true));
+const vpOpenNewTab = useEvent((url: string) => void createTab(url, state.activeSpaceId));
+const vpSelectTab = useEvent((tabId: string) => selectTab(tabId));
+const vpReopenClosed = useEvent((tabId: string) => void reopenClosedEntry(tabId));
+const vpDismissClosed = useEvent((tabId: string) => void dismissClosedEntry(tabId));
+const vpReopenAllClosed = useEvent(() => void reopenAllClosed());
+const vpRunCommand = useEvent((cmdId: string) => {
+  switch (cmdId) {
+    case 'clear-history-hour':
+      void window.serica?.clearHistory?.('hour');
+      return;
+    case 'settings-performance':
+      openSettings('performance');
+      return;
+    case 'settings':
+      openSettings('general');
+      return;
+    case 'toggle-sidebar':
+      toggleSidebar();
+      return;
+    case 'cycle-topbar':
+      layoutStore.cycleTopBar();
+      return;
+    case 'new-private-window':
+      void window.serica?.createPrivateTab?.();
+      return;
+    case 'reopen-closed-tab':
+      void reopenClosedTab();
+      return;
+    case 'new-tab':
+      openNewTabCommandBar();
+      return;
+    case 'history':
+      setIsHistoryModalOpen(true);
+      return;
+    case 'downloads':
+      setIsDownloadsOpen(true);
+      return;
+    case 'extensions':
+      setIsExtensionsOpen(true);
+      return;
+    case 'shields':
+      setIsShieldModalOpen(true);
+      return;
+    case 'ai-assistant':
+      setMcpInitialTab('assistants');
+      setIsMcpModalOpen(true);
+      return;
+  }
+});
 
 const shellStyle = {
   // A hidden bar that peeks keeps its full height (it covers the frozen page).
@@ -1526,7 +1708,7 @@ return (
           </button>
         )}
 
-        <TopBarActions onAsk={toolActions.ai} onSettings={() => openSettings()} askOpen={isMcpModalOpen} />
+        <TopBarActions onAsk={toolActions.ai} onSettings={() => openSettings()} askOpen={isMcpModalOpen} showSettings={!showTopTabs} />
 
         {!showTopTabs && (
           <>
@@ -1550,14 +1732,15 @@ return (
           isDarkMode={isDarkMode}
           isSidebarOpen={false}
           onSelectSpace={handleSelectSpace}
-          onUpdateTab={handleUpdateTab}
-          onNavigate={navigate}
-          onOpenCommandBar={() => setIsCommandBarOpen(true)}
+          onUpdateTab={vpUpdateTab}
+          onNavigate={vpNavigate}
+          onOpenCommandBar={vpOpenCommandBar}
           onMediaStateChange={handleMediaStateChange}
           mediaCommand={mediaCommand}
           userName={userProfile?.name}
           homeSearch={!topTabs}
           homeGreeting={settings.homeGreeting !== false}
+          trackersBlocked={shieldsBlockedCount}
           searchSuggestions={settings.searchSuggestions !== false}
           searchEngine={settings.searchEngine}
           searchQol={settings.searchBarQol}
@@ -1568,10 +1751,8 @@ return (
           onUpdateSettings={updateSettings}
           themeMode={activeSpaceTheme.mode}
           onSetThemeMode={setSpaceMode}
-          onOpenThemeStudio={() => setIsThemeModalOpen(true)}
+          onOpenThemeStudio={vpOpenThemeStudio}
           onUserNameChange={handleUserNameChange}
-          onRunSetup={() => void window.serica?.onboardingOpen?.()}
-          onStartTour={() => window.dispatchEvent(new CustomEvent('serica:start-tour'))}
           onSleepTab={toggleSleepTab}
           toolActions={toolActions}
           onFullscreenChange={setIsHtmlFullscreen}
@@ -1583,55 +1764,12 @@ return (
           insetBottom={pageInsetBottom}
           frameRadius={0}
           captureAhead={showSidebar || topBarHidden}
-          onOpenNewTab={(url) => void createTab(url, state.activeSpaceId)}
-          onSelectTab={(tabId) => selectTab(tabId)}
-          onReopenClosedEntry={(tabId) => void reopenClosedEntry(tabId)}
-          onDismissClosedEntry={(tabId) => void dismissClosedEntry(tabId)}
-          onReopenAllClosed={() => void reopenAllClosed()}
-          onRunCommand={(cmdId) => {
-            switch (cmdId) {
-              case 'clear-history-hour':
-                void window.serica?.clearHistory?.('hour');
-                return;
-              case 'settings-performance':
-                openSettings('performance');
-                return;
-              case 'settings':
-                openSettings('general');
-                return;
-              case 'toggle-sidebar':
-                toggleSidebar();
-                return;
-              case 'cycle-topbar':
-                layoutStore.cycleTopBar();
-                return;
-              case 'new-private-window':
-                void window.serica?.createPrivateTab?.();
-                return;
-              case 'reopen-closed-tab':
-                void reopenClosedTab();
-                return;
-              case 'new-tab':
-                openNewTabCommandBar();
-                return;
-              case 'history':
-                setIsHistoryModalOpen(true);
-                return;
-              case 'downloads':
-                setIsDownloadsOpen(true);
-                return;
-              case 'extensions':
-                setIsExtensionsOpen(true);
-                return;
-              case 'shields':
-                setIsShieldModalOpen(true);
-                return;
-              case 'ai-assistant':
-                setMcpInitialTab('assistants');
-                setIsMcpModalOpen(true);
-                return;
-            }
-          }}
+          onOpenNewTab={vpOpenNewTab}
+          onSelectTab={vpSelectTab}
+          onReopenClosedEntry={vpReopenClosed}
+          onDismissClosedEntry={vpDismissClosed}
+          onReopenAllClosed={vpReopenAllClosed}
+          onRunCommand={vpRunCommand}
         />
       </div>
     </main>
@@ -1644,8 +1782,6 @@ return (
     <UiPatchNotice />
     <AppContextMenu />
     <PageContextMenu />
-    {/* Right after first-run setup the callouts introduce the window instead (tourDone is still false). */}
-    <WhatsNew onboarded={!settingsLoaded ? null : (settings.setupVersion ?? 0) >= SETUP_VERSION && settings.tourDone === true} />
 
     {/* Save/update password prompts from login form submissions (R6.2, R6.3, R7.2) */}
     <PasswordPrompt />
@@ -1664,18 +1800,6 @@ return (
       onOpenHere={(url) => navigate(url)}
     />
 
-    {/* Vertical Pinned Websites Dock (Right Side with macOS Magnification) */}
-    {/* Hidden by the Settings toggle; stored pinnedSites stay untouched (R19.2, R19.3) */}
-    {settings.rightPinsDockVisible && (
-      <RightPinsDock
-        onNavigate={(url) => void createTab(url, state.activeSpaceId)}
-        isOnWebpage={isWebpage}
-        persistedPins={Array.isArray(settings.pinnedSites) ? (settings.pinnedSites as PinnedSite[]) : undefined}
-        onPersistPins={(pins) => void updateSettings({ pinnedSites: pins })}
-        onHideDock={() => void updateSettings({ rightPinsDockVisible: false })}
-        dockScale={settings.uiScale?.dock ?? 1}
-      />
-    )}
 
     {/* The mini player is the system's picture-in-picture window (tabhost
         pip_on_leave); the old in-page player with its own controls is gone. */}
@@ -1826,7 +1950,7 @@ return (
 
     {settings.fpsOverlay && <FpsOverlay />}
 
-    {/* The first-run tour (after setup; replayed from Settings › About) */}
+    {/* The first-run tour (after setup) */}
     <SafeBoundary>
     <ProductTour
       topTabs={topTabs}

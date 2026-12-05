@@ -203,7 +203,6 @@ export interface BrowserSettings {
   customThemePresets?: CustomSpaceThemePreset[];
   shieldWhitelist?: string[];
   archiveIntervalHours: ArchiveIntervalHours;
-  rightPinsDockVisible: boolean;
   sidebarExpanded: boolean;
   sidebarAutoHide: boolean;
   sidebarWidth?: number;
@@ -240,12 +239,16 @@ export interface BrowserSettings {
   askWhereToSave?: boolean;
   /** Global accent preset. */
   accentPreset?: AccentPreset;
+  /** The picked colour when `accentPreset` is 'custom' (#rrggbb). */
+  accentCustom?: string;
   /** Which side the docked sidebar attaches to. */
   sidebarPosition?: SidebarPosition;
   /** Chrome row/spacing density. */
   interfaceDensity?: InterfaceDensity;
   /** Show thumbnail preview cards when hovering tabs. */
   tabHoverPreviews?: boolean;
+  /** The holiday look (snow, the hat, sounds) from 1 December to 6 January. */
+  festive?: boolean;
   /** Show URL & search suggestions when typing. */
   searchSuggestions?: boolean;
   /** Which tab receives focus when closing the active tab. */
@@ -559,7 +562,7 @@ export const ARCHIVE_INTERVAL_OPTIONS: readonly ArchiveIntervalHours[] = Object.
 
 export type PreloadMode = 'off' | 'hover' | 'aggressive';
 export type StartupBehavior = 'restore' | 'newtab';
-export type AccentPreset = 'system' | 'cobalt' | 'slate' | 'sage' | 'amber' | 'rose';
+export type AccentPreset = 'system' | 'cobalt' | 'slate' | 'sage' | 'amber' | 'rose' | 'custom';
 export type SidebarPosition = 'left' | 'right';
 export type InterfaceDensity = 'comfortable' | 'compact';
 export type CloseTabFocus = 'adjacent' | 'recent';
@@ -571,6 +574,8 @@ export const ACCENT_PRESETS: Readonly<Record<AccentPreset, { readonly label: str
   sage: { label: 'Sage' },
   amber: { label: 'Amber' },
   rose: { label: 'Rose' },
+  /** The colour in `accentCustom`, picked in the accent window. */
+  custom: { label: 'Custom' },
 });
 
 /** How long an unused background tab stays awake (minutes). Mirrors `TAB_SLEEP_MINUTES` in settings.rs. */
@@ -597,7 +602,6 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   searchEngine: 'google' as SearchEngineId,
   reducedEffectsMode: 'auto' as ReducedEffectsMode,
   archiveIntervalHours: 12 as ArchiveIntervalHours,
-  rightPinsDockVisible: true,
   sidebarExpanded: true,
   sidebarAutoHide: false,
   sidebarWidth: 240,
@@ -830,7 +834,6 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     archiveIntervalHours: isArchiveIntervalHours(source.archiveIntervalHours)
       ? source.archiveIntervalHours
       : DEFAULT_SETTINGS.archiveIntervalHours,
-    rightPinsDockVisible: boolOr(source.rightPinsDockVisible, DEFAULT_SETTINGS.rightPinsDockVisible),
     sidebarExpanded: boolOr(source.sidebarExpanded, DEFAULT_SETTINGS.sidebarExpanded),
     sidebarAutoHide: boolOr(source.sidebarAutoHide, DEFAULT_SETTINGS.sidebarAutoHide),
     textScale: normalizeTextScale(source.textScale),
@@ -853,9 +856,14 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
       typeof source.accentPreset === 'string' && hasOwn(ACCENT_PRESETS, source.accentPreset)
         ? (source.accentPreset as AccentPreset)
         : 'cobalt',
+    accentCustom:
+      typeof source.accentCustom === 'string' && /^#[0-9a-f]{6}$/i.test(source.accentCustom.trim())
+        ? source.accentCustom.trim().toLowerCase()
+        : undefined,
     sidebarPosition: source.sidebarPosition === 'right' ? 'right' : 'left',
     interfaceDensity: source.interfaceDensity === 'compact' ? 'compact' : 'comfortable',
     tabHoverPreviews: source.tabHoverPreviews !== false,
+    festive: source.festive !== false,
     searchSuggestions: source.searchSuggestions !== false,
     closeTabFocus: source.closeTabFocus === 'recent' ? 'recent' : 'adjacent',
     customShortcuts:

@@ -1,23 +1,31 @@
 import React, { useEffect, useRef } from 'react';
 import { hslToHex, hueSatToWheelPos, wheelPosToHueSat } from '../shared/spaceTheme';
 
-/**
- * A hue/saturation wheel: angle is hue, distance from the centre is
- * saturation. Drag the handle, click anywhere on the wheel, or use the arrow
- * keys (left/right: hue, up/down: saturation; Shift for bigger steps).
- */
-export const ColorWheel: React.FC<{
+export interface WheelColor {
   hue: number;
   saturation: number;
+}
+
+/**
+ * A hue/saturation wheel: angle is hue, distance from the centre is
+ * saturation. It carries one handle per colour (one for a solid colour,
+ * three for a gradient). Dragging moves the handle nearest the pointer;
+ * the arrow keys move the active one (left/right: hue, up/down: saturation;
+ * Shift for bigger steps) and Tab-like cycling is left to the caller.
+ */
+export const ColorWheel: React.FC<{
+  colors: WheelColor[];
+  /** The handle the keyboard moves and that is drawn on top. */
+  active?: number;
   size?: number;
   /** Lightness the wheel is painted at (matches how the colour will be used). */
   lightness?: number;
-  onChange: (hue: number, saturation: number) => void;
-  /** End of a drag or key press (for a click sound, saving, etc.). */
-  onCommit?: () => void;
-}> = ({ hue, saturation, size = 176, lightness = 56, onChange, onCommit }) => {
+  onChange: (index: number, hue: number, saturation: number) => void;
+  /** A handle was picked up (pointer down on or nearest it). */
+  onActiveChange?: (index: number) => void;
+}> = ({ colors, active = 0, size = 176, lightness = 56, onChange, onActiveChange }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const dragging = useRef(false);
+  const dragging = useRef<number | null>(null);
 
   useEffect(() => {
     const c = canvasRef.current!;
@@ -50,14 +58,33 @@ export const ColorWheel: React.FC<{
     g.putImageData(img, 0, 0);
   }, [size, lightness]);
 
-  const pick = (e: React.PointerEvent) => {
+  const at = (e: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    const { hue: h, saturation: s } = wheelPosToHueSat((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
-    onChange(Math.round(h), Math.round(s));
+    return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+  };
+  const move = (index: number, e: React.PointerEvent) => {
+    const p = at(e);
+    const { hue: h, saturation: s } = wheelPosToHueSat(p.x, p.y);
+    onChange(index, Math.round(h), Math.round(s));
+  };
+  const nearest = (e: React.PointerEvent) => {
+    const p = at(e);
+    let best = active;
+    let bestD = Infinity;
+    colors.forEach((c, k) => {
+      const q = hueSatToWheelPos(c.hue, c.saturation);
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = k;
+      }
+    });
+    return best;
   };
 
-  const pos = hueSatToWheelPos(hue, saturation);
-  const swatch = hslToHex(hue, saturation, lightness);
+  const cur = colors[active] ?? colors[0];
+  // Draw the active handle last, so it is on top where handles overlap.
+  const order = colors.map((_, k) => k).sort((a, b) => (a === active ? 1 : b === active ? -1 : a - b));
 
   return (
     <div
@@ -65,38 +92,50 @@ export const ColorWheel: React.FC<{
       style={{ width: size, height: size }}
       role="slider"
       tabIndex={0}
-      aria-label="Colour"
+      aria-label={colors.length > 1 ? `Colour ${active + 1} of ${colors.length}` : 'Colour'}
       aria-valuemin={0}
       aria-valuemax={359}
-      aria-valuenow={Math.round(hue)}
-      aria-valuetext={`Hue ${Math.round(hue)} degrees, saturation ${Math.round(saturation)} percent`}
+      aria-valuenow={Math.round(cur.hue)}
+      aria-valuetext={`Hue ${Math.round(cur.hue)} degrees, saturation ${Math.round(cur.saturation)} percent`}
       onPointerDown={(e) => {
-        dragging.current = true;
+        const k = colors.length > 1 ? nearest(e) : 0;
+        dragging.current = k;
+        onActiveChange?.(k);
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        pick(e);
+        move(k, e);
       }}
-      onPointerMove={(e) => dragging.current && pick(e)}
+      onPointerMove={(e) => dragging.current !== null && move(dragging.current, e)}
       onPointerUp={() => {
-        if (dragging.current) onCommit?.();
-        dragging.current = false;
+        dragging.current = null;
       }}
       onKeyDown={(e) => {
         const big = e.shiftKey ? 10 : 2;
-        let h = hue;
-        let s = saturation;
-        if (e.key === 'ArrowLeft') h = (hue - big + 360) % 360;
-        else if (e.key === 'ArrowRight') h = (hue + big) % 360;
-        else if (e.key === 'ArrowUp') s = Math.min(100, saturation + big);
-        else if (e.key === 'ArrowDown') s = Math.max(0, saturation - big);
+        let h = cur.hue;
+        let s = cur.saturation;
+        if (e.key === 'ArrowLeft') h = (h - big + 360) % 360;
+        else if (e.key === 'ArrowRight') h = (h + big) % 360;
+        else if (e.key === 'ArrowUp') s = Math.min(100, s + big);
+        else if (e.key === 'ArrowDown') s = Math.max(0, s - big);
         else return;
         e.preventDefault();
         e.stopPropagation();
-        onChange(h, s);
-        onCommit?.();
+        onChange(active, h, s);
       }}
     >
       <canvas ref={canvasRef} style={{ width: size, height: size }} />
-      <span className="cw-handle" style={{ transform: `translate(${pos.x * size}px, ${pos.y * size}px) translate(-50%, -50%)`, background: swatch }} />
+      {order.map((k) => {
+        const c = colors[k];
+        const pos = hueSatToWheelPos(c.hue, c.saturation);
+        return (
+          <span
+            key={k}
+            className={`cw-handle${k === active ? ' on' : ''}`}
+            style={{ transform: `translate(${pos.x * size}px, ${pos.y * size}px) translate(-50%, -50%)`, background: hslToHex(c.hue, c.saturation, lightness) }}
+          >
+            {colors.length > 1 && <b>{k + 1}</b>}
+          </span>
+        );
+      })}
     </div>
   );
 };

@@ -1,5 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { ChevronUp, ChevronDown, X, Search } from 'lucide-react';
+import { animate } from '../ui/motion';
+import { reduceMotion } from '../ui/tokens';
 
 export interface FindBarProps {
   isOpen: boolean;
@@ -23,6 +25,7 @@ export const FindBar: React.FC<FindBarProps> = ({
   onClose,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -32,6 +35,19 @@ export const FindBar: React.FC<FindBarProps> = ({
       }, 10);
       return () => window.clearTimeout(id);
     }
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !barRef.current || reduceMotion()) return;
+    const handle = animate(
+      barRef.current,
+      [
+        { opacity: 0, transform: 'translate3d(0, -6px, 0) scale(0.98)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+      ],
+      { token: 'fast', ease: 'out' },
+    );
+    return () => handle.cancel();
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -45,7 +61,8 @@ export const FindBar: React.FC<FindBarProps> = ({
 
   return (
     <div
-      className="find-bar-floating glass-surface"
+      ref={barRef}
+      className="find-bar-floating"
       role="dialog"
       aria-label="Find in page"
       onMouseDown={(e) => e.stopPropagation()}

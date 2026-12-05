@@ -3,9 +3,7 @@ import type { BrowserAppState, BlockedTrackerItem, MoveOp, SidebarState, SpacePa
 
 const INITIAL_STATE: BrowserAppState = {
   spaces: [
-    { id: 'space-study', name: 'Study', icon: 'BookOpen', color: '#E4E4E7' },
-    { id: 'space-work', name: 'Work', icon: 'Briefcase', color: '#A1A1AA' },
-    { id: 'space-leisure', name: 'Leisure', icon: 'Coffee', color: '#71717A' },
+    { id: 'space-study', name: 'Personal', icon: 'Compass', color: '#E4E4E7' },
   ],
   activeSpaceId: 'space-study',
   tabs: [

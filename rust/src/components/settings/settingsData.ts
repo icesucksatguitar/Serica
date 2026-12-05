@@ -39,7 +39,8 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'general.import', section: 'general', sectionLabel: 'General', title: 'Import browser data', description: 'Bring bookmarks, history, and passwords from another browser', keywords: 'import chrome edge brave firefox' },
 
   { id: 'appearance.theme', section: 'appearance', sectionLabel: 'Appearance', title: 'Theme', description: 'Follow system appearance or lock to Light or Dark', keywords: 'theme light dark auto mode' },
-  { id: 'appearance.accent', section: 'appearance', sectionLabel: 'Appearance', title: 'Accent color', description: 'Highlight tint for focus rings, active controls, and links', keywords: 'accent color cobalt slate sage amber rose' },
+  { id: 'appearance.accent', section: 'appearance', sectionLabel: 'Appearance', title: 'Accent color', description: 'Highlight tint for focus rings, active controls, and links', keywords: 'accent color cobalt slate sage amber rose custom picker' },
+  { id: 'appearance.festive', section: 'appearance', sectionLabel: 'Appearance', title: 'Festive', description: 'A Santa hat on the icon and holiday surprises in December', keywords: 'christmas holiday festive santa winter' },
   { id: 'appearance.topbar', section: 'appearance', sectionLabel: 'Appearance', title: 'Top bar mode', description: 'Full, Slim (32px), or Hidden (Ctrl+Shift+B)', keywords: 'topbar full slim hidden navigation bar' },
   { id: 'appearance.tabLayout', section: 'appearance', sectionLabel: 'Appearance', title: 'Tab layout', description: 'Vertical docked sidebar or horizontal tab strip across the top', keywords: 'sidebar top tabs layout docked' },
   { id: 'appearance.sidebarSide', section: 'appearance', sectionLabel: 'Appearance', title: 'Sidebar position', description: 'Dock the sidebar on the left or right edge of the window', keywords: 'sidebar position side left right dock' },
@@ -84,7 +85,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'shortcuts.list', section: 'shortcuts', sectionLabel: 'Shortcuts', title: 'Keyboard shortcuts', description: 'Search, click to rebind, and detect conflicting hotkeys', keywords: 'shortcuts keybindings hotkeys rebind conflict' },
 
   { id: 'about.updates', section: 'about', sectionLabel: 'About', title: 'Version & updates', description: 'Current build version and update check', keywords: 'version update about serica' },
-  { id: 'about.onboarding', section: 'about', sectionLabel: 'About', title: 'Replay intro & guided tour', description: 'Restart the first-run sequence or interactive walkthrough', keywords: 'intro tour replay onboarding walkthrough' },
+  { id: 'about.changelog', section: 'about', sectionLabel: 'About', title: 'Changelog', description: 'What changed in each version, on serica.live', keywords: 'changelog release notes whats new version history' },
   { id: 'about.credits', section: 'about', sectionLabel: 'About', title: 'Open-source credits & licenses', description: 'Third-party components bundled in Serica', keywords: 'credits licenses open source' },
 ]);
 

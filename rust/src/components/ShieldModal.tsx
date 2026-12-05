@@ -55,6 +55,18 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
       setEngineInfo(i);
     }).catch(() => setEngineInfo(cachedShieldEngineInfo));
   }, [isOpen]);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOpen, onClose]);
   if (!isOpen) return null;
 
   const siteHost = getHttpHost(activeUrl);
@@ -63,18 +75,24 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
 
   return (
     <div className="modal-overlay shield-overlay" onClick={onClose}>
-      <div className="modal-content-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-content-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shield-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <div className="modal-title">
+          <div className="modal-title" id="shield-modal-title">
               {
                 siteProtected?(
-              <ShieldCheck size = { 20} style = {{ color: 'var(--shield-green)' }} />
+              <ShieldCheck size={20} style={{ color: 'var(--shield-green)' }} />
             ) : (
               <ShieldAlert size={20} style={{ color: 'var(--text-muted)' }} />
             )}
             <span>Serica Shields</span>
           </div>
-            <button className="close-btn" onClick={onClose} aria-label="Close Shields">
+            <button type="button" className="close-btn" onClick={onClose} aria-label="Close Shields">
               <X size={16} />
             </button>
         </div>
@@ -90,7 +108,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
           border: '1px solid var(--border-subtle)',
         }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: '13.5px' }}>
+            <div style={{ fontWeight: 600, fontSize: '13.5px' }}>
               {enabled ? 'Serica Shields is on' : 'Serica Shields is paused'}
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
@@ -100,21 +118,22 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onToggleShields}
             aria-pressed={enabled}
             aria-label={enabled ? 'Shields on, click to turn off' : 'Shields off, click to turn on'}
             style={{
               backgroundColor: enabled ? 'var(--shield-green)' : 'var(--bg-subtle)',
-              color: enabled ? '#ffffff' : 'var(--text-muted)',
+              color: enabled ? 'var(--accent-text)' : 'var(--text-muted)',
               border: enabled ? 'none' : '1px solid var(--border-subtle)',
               padding: '6px 14px',
               borderRadius: '16px',
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: '11.5px',
               cursor: 'pointer',
             }}
           >
-            {enabled ? 'ACTIVE' : 'OFF'}
+            {enabled ? 'Active' : 'Off'}
           </button>
         </div>
 
@@ -131,7 +150,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
             border: '1px solid var(--border-subtle)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <Globe size={15} style={{ color: siteWhitelisted ? '#f59e0b' : 'var(--shield-green)', flexShrink: 0 }} />
+              <Globe size={15} style={{ color: siteWhitelisted ? 'var(--warning)' : 'var(--shield-green)', flexShrink: 0 }} />
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: '12.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {siteHost}
@@ -150,9 +169,9 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
               onClick={() => onToggleSiteWhitelist(siteHost)}
               aria-pressed={siteWhitelisted}
               style={{
-                backgroundColor: siteWhitelisted ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-subtle)',
-                color: siteWhitelisted ? '#f59e0b' : 'var(--text-main)',
-                border: `1px solid ${siteWhitelisted ? 'rgba(245, 158, 11, 0.35)' : 'var(--border-subtle)'}`,
+                backgroundColor: siteWhitelisted ? 'color-mix(in srgb, var(--warning) 16%, transparent)' : 'var(--bg-subtle)',
+                color: siteWhitelisted ? 'var(--warning)' : 'var(--text-main)',
+                border: `1px solid ${siteWhitelisted ? 'color-mix(in srgb, var(--warning) 35%, transparent)' : 'var(--border-subtle)'}`,
                 padding: '5px 11px',
                 borderRadius: '14px',
                 fontWeight: 600,
@@ -161,7 +180,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
                 flexShrink: 0,
               }}
             >
-              {siteWhitelisted ? 'Resume Site' : 'Allow on Site'}
+              {siteWhitelisted ? 'Resume site' : 'Allow site'}
             </button>
           </div>
         )}
@@ -177,10 +196,10 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
             alignItems: 'center',
             gap: '8px',
           }}>
-            <EyeOff size={16} style={{ color: '#f43f5e' }} />
+            <EyeOff size={16} style={{ color: 'var(--danger)' }} />
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 700 }}>{stats.totalBlocked}</div>
-              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Ads & Trackers Blocked</div>
+              <div style={{ fontSize: '16px', fontWeight: 600 }}>{stats.totalBlocked}</div>
+              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Trackers blocked</div>
             </div>
           </div>
 
@@ -195,8 +214,8 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
           }}>
             <Database size={16} style={{ color: 'var(--shield-green)' }} />
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 700 }}>{Math.round(stats.dataSavedKb / 1024 * 10) / 10} MB</div>
-              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Bandwidth Saved</div>
+              <div style={{ fontSize: '16px', fontWeight: 600 }}>{Math.round(stats.dataSavedKb / 1024 * 10) / 10} MB</div>
+              <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Bandwidth saved</div>
             </div>
           </div>
 
@@ -211,7 +230,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
           }}>
             <Lock size={16} style={{ color: 'var(--accent)' }} />
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 700 }}>
+              <div style={{ fontSize: '16px', fontWeight: 600 }}>
                 {engineInfo?.updating ? 'Updating' : engineInfo?.engine === 'full' ? `${engineInfo.lists.length} lists` : 'Built-in'}
               </div>
               <div style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>Filter lists</div>
@@ -252,8 +271,8 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
         {/* Live Blocked Log */}
         <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
-                Recent Interceptions
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
+                Recent interceptions
               </div>
               {onResetStats && (stats.totalBlocked > 0 || blockedItems.length > 0) && (
                 <button
@@ -270,7 +289,7 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
                     cursor: 'pointer',
                     padding: '2px 4px',
                   }}
-                  title="Clear blocked counter & log"
+                  title="Clear blocked log"
                 >
                   <RotateCcw size={11} />
                   <span>Clear</span>
@@ -310,11 +329,11 @@ export const ShieldModal: React.FC<ShieldModalProps> = ({
                     <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{item.domain}</span>
                     <span style={{
                       fontSize: '9.5px',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       padding: '1px 5px',
                       borderRadius: '3px',
-                      backgroundColor: 'rgba(244,63,94,0.15)',
-                      color: '#f43f5e',
+                      backgroundColor: 'color-mix(in srgb, var(--danger) 15%, transparent)',
+                      color: 'var(--danger)',
                     }}>
                       {item.category || 'Blocked'}
                     </span>

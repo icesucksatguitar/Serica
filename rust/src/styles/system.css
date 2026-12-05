@@ -45,35 +45,35 @@
   --dur-enter: 240ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Semantic colors, following the active space's theme. */
-  --ui-bg: var(--theme-bg-canvas, #121417);
-  --ui-surface: var(--theme-surface-solid, #181b1f);
-  --ui-hover: color-mix(in srgb, var(--theme-fg, #f2f2f2) 7%, transparent);
-  --ui-press: color-mix(in srgb, var(--theme-fg, #f2f2f2) 11%, transparent);
-  --ui-selected: color-mix(in srgb, var(--theme-fg, #f2f2f2) 9%, transparent);
-  --ui-fg: var(--theme-fg, #f2f2f2);
-  --ui-fg-muted: var(--theme-fg-muted, rgba(242, 242, 242, 0.64));
-  --ui-fg-faint: var(--theme-fg-faint, rgba(242, 242, 242, 0.42));
-  --ui-line: color-mix(in srgb, var(--theme-fg, #f2f2f2) 9%, transparent);
-  --ui-line-strong: color-mix(in srgb, var(--theme-fg, #f2f2f2) 15%, transparent);
-  --ui-accent: var(--theme-accent, #8b9cf6);
-  --ui-focus: color-mix(in srgb, var(--theme-accent, #8b9cf6) 70%, transparent);
-  --ui-danger: #f07373;
-  --ui-success: #4ccf8f;
-  --ui-warning: #e8b14c;
-  --ui-scrim: rgba(0, 0, 0, 0.42);
-  --ui-shadow-float: 0 1px 2px rgba(0, 0, 0, 0.18), 0 10px 28px rgba(0, 0, 0, 0.32);
+  /* Semantic colors, following the active space's theme and design tokens. */
+  --ui-bg: var(--theme-bg-canvas, var(--bg-app));
+  --ui-surface: var(--theme-surface-solid, var(--bg-surface));
+  --ui-hover: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 7%, transparent);
+  --ui-press: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 11%, transparent);
+  --ui-selected: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 9%, transparent);
+  --ui-fg: var(--theme-fg, var(--text-primary));
+  --ui-fg-muted: var(--theme-fg-muted, var(--text-secondary));
+  --ui-fg-faint: var(--theme-fg-faint, var(--text-muted));
+  --ui-line: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 9%, transparent);
+  --ui-line-strong: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 15%, transparent);
+  --ui-accent: var(--theme-accent, var(--accent));
+  --ui-focus: color-mix(in srgb, var(--theme-accent, var(--accent)) 70%, transparent);
+  --ui-danger: var(--danger);
+  --ui-success: var(--success);
+  --ui-warning: var(--warning);
+  --ui-scrim: var(--scrim);
+  --ui-shadow-float: var(--shadow-popover);
 }
 
 [data-theme='light'] {
-  --ui-hover: color-mix(in srgb, var(--theme-fg, #1c1c1c) 6%, transparent);
-  --ui-press: color-mix(in srgb, var(--theme-fg, #1c1c1c) 10%, transparent);
-  --ui-line: color-mix(in srgb, var(--theme-fg, #1c1c1c) 10%, transparent);
-  --ui-line-strong: color-mix(in srgb, var(--theme-fg, #1c1c1c) 17%, transparent);
-  --ui-danger: #d64545;
-  --ui-success: #1f9d61;
-  --ui-scrim: rgba(20, 20, 24, 0.22);
-  --ui-shadow-float: 0 1px 2px rgba(0, 0, 0, 0.06), 0 10px 28px rgba(0, 0, 0, 0.12);
+  --ui-hover: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 6%, transparent);
+  --ui-press: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 10%, transparent);
+  --ui-line: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 10%, transparent);
+  --ui-line-strong: color-mix(in srgb, var(--theme-fg, var(--text-primary)) 17%, transparent);
+  --ui-danger: var(--danger);
+  --ui-success: var(--success);
+  --ui-scrim: var(--scrim);
+  --ui-shadow-float: var(--shadow-popover);
 }
 
 /* --------------------------------------------------------------------------
@@ -314,7 +314,7 @@
   border-radius: 50%;
   background: var(--swatch);
   cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 20%, transparent);
 }
 
 .space-look-swatch.selected {
@@ -372,7 +372,7 @@
 
 .nsb-folder {
   border-radius: var(--radius-sm);
-  transition: background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) ease;
 }
 
 .nsb-folder.drop-target {
@@ -401,4 +401,13 @@
 
 .page-menu:focus {
   outline: none;
+}
+
+/* A copy of chrome that just left a live page, held until the page covers
+   its area again (useElementHole): no motion of its own. */
+.ui-hole-ghost,
+.ui-hole-ghost * {
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none !important;
 }

@@ -77,11 +77,36 @@
   border-bottom: 1px solid var(--hairline);
 }
 
-.ai-tabs button {
+.seg.seg2.ai-tabs {
+  grid-auto-columns: minmax(96px, 1fr);
+}
+
+.seg.seg2.ai-tabs > button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
+
+/* Each tab's page comes in like a Settings page does. */
+.ai-body {
+  animation: ai-body-in 200ms var(--ease-out) both;
+}
+
+@keyframes ai-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-body {
+    animation: none;
+  }
+}
+
+/* Page-reading extensions, under the assistant. */
 
 .ai-body {
   flex: 1;
@@ -206,6 +231,68 @@
   opacity: 1;
 }
 
+/* What happened when the Local tab started Ollama and LM Studio. */
+.ai-runtime-report {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 12px 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+
+.ai-runtime-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  color: var(--ui-fg-muted);
+}
+
+.ai-runtime-line > svg,
+.ai-runtime-mark {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ai-runtime-mark {
+  width: 6px;
+  height: 6px;
+  margin: 6px 3px 0 4px;
+  border-radius: 50%;
+  background: var(--ui-fg-faint);
+}
+
+.ai-runtime-line.ok {
+  color: var(--ui-fg);
+}
+
+.ai-runtime-line.ok > svg {
+  color: var(--ui-success);
+}
+
+.ai-runtime-line.bad {
+  color: var(--ui-fg);
+}
+
+.ai-runtime-line.bad > svg {
+  color: var(--ui-danger, #e5484d);
+}
+
+.ai-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .ai-model {
   max-width: 180px;
   height: 28px;
@@ -300,7 +387,7 @@
   border-radius: 14px;
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--hairline);
-  transition: box-shadow var(--dur-fast) var(--ease-out);
+
 }
 
 .ai-composer:focus-within {
@@ -448,4 +535,101 @@
 
 .ai-empty .btn {
   margin-top: 10px;
+}
+
+/* Page reading: the Add page button, the note saying where the page's text
+   goes, and the local chat's include-this-page switch. */
+.ai-page-btn {
+  height: 28px;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+}
+
+.ai-page-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--wash);
+  color: var(--ui-fg-muted);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+}
+
+.ai-page-note > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ai-page-note.error {
+  color: var(--ui-danger);
+}
+
+.ai-tools .ai-page-note {
+  margin: 12px 0 0;
+}
+
+.ai-page-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+
+.ai-page-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--ui-fg-muted);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.ai-page-toggle:hover {
+  color: var(--ui-fg);
+}
+
+.ai-page-toggle.on {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--ui-fg);
+}
+
+.ai-page-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
+.ai-page-toggle-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ai-page-error {
+  color: var(--ui-danger);
+  font-size: var(--fs-12);
+}
+
+.ai-msg-page {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  color: var(--ui-fg-muted);
+  font-size: var(--fs-12);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

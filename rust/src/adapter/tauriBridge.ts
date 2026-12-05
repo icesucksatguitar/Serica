@@ -39,6 +39,49 @@ function on<T>(event: string, callback: (payload: T) => void): Unsubscribe {
   };
 }
 
+// The browser state, kept whole here. The backend sends it in full when the
+// tab list changes and otherwise only what changed (`serica:state-patch`:
+// the changed tabs, whole, and the other changed fields). Rebuilding here
+// keeps every `onStateUpdate` listener on whole states, and the tab objects
+// that didn't change stay the same objects, so memoized UI skips them.
+type StatePatch = { tabs: { id: string }[]; set: Record<string, unknown>; ids: string[] };
+let stateBase: { tabs: { id: string }[] } | null = null;
+const stateListeners = new Set<(state: any) => void>();
+let stateSubscribed = false;
+function publishState(state: any) {
+  if (!state || !Array.isArray(state.tabs)) return;
+  stateBase = state;
+  for (const l of stateListeners) l(state);
+}
+function refreshState() {
+  void invoke<any>('get_browser_state').then(publishState).catch(() => {});
+}
+function applyStatePatch(p: StatePatch) {
+  const base = stateBase;
+  if (!base) return refreshState();
+  const byId = new Map<string, { id: string }>(base.tabs.map((t) => [t.id, t]));
+  for (const t of p.tabs) byId.set(t.id, t);
+  const tabs: { id: string }[] = [];
+  for (const id of p.ids) {
+    const t = byId.get(id);
+    // Out of step with the backend: take a whole state instead.
+    if (!t) return refreshState();
+    tabs.push(t);
+  }
+  publishState({ ...base, ...p.set, tabs });
+}
+function subscribeState(cb: (state: any) => void): Unsubscribe {
+  if (!stateSubscribed) {
+    stateSubscribed = true;
+    on('serica:state-update', publishState);
+    on<StatePatch>('serica:state-patch', applyStatePatch);
+  }
+  stateListeners.add(cb);
+  return () => {
+    stateListeners.delete(cb);
+  };
+}
+
 const siteAction = (action: string) => invoke<void>('site_action', { action });
 
 export const tauriBridge = {
@@ -80,6 +123,8 @@ export const tauriBridge = {
   freezeViewport: (capture = true) => invoke<string | null>('viewport_freeze', { capture }),
   thawViewport: () => invoke<void>('viewport_thaw'),
   finishTabSwitch: () => invoke<void>('finish_tab_switch'),
+  uiHole: (id: string, rect: [number, number, number, number], opts?: { from?: [number, number, number, number]; ms?: number; ease?: [number, number, number, number]; remove?: boolean }) =>
+    invoke<void>('ui_hole', { id, rect, from: opts?.from ?? null, ms: opts?.ms ?? null, ease: opts?.ease ?? null, remove: opts?.remove ?? null }),
   findInPage: (query: string | null, options?: { forward?: boolean; findNext?: boolean }) =>
     invoke<void>('find_in_page', { query, forward: options?.forward ?? true, findNext: options?.findNext ?? false }),
   getMediaState: (tabId: string) => invoke<any>('get_media_state', { tabId }),
@@ -87,7 +132,11 @@ export const tauriBridge = {
     params?.tabId ? invoke<void>('media_control', { tabId: params.tabId, action, value: params.value ?? null }) : Promise.resolve(),
 
   // State, tabs & spaces
-  getState: () => invoke<any>('get_browser_state'),
+  getState: () =>
+    invoke<any>('get_browser_state').then((state) => {
+      if (state && Array.isArray(state.tabs)) stateBase = state;
+      return state;
+    }),
   createTab: (url?: string, spaceId?: string) => invoke<any>('create_tab', { url: url ?? null, spaceId: spaceId ?? null }),
   /** A private tab: no history, cookies or site data kept once it closes. */
   createPrivateTab: (url?: string) => invoke<any>('create_private_tab', { url: url ?? null }),
@@ -145,8 +194,12 @@ export const tauriBridge = {
   updateSettings: (patch: any) => invoke<any>('update_settings', { patch }),
   getPerformanceStatus: () => invoke<any>('get_performance_status'),
   getSystemAccent: () => invoke<SystemAccentPalette | null>('get_system_accent'),
+  /** The accent colour picker, a window of its own (accent_window.rs). */
+  openAccentWindow: () => invoke<void>('open_accent_window'),
+  accentWindowReady: () => invoke<void>('accent_window_ready'),
+  closeAccentWindow: () => invoke<void>('close_accent_window'),
   setThemeMode: (mode: 'dark' | 'light' | 'system') => invoke<any>('set_theme_mode', { mode }),
-  windowControl: (action: 'minimize' | 'maximize' | 'close') => invoke<void>('window_control', { action }),
+  windowControl: (action: 'minimize' | 'maximize' | 'close' | 'drag') => invoke<void>('window_control', { action }),
 
   // Previews
   captureTabPreview: (tabId: string) => invoke<string | null>('capture_tab_preview', { tabId }),
@@ -178,6 +231,8 @@ export const tauriBridge = {
     invoke<void>('assistant_bounds', { x, y, width, height }),
   assistantClose: () => invoke<void>('assistant_close'),
   assistantInsertText: (text: string) => invoke<boolean>('assistant_insert_text', { text }),
+  /** The text of a tab's page (the active tab by default): its selection, or its main content. */
+  readPageText: (tabId?: string) => invoke<PageText>('read_page_text', { tabId }),
 
   // Downloads
   listDownloads: () => invoke<any[]>('list_downloads'),
@@ -219,7 +274,7 @@ export const tauriBridge = {
   onUiPatch: (cb: (status: UiPatchStatus) => void) => on('serica:ui-patch', cb),
 
   // Events from the backend
-  onStateUpdate: (cb: (state: any) => void) => on('serica:state-update', cb),
+  onStateUpdate: (cb: (state: any) => void) => subscribeState(cb),
   onTrackerBlocked: (cb: (item: any) => void) =>
     on('serica:trackers-blocked', (items: any) => {
       if (Array.isArray(items)) for (const it of items) cb(it);
@@ -287,6 +342,8 @@ export const tauriBridge = {
 
   /** Local models, reached from the backend (no origin for Ollama to refuse). */
   localAiScan: () => invoke<LocalAiScan>('local_ai_scan'),
+  /** Starts Ollama / LM Studio if installed and not running (waits up to 15 s each). */
+  localAiStart: () => invoke<LocalAiStart>('local_ai_start'),
   localAiChat: (id: string, runtime: 'ollama' | 'lmstudio', model: string, messages: { role: 'user' | 'assistant'; content: string }[]) =>
     invoke<void>('local_ai_chat', { id, runtime, model, messages }),
   localAiStop: (id: string) => invoke<void>('local_ai_stop', { id }),
@@ -309,14 +366,39 @@ export const tauriBridge = {
   onboardingOpen: () => invoke<void>('onboarding_open'),
   onboardingReady: () => invoke<void>('onboarding_ready'),
   onboardingActive: () => invoke<boolean>('onboarding_active'),
+  onboardingMode: () => invoke<'setup' | 'update'>('onboarding_mode'),
+  festiveState: () => invoke<boolean>('festive_state'),
+  festiveApply: () => invoke<void>('festive_apply'),
   onboardingFinish: () => invoke<void>('onboarding_finish'),
-  onboardingWindow: (action: 'minimize' | 'drag' | 'close') => invoke<void>('onboarding_window', { action }),
-  onOnboardingFinished: (cb: () => void) => on('serica:onboarding-finished', cb),
+  onboardingWindow: (action: 'minimize' | 'drag' | 'close' | 'fullscreen') => invoke<void>('onboarding_window', { action }),
+  onOnboardingFinished: (cb: (info?: { setup?: boolean }) => void) => on('serica:onboarding-finished', cb),
   /** Ctrl+Shift+A: ask about the page. */
   onOpenAsk: (cb: () => void) => on('serica:open-ask', cb),
 };
 
 export type ImportStage = 'reading' | 'bookmarks' | 'history' | 'passwords' | 'extensions' | 'done';
+
+/** One local runtime after `localAiStart`. */
+export interface LocalRuntimeStart {
+  state: 'running' | 'started' | 'missing' | 'failed';
+  detail?: string;
+}
+
+export interface LocalAiStart {
+  ollama: LocalRuntimeStart;
+  lmstudio: LocalRuntimeStart;
+}
+
+/** A page's text as `readPageText` returns it; `chars` counts the text before it was cut to fit. */
+export interface PageText {
+  tabId: string;
+  title: string;
+  url: string;
+  selection: boolean;
+  text: string;
+  chars: number;
+  truncated: boolean;
+}
 
 export interface LocalAiScan {
   ollama: boolean;
@@ -346,7 +428,8 @@ export interface SystemAccentPalette {
 export interface ImportSource {
   id: string;
   name: string;
-  engine: 'chromium' | 'gecko';
+  /** 'none': installed, but with no data to copy yet (never opened). */
+  engine: 'chromium' | 'gecko' | 'none';
   profiles: { id: string; name: string }[];
 }
 

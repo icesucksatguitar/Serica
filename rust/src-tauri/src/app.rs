@@ -127,6 +127,68 @@ pub fn ui_emit<S: serde::Serialize + Clone>(handle: &AppHandle, event: &str, pay
     let _ = handle.emit_to("main", event, payload);
 }
 
+/// The last state the main window was sent (`serica:state-update` or a
+/// patch), to send only what changed next time.
+static LAST_STATE: Mutex<Option<serde_json::Value>> = Mutex::new(None);
+
+/// What changed between two snapshots, when the tabs are the same tabs in
+/// the same order: the changed tabs, whole, and the other changed fields.
+/// `None` when the tab list itself changed (a full update is sent then).
+fn state_patch(prev: &serde_json::Value, next: &serde_json::Value) -> Option<serde_json::Value> {
+    let (pm, nm) = (prev.as_object()?, next.as_object()?);
+    let (pt, nt) = (pm.get("tabs")?.as_array()?, nm.get("tabs")?.as_array()?);
+    if pt.len() != nt.len() || pt.iter().zip(nt).any(|(a, b)| a.get("id") != b.get("id")) {
+        return None;
+    }
+    let tabs: Vec<&serde_json::Value> = pt.iter().zip(nt).filter(|(a, b)| a != b).map(|(_, b)| b).collect();
+    let mut set = serde_json::Map::new();
+    for (k, v) in nm {
+        if k != "tabs" && pm.get(k) != Some(v) {
+            set.insert(k.clone(), v.clone());
+        }
+    }
+    for k in pm.keys() {
+        if !nm.contains_key(k) {
+            set.insert(k.clone(), serde_json::Value::Null);
+        }
+    }
+    let ids: Vec<&serde_json::Value> = nt.iter().filter_map(|t| t.get("id")).collect();
+    Some(serde_json::json!({ "tabs": tabs, "set": set, "ids": ids, "empty": tabs.is_empty() && set.is_empty() }))
+}
+
+/// Sends the browser state to the UI: in full to windows of their own and
+/// the first-run window, and to the main window only what changed since
+/// the last send (`serica:state-patch`), or nothing when nothing did. A tab
+/// title, favicon or loading flag no longer sends every tab, space and
+/// favorite across IPC, and the UI keeps the unchanged tab objects.
+pub fn emit_state(handle: &AppHandle, snap: &BrowserAppState) {
+    let Ok(next) = serde_json::to_value(snap) else {
+        return ui_emit(handle, "serica:state-update", snap.clone());
+    };
+    let patch = {
+        let mut last = LAST_STATE.lock();
+        let patch = last.as_ref().and_then(|prev| state_patch(prev, &next));
+        *last = Some(next.clone());
+        patch
+    };
+    let Some(patch) = patch else {
+        return ui_emit(handle, "serica:state-update", next);
+    };
+    if patch.get("empty").and_then(|e| e.as_bool()) == Some(true) {
+        return;
+    }
+    for label in crate::detached::ui_labels() {
+        let _ = handle.emit_to(label.as_str(), "serica:state-update", next.clone());
+    }
+    if handle.get_webview_window(crate::onboarding::LABEL).is_some() {
+        let _ = handle.emit_to(crate::onboarding::LABEL, "serica:state-update", next.clone());
+    }
+    if let Some(n) = crate::perf::span("emit").map(|_| serde_json::to_string(&patch).map(|j| j.len()).unwrap_or(0)) {
+        crate::perf::count("emit.state.bytes", n as u64);
+    }
+    let _ = handle.emit_to("main", "serica:state-patch", patch);
+}
+
 /// Percent of physical memory in use system-wide, if known.
 pub fn memory_load_percent() -> Option<u32> {
     #[cfg(windows)]
@@ -135,6 +197,19 @@ pub fn memory_load_percent() -> Option<u32> {
         let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         GlobalMemoryStatusEx(&mut m).ok()?;
         Some(m.dwMemoryLoad)
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Physical memory installed, in bytes, if known.
+pub fn memory_total_bytes() -> Option<u64> {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        GlobalMemoryStatusEx(&mut m).ok()?;
+        Some(m.ullTotalPhys)
     }
     #[cfg(not(windows))]
     None
@@ -372,14 +447,14 @@ impl App {
                 // A tab closed or left for one of Serica's pages ends its split.
                 self.store.lock().prune_splits();
                 let snap = self.snapshot();
-                ui_emit(&self.handle, "serica:state-update", snap);
+                emit_state(&self.handle, &snap);
                 crate::detached::sync_titles(&self);
                 last_state_emit = Instant::now();
                 blocked_pending = false;
                 TabHost::reconcile(&self);
             } else if blocked_pending && last_state_emit.elapsed() >= BLOCKED_REFRESH {
                 // Per-tab blocked counts and totals live in the snapshot.
-                ui_emit(&self.handle, "serica:state-update", self.snapshot());
+                emit_state(&self.handle, &self.snapshot());
                 last_state_emit = Instant::now();
                 blocked_pending = false;
             }
@@ -756,6 +831,27 @@ mod tests {
         assert_eq!(pressure_sleep_plan(87), Some((2 * 60_000, 1)));
         assert_eq!(pressure_sleep_plan(92), Some((30_000, 2)));
         assert_eq!(pressure_sleep_plan(99), Some((10_000, 3)));
+    }
+
+    #[test]
+    fn state_patch_sends_only_changes() {
+        use serde_json::json;
+        let a = json!({ "tabs": [{ "id": "1", "title": "A" }, { "id": "2", "title": "B" }], "activeTabId": "1", "spaces": [1] });
+        let b = json!({ "tabs": [{ "id": "1", "title": "A" }, { "id": "2", "title": "B2" }], "activeTabId": "2", "spaces": [1] });
+        let p = super::state_patch(&a, &b).unwrap();
+        assert_eq!(p["tabs"], json!([{ "id": "2", "title": "B2" }]));
+        assert_eq!(p["set"], json!({ "activeTabId": "2" }));
+        assert_eq!(p["ids"], json!(["1", "2"]));
+        assert_eq!(p["empty"], json!(false));
+        assert_eq!(super::state_patch(&a, &a).unwrap()["empty"], json!(true));
+    }
+
+    #[test]
+    fn state_patch_falls_back_when_tabs_change() {
+        use serde_json::json;
+        let a = json!({ "tabs": [{ "id": "1" }, { "id": "2" }] });
+        assert!(super::state_patch(&a, &json!({ "tabs": [{ "id": "2" }, { "id": "1" }] })).is_none());
+        assert!(super::state_patch(&a, &json!({ "tabs": [{ "id": "1" }] })).is_none());
     }
 
     #[cfg(windows)]

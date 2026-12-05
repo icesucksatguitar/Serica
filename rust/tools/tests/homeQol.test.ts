@@ -16,6 +16,8 @@ import {
   fuzzyMatchCommands,
   getGreetingText,
   getIsoWeekNumber,
+  greetingsFor,
+  msUntilNextGreetingBoundary,
   parseNoteQuery,
 } from '../../src/utils/homeQol';
 import { normalizeCustomSearchShortcuts, normalizeSearchQol, normalizeSettings } from '../../src/shared/settings';
@@ -27,14 +29,23 @@ const test = (name: string, fn: () => void) => {
   console.log('ok -', name);
 };
 
-test('greeting periods match time of day and omit punctuation', () => {
+test('greetings come from greetings.md and fit the time of day', () => {
   const mk = (h: number) => new Date(2026, 11, 2, h, 30, 0);
-  assert.equal(getGreetingText(mk(2)), 'Working late');
-  assert.equal(getGreetingText(mk(8)), 'Good morning');
-  assert.equal(getGreetingText(mk(14)), 'Good afternoon');
-  assert.equal(getGreetingText(mk(20)), 'Good evening');
-  assert.equal(getGreetingText(mk(20), 'Yash'), 'Good evening, Yash');
-  assert.equal(getGreetingText(mk(20), '   '), 'Good evening');
+  assert.equal(getGreetingText(mk(8), 'Yash', 0), 'Early bird tinkering, Yash?');
+  assert.equal(getGreetingText(mk(14), 'Yash', 0), 'Afternoon noodling, Yash?');
+  assert.equal(getGreetingText(mk(19), 'Yash', 0), 'Evening ruminating, Yash?');
+  assert.equal(getGreetingText(mk(23), 'Yash', 0), 'Late night spelunking, Yash?');
+  assert.equal(getGreetingText(mk(2), 'Yash', 0), 'Late night spelunking, Yash?');
+  assert.equal(getGreetingText(mk(20), 'Yash', 0.999), "What's unfurling, Yash?");
+  assert.equal(getGreetingText(mk(20), '   ', 0.999), "What's unfurling?");
+  // A part of the day never borrows another's greeting.
+  for (const h of [1, 6, 13, 18, 22]) {
+    const pool = greetingsFor(mk(h)).join('|');
+    const others = ['Early bird', 'Afternoon', 'Evening', 'Late night'].filter((w) => pool.includes(w));
+    assert.equal(others.length, 1, `hour ${h}: ${others}`);
+    assert.equal(greetingsFor(mk(h)).length, 13);
+  }
+  assert.ok(msUntilNextGreetingBoundary(mk(21)) <= 31 * 60_000);
 });
 
 test('date line formats across locales and ISO week number is exact', () => {

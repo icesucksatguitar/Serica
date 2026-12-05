@@ -1,6 +1,7 @@
 //! Bringing things over from other browsers on this PC: bookmarks, history,
-//! saved passwords and profiles, from Chrome, Edge, Brave, Vivaldi, Opera,
-//! Arc, Chromium, Firefox, Zen, LibreWolf and Waterfox. Nothing leaves the
+//! saved passwords and profiles, from any Chromium or Firefox-family browser
+//! on this PC (Chrome, Edge, Brave, Arc, Dia, Firefox, Zen and others, see
+//! `locate_all`). Nothing leaves the
 //! computer and nothing in the other browser changes (its files are copied
 //! before they are read).
 //!
@@ -39,19 +40,44 @@ struct Known {
     rel: &'static str,
 }
 
+/// Where well-known browsers keep their data. Anything not listed here is
+/// still found by `scan_data_folders`, `scan_packages` and the registry.
 const KNOWN: &[Known] = &[
     Known { id: "chrome", name: "Google Chrome", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Google\Chrome\User Data" },
+    Known { id: "chrome-beta", name: "Chrome Beta", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Google\Chrome Beta\User Data" },
+    Known { id: "chrome-dev", name: "Chrome Dev", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Google\Chrome Dev\User Data" },
+    Known { id: "chrome-canary", name: "Chrome Canary", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Google\Chrome SxS\User Data" },
     Known { id: "edge", name: "Microsoft Edge", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Microsoft\Edge\User Data" },
+    Known { id: "edge-beta", name: "Edge Beta", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Microsoft\Edge Beta\User Data" },
+    Known { id: "edge-dev", name: "Edge Dev", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Microsoft\Edge Dev\User Data" },
+    Known { id: "edge-canary", name: "Edge Canary", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Microsoft\Edge SxS\User Data" },
     Known { id: "brave", name: "Brave", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"BraveSoftware\Brave-Browser\User Data" },
+    Known { id: "brave-beta", name: "Brave Beta", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"BraveSoftware\Brave-Browser-Beta\User Data" },
+    Known { id: "brave-nightly", name: "Brave Nightly", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"BraveSoftware\Brave-Browser-Nightly\User Data" },
     Known { id: "vivaldi", name: "Vivaldi", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Vivaldi\User Data" },
     Known { id: "opera", name: "Opera", engine: Engine::ChromiumSingle, base: "APPDATA", rel: r"Opera Software\Opera Stable" },
     Known { id: "operagx", name: "Opera GX", engine: Engine::ChromiumSingle, base: "APPDATA", rel: r"Opera Software\Opera GX Stable" },
+    Known { id: "opera-air", name: "Opera Air", engine: Engine::ChromiumSingle, base: "APPDATA", rel: r"Opera Software\Opera Air Stable" },
     Known { id: "chromium", name: "Chromium", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Chromium\User Data" },
+    Known { id: "helium", name: "Helium", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"imput\Helium\User Data" },
+    Known { id: "thorium", name: "Thorium", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Thorium\User Data" },
+    Known { id: "comet", name: "Comet", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Perplexity\Comet\User Data" },
+    Known { id: "yandex", name: "Yandex Browser", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"Yandex\YandexBrowser\User Data" },
+    Known { id: "cent", name: "Cent Browser", engine: Engine::Chromium, base: "LOCALAPPDATA", rel: r"CentBrowser\User Data" },
     Known { id: "firefox", name: "Firefox", engine: Engine::Gecko, base: "APPDATA", rel: r"Mozilla\Firefox" },
     Known { id: "zen", name: "Zen", engine: Engine::Gecko, base: "APPDATA", rel: r"zen" },
     Known { id: "librewolf", name: "LibreWolf", engine: Engine::Gecko, base: "APPDATA", rel: r"librewolf" },
     Known { id: "waterfox", name: "Waterfox", engine: Engine::Gecko, base: "APPDATA", rel: r"Waterfox" },
+    Known { id: "floorp", name: "Floorp", engine: Engine::Gecko, base: "APPDATA", rel: r"Floorp" },
+    Known { id: "palemoon", name: "Pale Moon", engine: Engine::Gecko, base: "APPDATA", rel: r"Moonchild Productions\Pale Moon" },
 ];
+
+/// Store (MSIX) apps keep their data in their package folder. Ids stay those
+/// of earlier versions for the ones listed.
+const PACKAGE_IDS: &[(&str, &str, &str)] = &[("TheBrowserCompany.Arc_", "arc", "Arc"), ("TheBrowserCompany.Dia_", "dia", "Dia")];
+
+/// Mozilla-style apps that are not browsers.
+const NOT_BROWSERS: &[&str] = &["thunderbird", "seamonkey", "postbox", "betterbird"];
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +92,8 @@ pub struct SourceProfile {
 pub struct Source {
     pub id: String,
     pub name: String,
-    /// "chromium" | "gecko"
+    /// "chromium" | "gecko" | "none" (installed, but no data Serica can read
+    /// yet: never opened, or kept somewhere unusual). Nothing to copy.
     pub engine: &'static str,
     pub profiles: Vec<SourceProfile>,
 }
@@ -78,30 +105,158 @@ struct Located {
     root: PathBuf,
 }
 
-fn locate_all() -> Vec<Located> {
-    let mut out = Vec::new();
-    for k in KNOWN {
-        let Some(base) = std::env::var_os(k.base) else { continue };
-        let root = PathBuf::from(base).join(k.rel);
-        if root.is_dir() {
-            out.push(Located { id: k.id.into(), name: k.name.into(), engine: k.engine, root });
-        }
+fn key_of(p: &Path) -> String {
+    p.to_string_lossy().to_lowercase().trim_end_matches('\\').to_string()
+}
+
+/// A Chromium profile folder a browser has actually used (not a bare
+/// embedded-web-view cache, which has no history or saved logins).
+fn looks_like_chromium_browser(root: &Path) -> bool {
+    if !root.join("Local State").is_file() {
+        return false;
     }
-    // Arc on Windows lives in its app package's folder.
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        if let Ok(list) = std::fs::read_dir(PathBuf::from(local).join("Packages")) {
-            for e in list.flatten() {
-                if e.file_name().to_string_lossy().starts_with("TheBrowserCompany.Arc_") {
-                    let root = e.path().join(r"LocalCache\Local\Arc\User Data");
-                    if root.is_dir() {
-                        out.push(Located { id: "arc".into(), name: "Arc".into(), engine: Engine::Chromium, root });
-                        break;
-                    }
+    let Ok(list) = std::fs::read_dir(root) else { return false };
+    list.flatten().any(|e| {
+        let p = e.path();
+        p.is_dir() && p.join("Preferences").is_file() && (p.join("History").is_file() || p.join("Bookmarks").is_file() || p.join("Login Data").is_file())
+    })
+}
+
+fn tidy_name(raw: &str) -> String {
+    let n = raw.trim().replace(['-', '_'], " ");
+    let mut c = n.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => n,
+    }
+}
+
+fn slug(s: &str) -> String {
+    s.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+}
+
+/// Every `User Data` (Chromium) or `profiles.ini` (Gecko) folder one or two
+/// levels into AppData, so browsers missing from `KNOWN` are found too.
+fn scan_data_folders(out: &mut Vec<Located>, seen: &mut std::collections::HashSet<String>) {
+    for base_var in ["LOCALAPPDATA", "APPDATA"] {
+        let Some(base) = std::env::var_os(base_var) else { continue };
+        let base = PathBuf::from(base);
+        let Ok(top) = std::fs::read_dir(&base) else { continue };
+        for a in top.flatten() {
+            let a = a.path();
+            if !a.is_dir() || a.file_name().map(|n| n.to_string_lossy().to_lowercase().contains("serica")).unwrap_or(true) {
+                continue;
+            }
+            let mut dirs = vec![a.clone()];
+            if let Ok(inner) = std::fs::read_dir(&a) {
+                dirs.extend(inner.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+            }
+            for d in dirs {
+                let folder = d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                if NOT_BROWSERS.iter().any(|x| folder.to_lowercase().contains(x)) {
+                    continue;
+                }
+                let ud = d.join("User Data");
+                if looks_like_chromium_browser(&ud) && seen.insert(key_of(&ud)) {
+                    let rel = d.strip_prefix(&base).map(|r| r.to_string_lossy().to_string()).unwrap_or(folder.clone());
+                    out.push(Located { id: format!("found-{}", slug(&rel)), name: tidy_name(&folder), engine: Engine::Chromium, root: ud });
+                }
+                if d.join("profiles.ini").is_file() && !gecko_profiles(&d).is_empty() && seen.insert(key_of(&d)) {
+                    let rel = d.strip_prefix(&base).map(|r| r.to_string_lossy().to_string()).unwrap_or(folder.clone());
+                    out.push(Located { id: format!("found-{}", slug(&rel)), name: tidy_name(&folder), engine: Engine::Gecko, root: d });
                 }
             }
         }
     }
+}
+
+/// Store apps: `Packages\<app>\LocalCache\Local\<Name>\User Data`.
+fn scan_packages(out: &mut Vec<Located>, seen: &mut std::collections::HashSet<String>) {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
+    let Ok(list) = std::fs::read_dir(PathBuf::from(local).join("Packages")) else { return };
+    for e in list.flatten() {
+        let pkg = e.file_name().to_string_lossy().to_string();
+        let Ok(inner) = std::fs::read_dir(e.path().join(r"LocalCache\Local")) else { continue };
+        for app in inner.flatten() {
+            let root = app.path().join("User Data");
+            if !looks_like_chromium_browser(&root) || !seen.insert(key_of(&root)) {
+                continue;
+            }
+            let folder = app.file_name().to_string_lossy().to_string();
+            let (id, name) = PACKAGE_IDS
+                .iter()
+                .find(|(prefix, _, _)| pkg.starts_with(prefix))
+                .map(|(_, id, name)| (id.to_string(), name.to_string()))
+                .unwrap_or_else(|| (format!("pkg-{}", slug(&folder)), tidy_name(&folder)));
+            out.push(Located { id, name, engine: Engine::Chromium, root });
+        }
+    }
+}
+
+fn locate_all() -> Vec<Located> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for k in KNOWN {
+        let Some(base) = std::env::var_os(k.base) else { continue };
+        let root = PathBuf::from(base).join(k.rel);
+        if root.is_dir() && seen.insert(key_of(&root)) {
+            out.push(Located { id: k.id.into(), name: k.name.into(), engine: k.engine, root });
+        }
+    }
+    scan_packages(&mut out, &mut seen);
+    scan_data_folders(&mut out, &mut seen);
     out
+}
+
+/// Letters and digits only, without the words every browser name shares,
+/// to match a registry entry ("Zen Browser") to its data ("Zen").
+fn bare(name: &str) -> String {
+    let n = name.to_lowercase();
+    let mut s: String = n.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    for w in ["browser", "google", "microsoft", "mozilla", "software", "stable"] {
+        s = s.replace(w, "");
+    }
+    s
+}
+
+/// Browsers Windows knows are installed (`StartMenuInternet`), by display name.
+#[cfg(windows)]
+fn registered_browsers() -> Vec<String> {
+    use windows::core::{HSTRING, PWSTR};
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RRF_RT_REG_SZ};
+    let mut names = Vec::new();
+    for (root, flags) in [(HKEY_CURRENT_USER, KEY_READ), (HKEY_LOCAL_MACHINE, KEY_READ | KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_READ | KEY_WOW64_32KEY)] {
+        unsafe {
+            let mut key = HKEY::default();
+            if RegOpenKeyExW(root, &HSTRING::from(r"SOFTWARE\Clients\StartMenuInternet"), None, flags, &mut key) != ERROR_SUCCESS {
+                continue;
+            }
+            for i in 0.. {
+                let mut buf = [0u16; 256];
+                let mut len = buf.len() as u32;
+                if RegEnumKeyExW(key, i, Some(PWSTR(buf.as_mut_ptr())), &mut len, None, None, None, None) != ERROR_SUCCESS {
+                    break;
+                }
+                let sub = String::from_utf16_lossy(&buf[..len as usize]);
+                let mut val = [0u16; 512];
+                let mut size = (val.len() * 2) as u32;
+                let display = if RegGetValueW(key, &HSTRING::from(sub.as_str()), None, RRF_RT_REG_SZ, None, Some(val.as_mut_ptr() as *mut _), Some(&mut size)) == ERROR_SUCCESS {
+                    String::from_utf16_lossy(&val[..(size as usize / 2).saturating_sub(1)])
+                } else {
+                    sub.clone()
+                };
+                names.push(display);
+            }
+            let _ = RegCloseKey(key);
+        }
+    }
+    names
+}
+
+#[cfg(not(windows))]
+fn registered_browsers() -> Vec<String> {
+    Vec::new()
 }
 
 fn chromium_profiles(root: &Path) -> Vec<SourceProfile> {
@@ -168,7 +323,7 @@ fn gecko_profiles(root: &Path) -> Vec<SourceProfile> {
 }
 
 pub fn sources() -> Vec<Source> {
-    locate_all()
+    let mut list: Vec<Source> = locate_all()
         .into_iter()
         .filter_map(|l| {
             let profiles = match l.engine {
@@ -183,7 +338,23 @@ pub fn sources() -> Vec<Source> {
                 profiles,
             })
         })
-        .collect()
+        .collect();
+    // Installed browsers with nothing readable yet are still listed, so the
+    // list matches what is on the computer.
+    for display in registered_browsers() {
+        let b = bare(&display);
+        if b.is_empty() || b.contains("serica") || b.contains("internetexplorer") {
+            continue;
+        }
+        let known = list.iter().any(|s| {
+            let n = bare(&s.name);
+            !n.is_empty() && (n.contains(&b) || b.contains(&n))
+        });
+        if !known {
+            list.push(Source { id: format!("installed-{}", slug(&display)), name: display, engine: "none", profiles: Vec::new() });
+        }
+    }
+    list
 }
 
 // ------------------------------------------------------------------ reading
@@ -1183,6 +1354,15 @@ pub async fn import_passwords_file(app: tauri::State<'_, Shared>) -> Result<Opti
 
 #[cfg(test)]
 mod tests {
+    /// What this PC has: `cargo test lists_this_pc -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn lists_this_pc() {
+        for s in super::sources() {
+            println!("{:<28} {:<10} {:<36} {:?}", s.name, s.engine, s.id, s.profiles.iter().map(|p| &p.name).collect::<Vec<_>>());
+        }
+    }
+
     use super::*;
 
     #[test]

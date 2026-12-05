@@ -76,10 +76,10 @@ pub struct AssistantView {
 /// (a trimmed tab repaints from scratch, a frozen one wakes its scripts);
 /// memory grows linearly with the tabs used recently, and Memory saver
 /// still frees tabs unused for longer.
-const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(45);
+const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(20);
 const SUSPEND_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// The same steps while system memory runs low (`LOW_MEMORY_LOAD`% in use).
-const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(15);
+const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(8);
 const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 const LOW_MEMORY_LOAD: u32 = 75;
 /// With Memory saver off, hidden tabs are only wound down above this load.
@@ -676,7 +676,11 @@ impl TabHost {
         let settings = app.settings();
         let mut b = WebviewBuilder::new(label, WebviewUrl::External(url))
             .data_directory(self.profile_dir(profile))
-            .additional_browser_args(&self.browser_args(!settings.zen_sleep_enabled))
+            // The spare renderer (a process kept warm for the next site, ~40 MB)
+            // only with Memory saver off and memory to spare (16 GB or more).
+            .additional_browser_args(&self.browser_args(
+                !settings.zen_sleep_enabled && crate::app::memory_total_bytes().is_some_and(|b| b >= 15 * 1024 * 1024 * 1024),
+            ))
             // Tauri's file-drop handler turns WebView2's own drop support off
             // and only reports file paths to the app: pages then could not take
             // dropped files (uploads), links or text, and HTML5 drag and drop
@@ -870,6 +874,11 @@ impl TabHost {
         // and shortcuts typed right after (Ctrl+T) were lost.
         let mut focus_page: Option<Webview> = None;
         let active_shown_before = active.as_ref().and_then(|id| host.views.get(id)).is_some_and(|v| v.shown);
+        // A page that has painted before (shown now, or hidden since) comes
+        // back at once on a switch; only a page that never painted is held
+        // until the UI's crossfade ends (finish_tab_switch), so the switch
+        // never shows a blank page.
+        let incoming_painted = active.as_ref().and_then(|id| host.views.get(id)).is_some_and(|v| v.shown || v.hidden_at.is_some());
         host.split = split.clone();
 
         let split_siblings = split.as_ref().is_some_and(|sp| {
@@ -878,7 +887,7 @@ impl TabHost {
         let incoming_is_web = active.as_deref().and_then(|id| wants.get(id)).is_some_and(|w| w.live && !is_internal_url(&w.url));
         let mut spawn_switch_timeout: Option<u64> = None;
         if visible && previous.is_some() && previous != active {
-            if incoming_is_web && !split_siblings && !active_shown_before && !app.reduce_motion() {
+            if incoming_is_web && !split_siblings && !active_shown_before && !incoming_painted && !app.reduce_motion() {
                 host.switch_holding = active.clone();
                 host.switch_focus_pending = active.clone();
                 host.switch_hold_seq += 1;
@@ -994,6 +1003,7 @@ impl TabHost {
         }
         let _ = text_scale;
         drop(host);
+        crate::ui_layer::kick();
         if let Some(seq) = spawn_switch_timeout {
             let app2 = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -1029,12 +1039,24 @@ impl TabHost {
         #[cfg(not(windows))]
         let _ = to_suspend;
         #[cfg(windows)]
-        for (id, wv) in previews_to_capture {
+        if !previews_to_capture.is_empty() {
+            // Off the switch's critical path: encoding a full-window JPEG
+            // while the incoming page paints made switches stutter. A page
+            // that is back on screen by then is not captured.
             let app = app.clone();
-            crate::webview_win::capture(&wv, move |img| {
-                if let Some(img) = img {
-                    let url = app.previews.put(&id, img);
-                    crate::app::ui_emit(&app.handle, "serica:preview-updated", serde_json::json!({ "tabId": id, "url": url }));
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(350));
+                for (id, wv) in previews_to_capture {
+                    if app.host.lock().views.get(&id).is_none_or(|v| v.shown) {
+                        continue;
+                    }
+                    let app = app.clone();
+                    crate::webview_win::capture(&wv, move |img| {
+                        if let Some(img) = img {
+                            let url = app.previews.put(&id, img);
+                            crate::app::ui_emit(&app.handle, "serica:preview-updated", serde_json::json!({ "tabId": id, "url": url }));
+                        }
+                    });
                 }
             });
         }
@@ -1122,6 +1144,7 @@ impl TabHost {
         if let Some(old) = host.views.insert(id.to_string(), TabView { webview: wv, profile, shown: false, hidden_at: None, detached: false }) {
             let _ = old.webview.close();
         }
+        crate::ui_layer::kick();
         // The state was read before the lock was released for the build: a
         // reconcile that ran meanwhile (tab closed, slept or switched away)
         // could not see this view. Start over from fresh state, which shows
@@ -1222,6 +1245,7 @@ impl TabHost {
             Self::apply_bounds(&v.webview, r);
         }
         drop(host);
+        crate::ui_layer::kick();
         if first {
             Self::reconcile(app);
         }

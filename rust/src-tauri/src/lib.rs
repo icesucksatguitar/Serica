@@ -14,6 +14,7 @@ mod files;
 mod history;
 mod importer;
 mod local_ai;
+mod accent_window;
 mod mcp;
 mod mcp_http;
 mod model;
@@ -24,6 +25,8 @@ mod settings;
 mod shields;
 mod store;
 mod tabhost;
+mod ui_layer;
+mod festive;
 mod ui_patch;
 mod updater;
 mod vpn;
@@ -172,9 +175,11 @@ pub fn run() {
             // Files, links and text dropped on Serica's own interface.
             #[cfg(windows)]
             if let Some(main) = app.get_webview("main") {
+                ui_layer::register_ui(&main);
                 dragdrop_win::install(&shared, &main);
             }
             app.manage(shared);
+            festive::apply(app.handle());
             updater::start(app.handle().clone());
             ui_patch::start(app.handle().clone());
             Ok(())
@@ -227,6 +232,7 @@ pub fn run() {
             commands::viewport_freeze,
             commands::viewport_thaw,
             commands::finish_tab_switch,
+            commands::ui_hole,
             commands::find_in_page,
             commands::set_zoom_factor,
             commands::capture_tab_preview,
@@ -281,6 +287,7 @@ pub fn run() {
             commands::assistant_bounds,
             commands::assistant_close,
             commands::assistant_insert_text,
+            commands::read_page_text,
             commands::passwords_status,
             commands::passwords_list,
             commands::list_downloads,
@@ -311,6 +318,10 @@ pub fn run() {
             commands::check_for_update,
             commands::install_update,
             local_ai::local_ai_scan,
+            local_ai::local_ai_start,
+            accent_window::open_accent_window,
+            accent_window::accent_window_ready,
+            accent_window::close_accent_window,
             local_ai::local_ai_chat,
             local_ai::local_ai_stop,
             backgrounds::pick_background_image,
@@ -324,6 +335,9 @@ pub fn run() {
             onboarding::onboarding_active,
             onboarding::onboarding_finish,
             onboarding::onboarding_window,
+            onboarding::onboarding_mode,
+            festive::festive_state,
+            festive::festive_apply,
         ])
         .build(context)
         .expect("error while building serica browser");

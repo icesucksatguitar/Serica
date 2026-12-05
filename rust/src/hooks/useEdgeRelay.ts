@@ -1,5 +1,5 @@
-// Web pages run to the window's edges. The sidebar, the pins dock and the
-// auto-hidden top bar open when the pointer reaches an edge, but over a page
+// Web pages run to the window's edges. The sidebar and the auto-hidden top
+// bar open when the pointer reaches an edge, but over a page
 // the UI sees no pointer events (the page is a separate native view). They
 // used to rely on thin strips the page left uncovered, which showed as gaps
 // at the window's sides and corners.
@@ -14,8 +14,6 @@ import { SIDEBAR_EDGE_PX } from '../shared/layout';
 /** The top edge strip that peeks a hidden top bar (inside the 8px frame). */
 const TOP_BAR_REVEAL_STRIP = 6;
 
-/** Width of the dock's reveal zone at the right edge (.right-pins-edge-hover-zone). */
-const DOCK_EDGE_PX = 6;
 /** Keep reading the cursor while it is this close to an edge (CSS px). */
 const SIDE_BAND = 220;
 const TOP_BAND = 120;
@@ -80,7 +78,7 @@ export function useEdgeRelay(enabled: boolean): void {
         const x = c[0] / dpr;
         const y = c[1] / dpr;
         const w = window.innerWidth;
-        const atEdge = x <= SIDEBAR_EDGE_PX || x >= w - Math.max(DOCK_EDGE_PX, SIDEBAR_EDGE_PX) || y <= TOP_BAR_REVEAL_STRIP;
+        const atEdge = x <= SIDEBAR_EDGE_PX || x >= w - SIDEBAR_EDGE_PX || y <= TOP_BAR_REVEAL_STRIP;
         if (atEdge) engaged = true;
         const key = `${Math.round(x)},${Math.round(y)}`;
         moved = key !== last;

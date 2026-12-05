@@ -44,8 +44,10 @@ export const ImportPanel: React.FC<{ compact?: boolean; onDone?: (r: ImportRepor
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void window.serica?.importSources?.().then((list: ImportSource[]) => {
-      setSources(list ?? []);
+    void window.serica?.importSources?.().then((all: ImportSource[]) => {
+      // Browsers that are installed but have nothing to copy yet only show in setup.
+      const list = (all ?? []).filter((s) => s.engine !== 'none');
+      setSources(list);
       if (list?.length) {
         setSourceId(list[0].id);
         setProfileId(list[0].profiles[0]?.id ?? '');

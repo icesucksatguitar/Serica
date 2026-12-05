@@ -103,11 +103,8 @@ export function applySpaceThemeToRoot(rawTheme: SpaceTheme, osDark: boolean): Th
   style.setProperty('--border-strong', palette.borderStrong);
   style.setProperty('--border-subtle', palette.borderSubtle);
   style.setProperty('--border-focus', palette.fg);
-  style.setProperty('--accent', palette.accent);
-  style.setProperty('--accent-hover', palette.fg);
-  style.setProperty('--accent-active', palette.fgMuted);
-  style.setProperty('--accent-soft', palette.accentSoft);
-  style.setProperty('--accent-glow', `0 0 20px ${palette.accentGlow}`);
+  // --accent is the person's own choice (Settings › Accent, tokens.css);
+  // the space only tints its own surfaces (--theme-accent, --workspace-accent).
   style.setProperty('--workspace-accent', palette.accent);
 
   root.setAttribute('data-theme', palette.effectiveMode);

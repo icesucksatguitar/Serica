@@ -355,7 +355,7 @@ impl BrowserSettings {
         if !matches!(self.startup_behavior.as_str(), "restore" | "newtab") {
             self.startup_behavior = default_startup_behavior();
         }
-        if !matches!(self.accent_preset.as_str(), "system" | "cobalt" | "slate" | "sage" | "amber" | "rose") {
+        if !matches!(self.accent_preset.as_str(), "system" | "cobalt" | "slate" | "sage" | "amber" | "rose" | "custom") {
             self.accent_preset = default_accent_preset();
         }
         if !matches!(self.sidebar_position.as_str(), "left" | "right") {

@@ -1,0 +1,139 @@
+/* Sheets (the space editor, Theme Studio) and the plain .input / .select
+   fields. They lived in the old new-tab stylesheet and went with it when
+   the new tab was rebuilt (a289d8c), leaving these unstyled; restored here
+   as they were. */
+
+.sheet {
+  width: min(520px, calc(100vw - 48px));
+  max-height: min(640px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-sheet);
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  box-shadow: var(--shadow-sheet);
+  overflow: hidden;
+}
+
+.wed-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.wed-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.wed-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.wed-title {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+  letter-spacing: var(--tr-16);
+}
+
+.wed-sub {
+  margin: 2px 0 0;
+  color: var(--ui-fg-muted);
+  font-size: var(--fs-13);
+}
+
+.wed-body,
+.wgallery-body {
+  padding: 8px 18px 18px;
+  overflow: auto;
+}
+
+.wed-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.wed-field:last-child {
+  border-bottom: 0;
+}
+
+.wed-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--fs-13);
+  font-weight: 500;
+}
+
+.wed-hint {
+  color: var(--ui-fg-faint);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+
+.wed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.wed-row .input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.wed-error {
+  width: 100%;
+  color: var(--ui-danger);
+  font-size: var(--fs-12);
+}
+
+.wed-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--hairline);
+}
+
+.wed-spacer {
+  flex: 1;
+}
+
+.wed-overlay {
+  z-index: 12000;
+}
+
+.input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  font-size: var(--fs-13);
+  outline: none;
+}
+
+.input:focus {
+  border-color: color-mix(in srgb, var(--ui-fg) 45%, transparent);
+}
+
+.select {
+  padding-right: 6px;
+}

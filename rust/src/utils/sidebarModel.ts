@@ -164,6 +164,17 @@ export function favoriteActivation(
   return open ? { type: 'select', tabId: open.id } : { type: 'create', url: fav.url, spaceId: activeSpaceId };
 }
 
+/**
+ * The switcher order of the spaces (Ctrl+1..9, swipes) from the spaces and
+ * profiles alone: the same order as `buildSidebarView(...).spaceOrder`
+ * without building every section's tab layout.
+ */
+export function spaceOrderOf(src: Pick<SidebarSource, 'spaces' | 'profiles' | 'activeProfileId'>): Space[] {
+  const file = toProfilesFile({ ...src, tabs: [], favorites: [], folders: [], activeSpaceId: '', activeTabId: null, splits: [], detachedTabs: [] } as unknown as SidebarSource);
+  const byId = new Map(src.spaces.map((s) => [s.id, s]));
+  return spaceSwitcherGroups(file).flatMap((g) => g.spaces.map((s) => byId.get(s.id)!).filter(Boolean));
+}
+
 export function buildSidebarView(src: SidebarSource): SidebarView {
   const file = toProfilesFile(src);
   const layout = visibleTabsForSpace(file, src.activeSpaceId);

@@ -1,0 +1,396 @@
+/* ==========================================================================
+   Theme Studio (ThemeStudio.tsx): a space's colours.
+   A centred sheet: the miniature browser on the left (the palette under the
+   pointer, or the one in use), the choices on the right. Everything here is
+   scoped to .studio; the space editor shares some class names.
+   ========================================================================== */
+
+.modal-overlay.studio-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.sheet.studio {
+  box-sizing: border-box;
+  width: min(820px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-xl, 14px);
+  border: 1px solid var(--ui-line, var(--border-default));
+  background: var(--ui-bg, var(--bg-elevated));
+  color: var(--ui-fg, var(--text-primary));
+  box-shadow: var(--shadow-sheet, 0 24px 64px rgb(0 0 0 / 0.35));
+  font-family: var(--font-ui, var(--font-sans));
+  overflow: hidden;
+}
+
+.studio .studio-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 16px 4px 24px;
+}
+
+.studio .wed-titles {
+  min-width: 0;
+}
+
+.studio .wed-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.studio .wed-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ui-fg-muted, var(--text-secondary));
+}
+
+.studio .wed-sub strong {
+  color: var(--ui-fg, var(--text-primary));
+  font-weight: 600;
+}
+
+.studio-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 28px;
+  padding: 16px 24px 24px;
+  overflow-y: auto;
+}
+
+/* ---- The miniature ---------------------------------------------------- */
+
+.studio-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-preview {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 15% 10%, var(--pv-c1), transparent 70%),
+    radial-gradient(110% 100% at 90% 95%, var(--pv-c2), transparent 70%),
+    var(--pv-bg);
+  box-shadow: inset 0 0 0 1px var(--pv-line), 0 10px 30px rgb(0 0 0 / 0.22);
+  transition: background 220ms var(--ease-out);
+}
+
+.pv-bar {
+  flex-shrink: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.pv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pv-accent);
+}
+
+.pv-ctl {
+  width: 10px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--pv-muted);
+  opacity: 0.55;
+}
+
+.pv-url {
+  flex: 1;
+  height: 12px;
+  margin: 0 18% 0 8%;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pv-surface) 85%, transparent);
+  box-shadow: inset 0 0 0 1px var(--pv-line);
+}
+
+.pv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+  padding: 0 6px 6px;
+}
+
+.pv-side {
+  width: 30%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pv-surface) 55%, transparent);
+}
+
+.pv-title {
+  width: 55%;
+  height: 6px;
+  margin: 2px 4px 6px;
+  border-radius: 3px;
+  background: var(--pv-fg);
+  opacity: 0.8;
+}
+
+.pv-row {
+  height: 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--pv-fg) 9%, transparent);
+}
+
+.pv-row.on {
+  background: color-mix(in srgb, var(--pv-fg) 16%, transparent);
+  box-shadow: inset 2px 0 0 var(--pv-accent);
+}
+
+.pv-row.short {
+  width: 60%;
+}
+
+.pv-page {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--pv-surface);
+  box-shadow: inset 0 0 0 1px var(--pv-line);
+}
+
+.pv-widget {
+  height: 34px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pv-fg) 7%, transparent);
+}
+
+.pv-widget.wide {
+  grid-column: 1 / -1;
+  height: 22px;
+  background: color-mix(in srgb, var(--pv-accent) 28%, transparent);
+}
+
+.pv-clock {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--pv-fg);
+}
+
+.studio-caption {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ui-fg-faint, var(--text-tertiary));
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The choices ------------------------------------------------------ */
+
+.studio-right {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.studio-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-fg-muted, var(--text-secondary));
+}
+
+/* Segmented: equal parts, the chosen one raised. */
+.studio .seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--wash, var(--bg-surface));
+  box-shadow: inset 0 0 0 1px var(--ui-line, var(--border-subtle));
+}
+
+.studio .seg > button {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-fg-muted, var(--text-secondary));
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.studio .seg > button:hover {
+  color: var(--ui-fg, var(--text-primary));
+}
+
+.studio .seg > button.on {
+  background: var(--ui-surface, var(--bg-elevated));
+  color: var(--ui-fg, var(--text-primary));
+  box-shadow: 0 0 0 1px var(--ui-line, var(--border-default)), 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+/* Palettes: twelve equal tiles. */
+.studio-palettes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.studio-palette {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-fg-muted, var(--text-secondary));
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.studio-chip {
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 0 0 1px var(--ui-line, var(--border-subtle));
+  transition: transform var(--dur-base) var(--spring-snap, var(--ease-out)), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.studio-chip svg {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
+}
+
+.studio-palette:hover .studio-chip {
+  transform: translateY(-1px);
+}
+
+.studio-palette.on .studio-chip {
+  box-shadow: 0 0 0 2px var(--ui-bg, var(--bg-elevated)), 0 0 0 4px var(--accent);
+}
+
+.studio-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studio-palette.on .studio-name,
+.studio-palette:hover .studio-name {
+  color: var(--ui-fg, var(--text-primary));
+}
+
+/* Your own colour: eighteen hues, two rows. */
+.studio-hues {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.studio-hue {
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 30px;
+  justify-self: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--spring-snap, var(--ease-out)), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.studio-hue:hover {
+  transform: scale(1.1);
+}
+
+.studio-hue.on {
+  box-shadow: 0 0 0 2px var(--ui-bg, var(--bg-elevated)), 0 0 0 4px var(--accent);
+}
+
+.studio-palette:focus-visible,
+.studio-hue:focus-visible,
+.studio .seg > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.studio .wed-foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--ui-line, var(--border-subtle));
+}
+
+.studio .wed-spacer {
+  flex: 1;
+}
+
+.studio .wed-foot .btn-primary {
+  min-width: 88px;
+}
+
+@media (max-width: 760px) {
+  .studio-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-left {
+    max-width: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-chip,
+  .studio-hue,
+  .studio-preview {
+    transition: none;
+  }
+}

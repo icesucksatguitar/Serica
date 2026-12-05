@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Edit2, FolderPlus, Palette, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, Edit2, FolderPlus, Palette, Plus, Trash2 } from 'lucide-react';
 import type { Space } from '../types';
 
 /** Colors offered for a space; the first ones match the backend's defaults. */
@@ -143,7 +143,7 @@ export const SpaceMenu: React.FC<SpaceMenuProps> = ({
       <button type="button" role="menuitem" className="nsb-menu-item" onClick={() => setView('look')}>
         <Palette size={13} />
         <span>Icon and color</span>
-        <span className="nsb-menu-more">›</span>
+        <ChevronRight size={13} className="nsb-menu-more" aria-hidden="true" />
       </button>
       {count > 1 && (
         <>

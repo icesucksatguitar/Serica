@@ -3,15 +3,7 @@
     "colours": 7,
     "layout": 0
   },
-  "src/components/LiquidMetalCanvas.tsx": {
-    "colours": 5,
-    "layout": 0
-  },
   "src/components/SericaLogo.tsx": {
-    "colours": 4,
-    "layout": 0
-  },
-  "src/components/ShieldModal.tsx": {
     "colours": 8,
     "layout": 0
   },
@@ -28,23 +20,19 @@
     "layout": 0
   },
   "src/hooks/useBrowser.ts": {
-    "colours": 4,
+    "colours": 2,
     "layout": 0
   },
   "src/onboarding/intro.css": {
-    "colours": 35,
-    "layout": 1
+    "colours": 9,
+    "layout": 0
   },
   "src/onboarding/onboarding.css": {
-    "colours": 43,
+    "colours": 31,
     "layout": 0
   },
-  "src/onboarding/pastel.ts": {
+  "src/shared/festive.ts": {
     "colours": 3,
-    "layout": 0
-  },
-  "src/onboarding/scene.ts": {
-    "colours": 8,
     "layout": 0
   },
   "src/shared/settings.ts": {
@@ -56,8 +44,8 @@
     "layout": 0
   },
   "src/styles/chrome.css": {
-    "colours": 43,
-    "layout": 2
+    "colours": 1,
+    "layout": 0
   },
   "src/styles/detached.css": {
     "colours": 14,
@@ -71,13 +59,17 @@
     "colours": 11,
     "layout": 0
   },
+  "src/styles/home.css": {
+    "colours": 3,
+    "layout": 0
+  },
   "src/styles/motion2.css": {
     "colours": 3,
     "layout": 0
   },
   "src/styles/panels.css": {
     "colours": 4,
-    "layout": 2
+    "layout": 0
   },
   "src/styles/panels2.css": {
     "colours": 2,
@@ -85,27 +77,23 @@
   },
   "src/styles/setup.css": {
     "colours": 5,
-    "layout": 2
+    "layout": 0
   },
   "src/styles/sidebar-v2.css": {
     "colours": 1,
     "layout": 0
   },
   "src/styles/sidebar.css": {
-    "colours": 87,
-    "layout": 1
+    "colours": 26,
+    "layout": 0
   },
   "src/styles/sidebar3.css": {
     "colours": 9,
     "layout": 0
   },
-  "src/styles/system.css": {
-    "colours": 28,
-    "layout": 0
-  },
   "src/styles/theme.css": {
-    "colours": 845,
-    "layout": 6
+    "colours": 834,
+    "layout": 0
   },
   "src/styles/toptabs.css": {
     "colours": 2,

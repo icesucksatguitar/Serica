@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useElementHole } from '../hooks/useViewportOverlay';
 
 export interface GuideStep {
-  /** CSS selector of the element explained; none centers the card. */
-  target?: string;
+  /** CSS selector of the element explained, or several tried in order (the
+   *  first that is on screen wins); none centers the card. */
+  target?: string | readonly string[];
   title: string;
   body: string;
   /** Runs when the step is shown (open the sidebar, a menu...). */
@@ -32,6 +33,7 @@ export const GuideTour: React.FC<{ id: string; steps: GuideStep[]; onClose: () =
   const [card, setCard] = useState<HTMLDivElement | null>(null);
   const [cardPos, setCardPos] = useState<{ left: number; top: number } | null>(null);
   const step = steps[i];
+  const targetKey = step?.target === undefined ? '' : ([] as string[]).concat(step.target).join('|');
   // The card shows through a live page like the app's menus. It is placed
   // after it mounts (measured off screen, then moved beside its target), so
   // the hole follows its position, not just its size.
@@ -47,7 +49,7 @@ export const GuideTour: React.FC<{ id: string; steps: GuideStep[]; onClose: () =
     let raf = 0;
     let frames = 0;
     const measure = () => {
-      const el = step?.target ? document.querySelector<HTMLElement>(step.target) : null;
+      const el = findTarget(step?.target);
       if (el) {
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         const r = el.getBoundingClientRect();
@@ -71,7 +73,7 @@ export const GuideTour: React.FC<{ id: string; steps: GuideStep[]; onClose: () =
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
     };
-  }, [step?.target]);
+  }, [targetKey]);
 
   // Beside the target: below it if there is room, else above, else centered.
   const rl = rect?.left;
@@ -131,7 +133,7 @@ export const GuideTour: React.FC<{ id: string; steps: GuideStep[]; onClose: () =
       {rect ? (
         <div
           className="guide-spotlight"
-          style={{ left: rect.left - PAD, top: rect.top - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2 }}
+          style={{ transform: `translate3d(${rect.left - PAD}px, ${rect.top - PAD}px, 0)`, width: rect.width + PAD * 2, height: rect.height + PAD * 2 }}
         />
       ) : (
         <div className="guide-scrim" />
@@ -140,7 +142,7 @@ export const GuideTour: React.FC<{ id: string; steps: GuideStep[]; onClose: () =
         ref={setCard}
         className="guide-card"
         key={i}
-        style={{ left: cardPos?.left ?? -9999, top: cardPos?.top ?? 0, width: CARD_W }}
+        style={{ transform: `translate3d(${cardPos?.left ?? -9999}px, ${cardPos?.top ?? 0}px, 0)`, width: CARD_W }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="guide-progress-row">
@@ -173,6 +175,15 @@ export const GuideTour: React.FC<{ id: string; steps: GuideStep[]; onClose: () =
     </div>
   );
 };
+
+function findTarget(target: GuideStep['target']): HTMLElement | null {
+  if (target === undefined) return null;
+  for (const sel of ([] as string[]).concat(target)) {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (el && el.getClientRects().length > 0) return el;
+  }
+  return null;
+}
 
 /** Asks the app to play a guide (`'widgets'` or `'sidebar'`). */
 export function startGuide(name: 'widgets' | 'sidebar'): void {

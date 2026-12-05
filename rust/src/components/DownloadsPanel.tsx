@@ -183,7 +183,10 @@ export const DownloadsPanel: React.FC<DownloadsPanelProps> = ({ isOpen, onClose,
                         <div className="download-status">{describeDownload(d)}</div>
                         {active && (
                           <div className={`download-progress${pct === null ? ' indeterminate' : ''}${d.state === 'paused' ? ' paused' : ''}`}>
-                            <div className="download-progress-fill" style={pct === null ? undefined : { width: `${pct}%` }} />
+                            <div
+                              className="download-progress-fill"
+                              style={pct === null ? undefined : { transform: `scaleX(${Math.max(0, Math.min(100, pct)) / 100})` }}
+                            />
                           </div>
                         )}
                       </div>

@@ -3,8 +3,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { DetachedWindow } from './components/DetachedWindow';
-import { clearStaleViewportHoles } from './hooks/useViewportOverlay';
 import { installSpringTokens } from './shared/motion';
+import { installWindowDrag } from './shared/windowDrag';
 
 installSpringTokens();
 
@@ -13,6 +13,10 @@ const params = new URLSearchParams(window.location.search);
 const detachedTab = params.get('detached');
 // First-run setup has a window of its own (see onboarding.rs).
 const onboarding = params.get('onboarding') === '1';
+// The accent colour picker has a window of its own too (accent_window.rs).
+const accentPicker = params.get('accent') === '1';
+// The browser and detached-tab windows are moved by their chrome.
+if (!onboarding) installWindowDrag();
 
 const render = () =>
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
@@ -21,7 +25,15 @@ const render = () =>
     </React.StrictMode>
   );
 
-if (onboarding) {
+if (accentPicker) {
+  void import('./accent/AccentPicker').then((m) =>
+    ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+      <React.StrictMode>
+        <m.AccentPicker />
+      </React.StrictMode>
+    )
+  );
+} else if (onboarding) {
   // The shared stylesheets come in with App's imports above.
   void import('./onboarding/Onboarding').then((m) =>
     ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
@@ -33,22 +45,45 @@ if (onboarding) {
 } else if (detachedTab) {
   render();
 } else {
-  // Cut-outs left in the page by the UI before a reload go first, so they
-  // are never removed after this UI has made its own (never waits long).
-  // While first-run setup is open, the browser window stays hidden and its
-  // interface isn't built at all until setup says it is done.
-  const setupDone = (window.serica?.onboardingActive?.() ?? Promise.resolve(false))
-    .catch(() => false)
-    .then((active): Promise<void> | void => {
-      if (!active) return;
-      return new Promise<void>((resolve) => {
-        const off = window.serica?.onOnboardingFinished?.(() => {
-          off?.();
-          resolve();
+  // While first-run setup is open the browser window stays hidden and its
+  // interface isn't built until setup says it is done. Once setup has been
+  // done on this profile (remembered below), nothing is awaited: the shell
+  // renders straight away.
+  let known = false;
+  try {
+    known = localStorage.getItem('serica_setup_seen') === '1';
+  } catch {
+    // Storage unavailable: ask the backend.
+  }
+  if (known) {
+    render();
+  } else {
+    void (window.serica?.onboardingActive?.() ?? Promise.resolve(false))
+      .catch(() => false)
+      .then((active): Promise<void> | void => {
+        if (!active) return;
+        return new Promise<void>((resolve) => {
+          const off = window.serica?.onOnboardingFinished?.((info) => {
+            off?.();
+            // Setup just finished: the homescreen opens with the tour (App.tsx).
+            if (info?.setup) {
+              try {
+                sessionStorage.setItem('serica_first_tour', '1');
+              } catch {
+                // No tour this time; it can be started from Settings.
+              }
+            }
+            resolve();
+          });
         });
+      })
+      .then(() => {
+        try {
+          localStorage.setItem('serica_setup_seen', '1');
+        } catch {
+          // Next start asks again.
+        }
+        render();
       });
-    });
-  void setupDone
-    .then(() => Promise.race([clearStaleViewportHoles(), new Promise((r) => setTimeout(r, 400))]))
-    .then(render);
+  }
 }

@@ -1,0 +1,199 @@
+/* The bits of the settings styles used outside the Settings page (the
+   switch, the spinner, the FPS overlay, compact density). The page's own
+   styles are in settings.css, loaded with the page. */
+/* ==========================================================================
+   Settings (Item 6 & Item 15)
+   Full-window content page at serica://settings:
+   - a 248px rail of equal category buttons, fixed while the page scrolls
+   - the section's rows in a 760px column centred in the rest
+   - Flat 1px-separated rows (zero cards), token-pure colors & typography
+   ========================================================================== */
+
+.settings-page-root {
+  position: absolute;
+  /* The whole page scrolls: the wheel works anywhere on it. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  z-index: 2;
+}
+
+.settings-switch.settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.settings-switch.settings-switch .settings-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.settings-switch.settings-switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.settings-switch.settings-switch.on .settings-switch-thumb {
+  transform: translateX(16px);
+  background: var(--accent-text);
+}
+
+.spin {
+  animation: set-spin 0.9s linear infinite;
+}
+
+@keyframes set-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Developer FPS + long-task overlay (Item 15) */
+.fps-overlay-hud {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: var(--shadow-popover);
+}
+
+.fps-sep,
+.fps-max {
+  color: var(--text-tertiary);
+}
+
+/* Compact interface density */
+html[data-density='compact'] {
+  --row-height: 28px;
+  --input-height: 30px;
+}
+
+html[data-density='compact'] .nsb {
+  --sb-row: calc(26px * var(--sb, 1));
+}
+
+html[data-density='compact'] .arc-app-shell.top-tabs-mode {
+  --tt-tab-h: 28px;
+}
+
+html[data-reduce-motion='on'] .set-nav-indicator,
+html[data-reduce-motion='on'] .seg2-pill,
+html[data-reduce-motion='on'] .settings-switch-thumb {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set-nav-indicator,
+  .seg2-pill,
+  .settings-switch-thumb {
+    transition: none;
+  }
+}
+
+/* Segmented control (Segmented.tsx; also the AI panel's tabs) */
+.seg.seg2 {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(68px, 1fr);
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.seg.seg2 > button {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-12);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.seg.seg2 > button:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.seg.seg2 > button.on,
+.seg.seg2 > button[aria-checked='true'] {
+  color: var(--text-primary);
+}
+
+.seg.seg2 > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.seg2-pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--n));
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  transform: translate3d(calc(var(--i) * 100%), 0, 0);
+  transition: transform var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+
+.seg.seg2.grid {
+  display: grid;
+  width: 100%;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: 28px;
+}
+
+.seg.seg2.grid > button {
+  height: 28px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seg.seg2.grid > .seg2-pill {
+  bottom: auto;
+  height: 28px;
+  width: calc((100% - 4px) / var(--cols));
+  transform: translate3d(calc(var(--col) * 100%), calc(var(--row) * 100%), 0);
+}
