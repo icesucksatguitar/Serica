@@ -188,3 +188,23 @@ Built and unit-tested only. The app was not launched (at the user's request), so
 | Tab groups | These are the pinned folders: drag and hold 400 ms on a tab to group, rename inline, automatic colour (changeable in the header menu), Ungroup, drag the header to move the group with its tabs. Saving needs no schema change. Grouping a Today tab pins it. |
 
 Needs the running app: the media section's look and its next/previous on Spotify, YouTube Music and an embedded player; the hold-to-group feel; the Shields line on the new tab; and the summary landing in each assistant's message box.
+
+## Phase 6 result (Appearance)
+
+Built and unit-tested; the test build compiles (`py build.py --test --no-launch`). The app was **not** launched, so nothing is checked by eye yet. `rust/tools/perf/phase6.mjs` (light/dark, accent variables, palette → background migration) is written but not run.
+
+| ID | Result |
+|---|---|
+| §5 | Space palette and Theme Studio removed (ThemeStudio.tsx and studio.css deleted, approved). Each space's old palette became that space's gradient background. One `shared/theme.ts` writes every `:root` variable. Appearance is two columns with a live mini preview. |
+| §5.1 | Light / Dark / System / Scheduled, with fixed switch times only (as agreed). |
+| §5.2 | OKLCH palette from the accent, with an AA nudge and an "Adjusted for readability" note (`themeEngine.test.ts`). The accent has a wheel and lightness slider, one field for hex, rgb() or oklch(), an eyedropper where WebView2 has `EyeDropper`, 12 swatches plus System, and the last 8 colours. |
+| §5.3 | Background: Plain / Solid / Gradient (2–3 stops, angle) / Picture (blur 0–40, dim 0–60), for all spaces or this one. Low tier: no blur. Picking a picture no longer deletes the ones other spaces use. |
+| §5.4 | Glass 0–100 (translucency only, 0 on the low tier) and corner radius 0–20. Both defaults reproduce today's look. Density gains Spacious. |
+| §5.5 | UI font System / Geist / Fira Sans / Outfit and code font Geist Mono / System mono, all bundled. No Inter, as agreed. |
+| §5.6 | "Hide sidebar automatically" row added; the other layout rows were already there. |
+| §5.7 | Motion: Full / Reduced / Off. Off cuts CSS motion to 0.01 ms. `reduceMotion` is derived, so Performance's switch still works. **The intro glow toggle moves to §6.1**, with the glow it controls. |
+| §5.8 | New tab: Clock (off by default) and Shields line (on). The wallpaper is the §5.3 background, so there's no second picker. **Music scene Auto/Always/Never moves to §7**, with the scene. |
+| §5.9 | `.serica-theme.json` v1, Import… / Export… through native dialogs, imports fully checked (`themeFile.test.ts`). Presets Ember, Paper, Midnight, Sage, Mono; a test keeps them off purple and indigo. A picture background exports as plain. |
+| §5.10 | No code needed: Appearance's existing "Reset section" covers every row and has the 5 s Undo. Recent colours are kept. |
+
+Needs the running app: the wheel drag and save-on-release, the eyedropper in WebView2, the gradient and picture backgrounds per space, glass at 0 and 100 on both themes, Spacious density in the sidebar and top tabs, Motion Off, the clock, and Import/Export through the dialogs. The separate accent window (`AccentPicker.tsx`, `accent.css`, `accent_window.rs`) is now unused; deleting it needs your OK.
