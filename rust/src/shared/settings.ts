@@ -230,7 +230,6 @@ export interface BrowserSettings {
   /** Page preloading mode ('off' | 'hover' | 'aggressive'). */
   preloadMode?: PreloadMode;
   /** Developer HUD showing FPS and long task counter. */
-  fpsOverlay?: boolean;
   /** What tabs open on startup. */
   startupBehavior?: StartupBehavior;
   /** Custom downloads folder path (null uses system Downloads). */
@@ -616,7 +615,6 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   hardwareAcceleration: true,
   smoothScrolling: true,
   preloadMode: 'hover' as PreloadMode,
-  fpsOverlay: false,
   startupBehavior: 'restore' as StartupBehavior,
   downloadsPath: null as string | null,
   askWhereToSave: false,
@@ -847,7 +845,6 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     hardwareAcceleration: source.hardwareAcceleration !== false,
     smoothScrolling: source.smoothScrolling !== false,
     preloadMode: source.preloadMode === 'off' || source.preloadMode === 'aggressive' ? source.preloadMode : 'hover',
-    fpsOverlay: source.fpsOverlay === true,
     startupBehavior: source.startupBehavior === 'newtab' ? 'newtab' : 'restore',
     downloadsPath: typeof source.downloadsPath === 'string' && source.downloadsPath.trim() ? source.downloadsPath.trim() : null,
     askWhereToSave: source.askWhereToSave === true,

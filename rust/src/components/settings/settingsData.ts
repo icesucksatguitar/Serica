@@ -79,7 +79,6 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'performance.hwAccel', section: 'performance', sectionLabel: 'Performance', title: 'Hardware acceleration', description: 'Use GPU compositing when available (relaunch to apply)', keywords: 'gpu hardware acceleration graphics relaunch' },
   { id: 'performance.preload', section: 'performance', sectionLabel: 'Performance', title: 'Preload pages', description: 'Preconnect or prefetch likely links for faster navigation', keywords: 'preload preconnect prefetch speed' },
   { id: 'performance.smoothScroll', section: 'performance', sectionLabel: 'Performance', title: 'Smooth scrolling', description: 'Animate scroll wheel steps cleanly (relaunch to apply)', keywords: 'smooth scrolling scroll' },
-  { id: 'performance.fpsOverlay', section: 'performance', sectionLabel: 'Performance', title: 'Frame-rate & long-task overlay', description: 'Show FPS and >50ms task counter in the corner of the chrome', keywords: 'fps overlay developer long task jank debug' },
 
   { id: 'shortcuts.list', section: 'shortcuts', sectionLabel: 'Shortcuts', title: 'Keyboard shortcuts', description: 'Search, click to rebind, and detect conflicting hotkeys', keywords: 'shortcuts keybindings hotkeys rebind conflict' },
 

@@ -95,7 +95,7 @@ test('Phase 6 settings keys normalize and preserve safe defaults', () => {
   assert.equal(s.hardwareAcceleration, false);
   assert.equal(s.smoothScrolling, false);
   assert.equal(s.preloadMode, 'aggressive');
-  assert.equal(s.fpsOverlay, true);
+  assert.equal((s as Record<string, unknown>).fpsOverlay, undefined);
   assert.equal(s.startupBehavior, 'newtab');
   assert.equal(s.accentPreset, 'sage');
   assert.equal(s.sidebarPosition, 'right');

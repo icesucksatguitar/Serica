@@ -64,32 +64,6 @@
   }
 }
 
-/* Developer FPS + long-task overlay (Item 15) */
-.fps-overlay-hud {
-  position: fixed;
-  right: var(--space-4);
-  bottom: var(--space-4);
-  z-index: 90;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: var(--text-11);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  box-shadow: var(--shadow-popover);
-}
-
-.fps-sep,
-.fps-max {
-  color: var(--text-tertiary);
-}
-
 /* Compact interface density */
 html[data-density='compact'] {
   --row-height: 28px;

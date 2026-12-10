@@ -168,8 +168,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
   const showEngineGroup =
     matches('performance.hwAccel') ||
     matches('performance.preload') ||
-    matches('performance.smoothScroll') ||
-    matches('performance.fpsOverlay');
+    matches('performance.smoothScroll');
 
   return (
     <>
@@ -486,21 +485,6 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
         </div>
       )}
 
-      {matches('performance.fpsOverlay') && (
-        <div className="set-row">
-          <div className="set-row-text">
-            <div className="set-row-label">{H('Frame-rate & long-task overlay')}</div>
-            <div className="set-row-desc">{H('Developer HUD showing FPS and tasks over 50ms in the corner of the chrome')}</div>
-          </div>
-          <div className="set-row-control">
-            <Switch
-              checked={Boolean(settings.fpsOverlay)}
-              label="Frame-rate overlay"
-              onChange={(fpsOverlay) => onUpdateSettings({ fpsOverlay })}
-            />
-          </div>
-        </div>
-      )}
         </div>
       )}
     </>

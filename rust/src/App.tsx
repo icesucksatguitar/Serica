@@ -29,7 +29,6 @@ import { Presence } from './ui/motion';
 import type { SettingsSectionId } from './components/settings/settingsData';
 import { buildSettingsUrl } from './components/settings/settingsData';
 import { matchesShortcut } from './shared/shortcuts';
-import { FpsOverlay } from './components/settings/FpsOverlay';
 import { prewarmSettingsPage } from './components/BrowserViewport';
 import { layoutStore, parseTopBarMode, useLayout, useLayoutState } from './layout/store';
 import { useApplyLayout } from './layout/applyLayout';
@@ -1984,7 +1983,6 @@ return (
       </Suspense>
     </Presence>
 
-    {settings.fpsOverlay && <FpsOverlay />}
 
     {/* The first-run tour (after setup) */}
     <SafeBoundary>

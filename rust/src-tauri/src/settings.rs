@@ -107,8 +107,6 @@ pub struct BrowserSettings {
     pub smooth_scrolling: bool,
     #[serde(default = "default_preload_mode")]
     pub preload_mode: String,
-    #[serde(default)]
-    pub fps_overlay: bool,
     #[serde(default = "default_startup_behavior")]
     pub startup_behavior: String,
     #[serde(default)]
@@ -249,7 +247,6 @@ impl BrowserSettings {
             ("hardwareAcceleration", Value::is_boolean),
             ("smoothScrolling", Value::is_boolean),
             ("preloadMode", Value::is_string),
-            ("fpsOverlay", Value::is_boolean),
             ("startupBehavior", Value::is_string),
             ("downloadsPath", Value::is_string),
             ("askWhereToSave", Value::is_boolean),
@@ -378,12 +375,14 @@ impl BrowserSettings {
             "adblockEnabled", "zenSleepEnabled", "tabSleepMinutes", "searchEngine", "reducedEffectsMode", "spaceThemes",
             "customThemePresets", "shieldWhitelist", "archiveIntervalHours", "rightPinsDockVisible",
             "sidebarExpanded", "sidebarAutoHide", "sidebarWidth", "textScale", "reduceMotion",
-            "neverSleepSites", "hardwareAcceleration", "smoothScrolling", "preloadMode", "fpsOverlay",
+            "neverSleepSites", "hardwareAcceleration", "smoothScrolling", "preloadMode",
             "startupBehavior", "downloadsPath", "askWhereToSave", "accentPreset", "sidebarPosition", "interfaceDensity",
             "tabHoverPreviews", "searchSuggestions", "closeTabFocus", "customShortcuts",
         ] {
             self.extra.remove(k);
         }
+        // Migration: the frame-rate overlay was removed (B12); drop its saved key.
+        self.extra.remove("fpsOverlay");
     }
 
     /// Applies a partial update: top-level keys in `patch` replace existing ones;
@@ -615,7 +614,7 @@ mod tests {
         assert_eq!(s.sidebar_position, "right");
         assert_eq!(s.interface_density, "compact");
         assert_eq!(s.close_tab_focus, "recent");
-        assert!(s.fps_overlay);
+        assert!(!s.extra.contains_key("fpsOverlay"), "the removed overlay's key is dropped");
     }
 }
 
