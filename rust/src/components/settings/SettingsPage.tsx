@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Cookie,
+  Copy,
   ExternalLink,
   FolderOpen,
   Gauge,
@@ -54,6 +55,7 @@ import type { ToolActions } from '../../shared/tools';
 import { PERMISSION_COPY } from '../PermissionPrompt';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
+import { claudeDesktopConfig } from '../McpConnectCard';
 import { Changed, RowResetContext } from './Changed';
 import { ImportPanel } from './ImportPanel';
 import { PerformanceView } from './PerformanceView';
@@ -232,7 +234,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   const [clearedNotice, setClearedNotice] = useState<string | null>(null);
 
   // AI MCP status
-  const [mcpStatus, setMcpStatus] = useState<{ enabled: boolean; running: boolean; port: number; url: string; error?: string | null } | null>(null);
+  const [mcpStatus, setMcpStatus] = useState<{ enabled: boolean; running: boolean; port: number; url: string; token: string; error?: string | null } | null>(null);
+  const [mcpCopied, setMcpCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   // Shortcuts rebinding
   const [shortcutFilter, setShortcutFilter] = useState('');
@@ -1532,7 +1535,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                     <div className="set-row-desc">
                       {mcpStatus?.running
                         ? `Listening on ${mcpStatus.url}`
-                        : H('Loopback MCP server for local coding agents (off by default)')}
+                        : mcpStatus?.error
+                          ? mcpStatus.error
+                          : H('Loopback MCP server for local coding agents (off by default)')}
                     </div>
                   </div>
                   <div className="set-row-control">
@@ -1544,6 +1549,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                         window.setTimeout(() => void window.serica?.mcpServerStatus?.().then(setMcpStatus).catch(() => {}), 250);
                       }}
                     />
+                    {mcpStatus?.running && (
+                      <button
+                        type="button"
+                        className="set-btn"
+                        title="Copies a claude_desktop_config.json entry with this computer's address and access token"
+                        onClick={() =>
+                          void navigator.clipboard.writeText(claudeDesktopConfig(mcpStatus)).then(
+                            () => setMcpCopied('copied'),
+                            () => setMcpCopied('failed'),
+                          )
+                        }
+                        onBlur={() => setMcpCopied('idle')}
+                      >
+                        {mcpCopied === 'copied' ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                        {mcpCopied === 'copied' ? 'Copied' : mcpCopied === 'failed' ? 'Copy failed' : 'Copy config'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="set-btn"

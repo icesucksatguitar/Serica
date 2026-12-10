@@ -666,7 +666,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
             <p className="ai-page-note">
               <FileText size={13} aria-hidden="true" />
               <span>
-                A connected agent can read the text of an open page (the browser_read_page tool). That text goes to the agent's app and whoever runs its model. Private tabs
+                A connected agent can read the text of an open page (the get_page_text tool). That text goes to the agent's app and whoever runs its model. Private tabs
                 are never read.
               </span>
             </p>
