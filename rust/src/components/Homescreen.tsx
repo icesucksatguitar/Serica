@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
   Clipboard,
@@ -49,7 +49,12 @@ import {
 } from '../utils/homeQol';
 import { rankUrlSuggestions } from '../utils/urlAutocomplete';
 import { SiteIcon } from './SiteIcon';
+import { SafeBoundary } from './SafeBoundary';
 import { BELL_WORDS, playJingle, useFestive } from '../shared/festive';
+import type { SolarStatus } from '../solar/SolarSystem';
+
+// The solar system (three.js and the scene) loads after the new tab has painted.
+const SolarBackdrop = lazy(() => import('../solar/SolarBackdrop'));
 
 export interface HomescreenProps {
   tabId?: string;
@@ -64,6 +69,8 @@ export interface HomescreenProps {
   searchTrigger?: boolean | number;
   tabs: TabState[];
   spaces: Space[];
+  /** The space whose planet the new tab orbits. */
+  activeSpaceId?: string;
   closedTabs?: TabState[];
   detachedTabs?: string[];
   insetLeft: number;
@@ -214,6 +221,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   searchTrigger,
   tabs,
   spaces,
+  activeSpaceId,
   closedTabs = [],
   detachedTabs = [],
   insetLeft,
@@ -259,6 +267,13 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   const festive = useFestive();
   const rootRef = useRef<HTMLDivElement>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [solar, setSolar] = useState<SolarStatus>({ state: 'loading' });
+  const spaceMode = solar.state !== 'unsupported';
+  // One system per profile: the planets of the spaces beside the active one.
+  const systemSpaces = useMemo(() => {
+    const profileId = spaces.find((s) => s.id === activeSpaceId)?.profileId;
+    return profileId ? spaces.filter((s) => s.profileId === profileId) : spaces;
+  }, [spaces, activeSpaceId]);
 
   // Subtle staggered fade-up entrance on mount via WAAPI motion layer.
   useLayoutEffect(() => {
@@ -962,7 +977,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   return (
     <div
       ref={rootRef}
-      className="home-root"
+      className={`home-root${spaceMode ? ' is-space' : ''}`}
       style={
         {
           top: insetTop,
@@ -975,11 +990,19 @@ export const Homescreen: React.FC<HomescreenProps> = ({
         } as React.CSSProperties
       }
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget || (e.target as HTMLElement).closest?.('.home-solar')) {
           setDropdownOpen(false);
         }
       }}
     >
+      {spaceMode && (
+        <SafeBoundary onError={() => setSolar({ state: 'unsupported' })}>
+          <Suspense fallback={null}>
+            <SolarBackdrop spaces={systemSpaces} activeSpaceId={activeSpaceId} onStatus={setSolar} />
+          </Suspense>
+        </SafeBoundary>
+      )}
+
       <div className="home-stage">
         <div className="home-column home-center">
           {showGreeting && (
@@ -1083,6 +1106,12 @@ export const Homescreen: React.FC<HomescreenProps> = ({
       {/* Shields' running count, bottom centre; the day, date and time,
           bottom right. */}
       <div className="home-foot">
+        {(solar.state === 'ready' || solar.state === 'forming') && (
+          <p className="home-planet" aria-live="polite">
+            <span className="home-planet-space">{solar.spaceName}</span>
+            <span className="home-planet-kind">{solar.state === 'ready' ? solar.label : 'A planet is forming…'}</span>
+          </p>
+        )}
         <p className="home-shields" aria-live="off">
           <ShieldCheck size={14} aria-hidden="true" />
           <span>

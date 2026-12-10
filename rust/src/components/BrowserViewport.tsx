@@ -242,6 +242,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   activeTab,
   tabs = [],
   spaces = [],
+  activeSpaceId,
   isDarkMode = false,
   onNavigate,
   onMediaStateChange,
@@ -952,6 +953,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
           searchTrigger={homeSearch}
           tabs={tabs}
           spaces={spaces}
+          activeSpaceId={activeSpaceId}
           closedTabs={closedTabs}
           detachedTabs={detachedTabs}
           insetLeft={insetLeft}

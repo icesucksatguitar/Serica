@@ -1,5 +1,16 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { BrowserAppState, BlockedTrackerItem, MoveOp, SidebarState, SpacePatch, TabState } from '../types';
+import type { BrowserAppState, BlockedTrackerItem, MoveOp, SidebarState, Space, SpacePatch, TabState } from '../types';
+
+/**
+ * A new space gets its planet now: generated and baked once (surface,
+ * clouds, rings, atmosphere tables) in a worker, then only ever read back.
+ */
+function bakePlanetFor(spaceId: string, spaces: readonly Space[], profileId?: string) {
+  const siblings = spaces.filter((s) => !profileId || !s.profileId || s.profileId === profileId).map((s) => s.id);
+  void import('../solar/planetStore')
+    .then((m) => m.ensurePlanet(spaceId, [...siblings, spaceId]))
+    .catch(() => undefined);
+}
 
 const INITIAL_STATE: BrowserAppState = {
   spaces: [
@@ -37,6 +48,8 @@ const INITIAL_STATE: BrowserAppState = {
 
 export function useBrowser() {
   const [state, setState] = useState<BrowserAppState>(INITIAL_STATE);
+  const spacesRef = useRef(state.spaces);
+  spacesRef.current = state.spaces;
   const [blockedTrackers, setBlockedTrackers] = useState<BlockedTrackerItem[]>([]);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isCommandBarOpen, setIsCommandBarOpen] = useState(false);
@@ -335,6 +348,7 @@ export function useBrowser() {
     if (window.serica?.createSpace) {
       const created = await window.serica.createSpace(trimmed, color);
       if (created) {
+        bakePlanetFor(created.id, spacesRef.current, created.profileId);
         setState((prev) => ({
           ...prev,
           spaces: prev.spaces.some((s) => s.id === created.id) ? prev.spaces : [...prev.spaces, created],
@@ -375,8 +389,13 @@ export function useBrowser() {
     return newSpace;
   }, []);
 
-  const deleteSpace = useCallback((spaceId: string) => {
-    return window.serica?.deleteSpace?.(spaceId);
+  const deleteSpace = useCallback(async (spaceId: string) => {
+    const res = await window.serica?.deleteSpace?.(spaceId);
+    // The planet goes with its space (unless the backend refused, e.g. the last space).
+    if (!res || (res as { ok?: boolean }).ok !== false) {
+      void import('../solar/planetStore').then((m) => m.deletePlanet(spaceId)).catch(() => undefined);
+    }
+    return res;
   }, []);
 
   const updateSpace = useCallback((spaceId: string, patch: SpacePatch) => {

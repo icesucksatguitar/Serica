@@ -421,3 +421,170 @@
   color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
+
+/* --------------------------------------------------------------------------
+   Solar system (src/solar): the space's planet seen from orbit, under the
+   greeting and the search. The sky is always night, so text over it is light
+   whatever the theme; the search bar keeps its own surface.
+   -------------------------------------------------------------------------- */
+
+.home-root.is-space {
+  background: var(--space-sky);
+}
+
+.home-solar {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  cursor: grab;
+  touch-action: none;
+  animation: home-solar-in var(--dur-slow) var(--ease-out) both;
+}
+
+.home-solar.is-dragging {
+  cursor: grabbing;
+}
+
+@keyframes home-solar-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* The stage lets presses through to the planet, except on its contents. */
+.home-root.is-space .home-stage {
+  pointer-events: none;
+}
+
+.home-root.is-space .home-column {
+  pointer-events: auto;
+}
+
+.home-root.is-space .home-greeting {
+  color: var(--space-text);
+  text-shadow: var(--space-text-shadow);
+}
+
+.home-root.is-space .home-foot,
+.home-root.is-space .home-shields svg {
+  color: var(--space-text-faint);
+}
+
+.home-root.is-space .home-shields-count,
+.home-root.is-space .home-date-trigger {
+  color: var(--space-text-dim);
+}
+
+.home-planet {
+  grid-column: 1;
+  justify-self: start;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.home-planet-space {
+  color: var(--space-text-dim);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-planet-kind {
+  color: var(--space-text-faint);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-solar {
+    animation-duration: var(--dur-instant);
+  }
+}
+
+@media (max-width: 720px) {
+  .home-planet {
+    display: none;
+  }
+}
+
+/* Solar system HUD: brackets and labels on the planets, the star and the
+   belts (placed by SolarSystem.updateHud with transforms only). */
+.solar-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  font-family: var(--font-mono-stack);
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.solar-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--space-hud);
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+  will-change: transform;
+}
+
+.solar-mark.is-shown {
+  opacity: 1;
+}
+
+.solar-mark.is-star,
+.solar-mark.is-belt {
+  color: var(--space-hud-warm);
+}
+
+/* Four corner ticks around the object. */
+.solar-mark-box {
+  position: absolute;
+  left: calc(var(--s, 14px) / -2);
+  top: calc(var(--s, 14px) / -2);
+  width: var(--s, 14px);
+  height: var(--s, 14px);
+  --t: 5px;
+  background:
+    linear-gradient(currentColor, currentColor) top left / var(--t) 1px no-repeat,
+    linear-gradient(currentColor, currentColor) top left / 1px var(--t) no-repeat,
+    linear-gradient(currentColor, currentColor) top right / var(--t) 1px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 1px var(--t) no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / var(--t) 1px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 1px var(--t) no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right / var(--t) 1px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right / 1px var(--t) no-repeat;
+}
+
+.solar-mark.is-belt .solar-mark-box {
+  --t: 3px;
+}
+
+.solar-mark-label {
+  position: absolute;
+  left: calc(var(--s, 14px) / 2 + 8px);
+  top: calc(var(--s, 14px) / -2 - 2px);
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+  padding-left: 6px;
+  border-left: 1px solid var(--space-hud-dim);
+}
+
+.solar-mark-label b {
+  font-weight: var(--weight-medium);
+  color: var(--space-text-dim);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.solar-mark-label span {
+  color: var(--space-hud-dim);
+}
