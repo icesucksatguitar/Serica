@@ -103,7 +103,7 @@ test('animate interrupts running animations from current computed pose', () => {
   });
 });
 
-test('animate strips spatial transforms and caps fades to <= 100ms under reduced motion', () => {
+test('animate strips spatial transforms and crossfades in 150ms under reduced motion', () => {
   withDomStubs(true, () => {
     const el = makeFakeEl();
     animate(
@@ -115,7 +115,7 @@ test('animate strips spatial transforms and caps fades to <= 100ms under reduced
     const frames = el.calls[0].frames as Keyframe[];
     assert.equal('transform' in frames[0], false);
     assert.equal(frames[0].opacity, 0);
-    assert.ok((el.calls[0].options.duration as number) <= 100);
+    assert.equal(el.calls[0].options.duration, 150);
   });
 });
 

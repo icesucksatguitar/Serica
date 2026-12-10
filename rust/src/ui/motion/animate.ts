@@ -6,6 +6,9 @@
 
 import { duration, easing, reduceMotion, type DurationToken, type EasingToken } from '../tokens';
 
+/** Reduced motion: crossfades only, this long (spec §3). */
+const REDUCED_FADE_MS = 150;
+
 export interface AnimateOptions {
   token?: DurationToken;
   durationMs?: number;
@@ -13,7 +16,7 @@ export interface AnimateOptions {
   easing?: string;
   delayMs?: number;
   fill?: FillMode;
-  /** How reduced motion behaves: `'fade'` clamps to <= 100ms opacity-only; `'instant'` completes in 0ms. */
+  /** How reduced motion behaves: `'fade'` is a 150ms opacity-only crossfade; `'instant'` completes in 0ms. */
   reduce?: 'fade' | 'instant';
 }
 
@@ -70,7 +73,7 @@ export function animate(
 
   const reduced = reduceMotion();
   const baseMs = opts.durationMs ?? duration[opts.token ?? 'fast'];
-  const ms = reduced ? (opts.reduce === 'instant' || opts.token === 'instant' ? 0 : Math.min(100, baseMs)) : baseMs;
+  const ms = reduced ? (opts.reduce === 'instant' || opts.token === 'instant' ? 0 : REDUCED_FADE_MS) : baseMs;
   const rawCurve = opts.easing ?? easing[opts.ease ?? 'out'];
   const curve =
     rawCurve === 'var(--ease-out)'

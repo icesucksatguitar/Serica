@@ -76,8 +76,9 @@ function playTransition(
       // When the card sits inside the backdrop, the backdrop owns opacity so
       // alpha never multiplies (`0.5 * 0.5`); the card only transforms.
       const insideBackdrop = isNestedInside(s, backdrops);
-      const closedFrame: Keyframe = insideBackdrop || reduced ? {} : { opacity: 0 };
-      const openFrame: Keyframe = insideBackdrop || reduced ? {} : { opacity: 1 };
+      // Reduced motion keeps the fade (a crossfade) and drops the movement.
+      const closedFrame: Keyframe = insideBackdrop ? {} : { opacity: 0 };
+      const openFrame: Keyframe = insideBackdrop ? {} : { opacity: 1 };
       if (!reduced && pose.transform !== 'none') {
         closedFrame.transform = pose.transform;
         openFrame.transform = 'none';

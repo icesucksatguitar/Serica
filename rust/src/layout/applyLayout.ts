@@ -8,7 +8,7 @@
 
 import { useEffect } from 'react';
 import { layoutStore } from './store';
-import { bezier } from '../ui/tokens';
+import { bezier, reduceMotion } from '../ui/tokens';
 
 let last = '';
 let covered = '';
@@ -30,7 +30,7 @@ function apply(force = false) {
   if (sc && coverKey !== covered && api.uiHole) {
     const onRight = sc.x > 0;
     const gone: [number, number, number, number] = onRight ? [sc.x + sc.w + 24, 0, -24, sc.h] : [0, 0, -24, sc.h];
-    void api.uiHole('sidebar-slide', gone, { from: [sc.x, sc.y, sc.w, sc.h], ms: SLIDE_OUT_MS, ease: SLIDE_OUT_EASE, remove: true }).catch(() => undefined);
+    void api.uiHole('sidebar-slide', gone, { from: [sc.x, sc.y, sc.w, sc.h], ms: reduceMotion() ? 0 : SLIDE_OUT_MS, ease: SLIDE_OUT_EASE, remove: true }).catch(() => undefined);
   }
   covered = coverKey;
   const c = l.content;

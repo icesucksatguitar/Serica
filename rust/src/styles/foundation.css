@@ -146,13 +146,32 @@ time,
   transition: transform var(--dur-exit) var(--ease-in), opacity var(--dur-exit) var(--ease-in);
 }
 
+/* Reduced motion (the OS setting, or Appearance > Reduce motion): crossfades
+   only. Opacity fades in 150ms; movement lands at once (1ms, so the sidebar
+   still gets its transitionend); everything else snaps. Keyframe animations
+   jump to their end. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, transform, visibility !important;
+    transition-duration: 150ms, 1ms, 0s !important;
+    transition-delay: 0s !important;
+    transition-timing-function: var(--ease-out) !important;
     scroll-behavior: auto !important;
   }
+}
+
+html[data-reduce-motion='on'] *,
+html[data-reduce-motion='on'] *::before,
+html[data-reduce-motion='on'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-property: opacity, transform, visibility !important;
+  transition-duration: 150ms, 1ms, 0s !important;
+  transition-delay: 0s !important;
+  transition-timing-function: var(--ease-out) !important;
+  scroll-behavior: auto !important;
 }

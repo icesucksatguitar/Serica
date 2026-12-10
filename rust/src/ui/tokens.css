@@ -234,17 +234,17 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-instant: 0ms;
-    --dur-fast: 100ms;
-    --dur-base: 100ms;
-    --dur-slow: 100ms;
+    --dur-fast: 150ms;
+    --dur-base: 150ms;
+    --dur-slow: 150ms;
   }
 }
 
 html[data-reduce-motion='on'] {
   --dur-instant: 0ms;
-  --dur-fast: 100ms;
-  --dur-base: 100ms;
-  --dur-slow: 100ms;
+  --dur-fast: 150ms;
+  --dur-base: 150ms;
+  --dur-slow: 150ms;
 }
 
 :root {
