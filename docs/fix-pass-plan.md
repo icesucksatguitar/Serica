@@ -109,3 +109,14 @@ A self-contained `components/home/sandroom.js` (vanilla, one canvas) mounted fro
 - `cargo clippy` (no new warnings), `cargo test`, `npm test`, `npm run lint`, `tsc --noEmit`.
 - `py .\build.py --test --fresh --dev`, then look at the app (this is the repo's rule), with screenshots in `docs/overhaul/screens/`.
 - Things I may not be able to verify myself: Claude Desktop as the MCP client (I'll use MCP Inspector), real low-end hardware (I'll use 6× CPU throttling instead), and the WebView2 GPU blocklist signal.
+
+## 5. What the reference videos show (frames extracted with ffmpeg at 10 fps)
+
+- **`vid.mp4`** (7.2 s, 872×370): a dark card with "Default mode ⌄", a mic and an "I'm feeling lucky" pill, above a row of chips. Clicking "Default mode" opens a popover with a 3-stop slider (DEFAULT · PLAN · MAX). When the thumb is dragged to MAX:
+  1. A conic, multi-coloured ring flashes around the thumb for about 2 frames.
+  2. A warm yellow-orange **streak of light runs along the card's left and top border** (a curved highlight that follows the rounded corner) for about 0.4 s and fades out.
+  3. The track fills with a cool→warm gradient (blue → teal → yellow → orange).
+  4. Earlier, while the card is idle, there's a faint teal light on the card's top/right border.
+  
+  This means the effect is **light running along control borders**, not a fill. For the §4.1 sweep, each control's outline lights up with a travelling highlight (a conic-gradient border mask rotated via transform), staggered. For the §6.1 glow, the light enters from the edges, uses the accent colour (warm by default) and never purple.
+- **`buggedslider.mp4`** (8.7 s): the Appearance settings page while the Text size slider is dragged. **The whole settings page rescales on every input event.** Frames alternate between two zoom levels (the heading jumps between about 33 px and 28 px, and the left rail shifts), because the slider writes `textScale` live and that zooms the entire interface, including the slider itself. The track then moves out from under the pointer, so the thumb lags or jumps, and the layout flickers between scales. Root cause for B5: the live preview must not rescale the control being dragged. Preview through a scoped CSS variable while dragging, and persist (which applies the interface zoom) on release.
