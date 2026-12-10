@@ -13,6 +13,7 @@ export const easing = {
   out: 'cubic-bezier(0.16, 1, 0.3, 1)',
   in: 'cubic-bezier(0.7, 0, 0.84, 0)',
   inout: 'cubic-bezier(0.65, 0, 0.35, 1)',
+  spring: 'cubic-bezier(0.34, 1.3, 0.64, 1)',
 } as const;
 
 export const radius = { sm: 4, md: 6, lg: 10, xl: 14 } as const;

@@ -7,7 +7,7 @@ import { useViewportCovered, useViewportOverlay } from '../../hooks/useViewportO
 import { duration, reduceMotion } from '../tokens';
 import { animate, cancelMotion, type MotionHandle } from './animate';
 
-export type PresenceVariant = 'panel' | 'drawer' | 'command' | 'fade';
+export type PresenceVariant = 'panel' | 'drawer' | 'command' | 'fade' | 'sheet';
 
 const BACKDROP_SEL =
   '.modal-overlay, .settings2-overlay, .history-modal-overlay, .command-bar-modal-backdrop, .mcp-drawer-overlay, .theme-popover-backdrop, .shield-modal-backdrop';
@@ -28,6 +28,8 @@ function surfacePose(variant: PresenceVariant): { transform: string } {
       return { transform: 'translate3d(0, -6px, 0) scale(0.99)' };
     case 'fade':
       return { transform: 'none' };
+    case 'sheet':
+      return { transform: 'translate3d(0, 8px, 0) scale(0.96)' };
     case 'panel':
     default:
       return { transform: 'translate3d(0, 4px, 0) scale(0.99)' };
@@ -52,13 +54,19 @@ function playTransition(
   const ease = direction === 'enter' ? 'out' : 'in';
   const fill: FillMode = direction === 'exit' ? 'forwards' : 'none';
   const pose = surfacePose(variant);
+  // Sheet (settings, Shields): the scrim fades in 200ms while the sheet lands
+  // in 320ms on the spring; both leave in 200ms on the ease-out.
+  const sheet = variant === 'sheet';
+  const bgDur = sheet ? duration.base : dur;
+  const surfDur = sheet ? (direction === 'enter' ? duration.slow : duration.base) : dur;
+  const surfEase = sheet ? (direction === 'enter' ? 'spring' : 'out') : ease;
 
   for (const bg of backdrops) {
     handles.push(
       animate(
         bg,
         direction === 'enter' ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
-        { durationMs: dur, ease, fill, reduce: 'fade' },
+        { durationMs: bgDur, ease: sheet ? 'out' : ease, fill, reduce: 'fade' },
       ),
     );
   }
@@ -82,7 +90,7 @@ function playTransition(
         animate(
           s,
           direction === 'enter' ? [closedFrame, openFrame] : [openFrame, closedFrame],
-          { durationMs: dur, ease, fill, reduce: 'fade' },
+          { durationMs: surfDur, ease: surfEase, fill, reduce: 'fade' },
         ),
       );
     }
@@ -151,16 +159,18 @@ export const Presence: React.FC<{
 
   useViewportOverlay(coversPage && (mounted || open));
   const covered = useViewportCovered();
-  const [gate, setGate] = useState(!coversPage || covered);
+  // Derived in render, not kept as state: a stored gate stayed `true` from the
+  // last open, so the next entrance started in the same commit that put the
+  // presence back into cover-wait (opacity 0 !important) and ran invisibly.
+  const [coverTimedOut, setCoverTimedOut] = useState(false);
+  const gate = !coversPage || covered || coverTimedOut;
 
   useLayoutEffect(() => {
-    if (!open) return;
-    if (!coversPage || covered) {
-      setGate(true);
+    if (!open || !coversPage || covered) {
+      setCoverTimedOut(false);
       return;
     }
-    setGate(false);
-    const t = window.setTimeout(() => setGate(true), 450);
+    const t = window.setTimeout(() => setCoverTimedOut(true), 450);
     return () => window.clearTimeout(t);
   }, [open, coversPage, covered]);
 

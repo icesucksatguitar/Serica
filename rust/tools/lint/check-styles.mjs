@@ -1,7 +1,8 @@
 // Style lint: `npm run lint`.
 //
 // Hard rules (any occurrence fails):
-//   - backdrop-filter / blur() outside src/onboarding (no glass in the interface)
+//   - backdrop-filter / blur() outside src/onboarding (no glass in the interface),
+//     except a line marked `allow-glass` (the modal scrim, which the fix pass asks to blur)
 //   - `transition: all`
 //   - setViewport() outside src/layout/applyLayout.ts (one owner of page bounds)
 //
@@ -52,7 +53,7 @@ for (const f of files) {
   let layout = 0;
   lines.forEach((line, i) => {
     const at = `${rel(f)}:${i + 1}`;
-    if (!isOnboarding(f) && /backdrop-filter|backdropFilter|\bblur\(/.test(line)) {
+    if (!isOnboarding(f) && /backdrop-filter|backdropFilter|\bblur\(/.test(line) && !/allow-glass/.test(rawLines[i] ?? '')) {
       errors.push(`${at}  glass (backdrop-filter/blur) is only allowed in src/onboarding`);
     }
     if (!css && /\bsetViewport\b\s*(\?\.)?\s*\(/.test(line) && !BOUNDS_OWNERS.has(rel(f))) {

@@ -172,16 +172,37 @@ html[data-reduce-motion='on'] .settings-switch-thumb {
   transform: translate3d(calc(var(--col) * 100%), calc(var(--row) * 100%), 0);
 }
 
-/* Settings opens over the whole window (App.tsx), not in a tab. */
-.settings-full {
+/* Settings is a sheet over the browser (App.tsx): the chrome and the frozen
+   page stay rendered under a dimmed, blurred scrim. */
+/* `html …settings2-overlay`: wins over the generic overlay tints in motion2.css. */
+html .settings-scrim.settings2-overlay {
   position: fixed;
   inset: 0;
   /* Over the sidebar and top bar (10110), under panels it opens (.modal-overlay, 10200). */
   z-index: 10150;
-  background: var(--bg-app);
+  background: var(--scrim-sheet);
+  backdrop-filter: blur(12px); /* allow-glass: the settings scrim (fix pass §4.1) */
+}
+html[data-reduced-effects='on'] .settings-scrim.settings2-overlay {
+  backdrop-filter: none; /* allow-glass */
 }
 
-.settings-full-close {
+.settings-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10151;
+  margin: auto;
+  width: min(880px, 90vw);
+  height: min(620px, 85vh);
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl, 14px);
+  /* Painted with the shell, before the lazy settings page renders: no flash (B4). */
+  background: var(--bg-app);
+  box-shadow: var(--shadow-popover);
+}
+
+.settings-sheet-close {
   position: absolute;
   top: 12px;
   right: 16px;
@@ -198,12 +219,12 @@ html[data-reduce-motion='on'] .settings-switch-thumb {
   z-index: 3;
 }
 
-.settings-full-close:hover {
+.settings-sheet-close:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.settings-full-close:focus-visible {
+.settings-sheet-close:focus-visible {
   outline: 2px solid var(--focus-ring, var(--accent));
   outline-offset: 2px;
 }

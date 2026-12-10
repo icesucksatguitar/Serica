@@ -190,6 +190,13 @@ export function App() {
   }, []);
   // Settings is a fullscreen overlay over the browser, not a tab (null: closed).
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
+  const settingsOpenRef = useRef(false);
+  settingsOpenRef.current = settingsSection !== null;
+  // Ctrl+, opens settings and, pressed again, closes it.
+  const toggleSettings = useCallback(() => {
+    if (settingsOpenRef.current) setSettingsSection(null);
+    else openSettings('general');
+  }, [openSettings]);
   useEffect(() => {
     if (!settingsSection) return;
     const onKey = (e: KeyboardEvent) => {
@@ -808,8 +815,8 @@ export function App() {
   // async Tauri listeners, and re-subscribing on every state update (page
   // title, favicon, blocked-tracker ticks) left gaps in which Ctrl+T and the
   // other shortcuts pressed inside a page were silently dropped.
-  const shortcutRef = useRef({ activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings });
-  shortcutRef.current = { activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings };
+  const shortcutRef = useRef({ activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings, toggleSettings });
+  shortcutRef.current = { activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings, toggleSettings };
   useEffect(() => {
     const handleOpenCommandBar = () => shortcutRef.current.openCommandBar();
     const handleCloseCommandBar = () => setIsCommandBarOpen(false);
@@ -847,7 +854,7 @@ export function App() {
     });
     // Ctrl+Comma while a webview has focus (main process before-input-event)
     const unsubIpcSettings = window.serica?.onOpenSettings?.(() => {
-      shortcutRef.current.openSettings('general');
+      shortcutRef.current.toggleSettings();
     });
     const unsubIpcHistory = window.serica?.onOpenHistory?.(() => {
       setIsHistoryModalOpen(true);
@@ -1098,7 +1105,7 @@ useEffect(() => {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      openSettings('general');
+      toggleSettings();
     } else if (matchesShortcut(e, 'open-file', cs)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1151,7 +1158,7 @@ useEffect(() => {
 
   window.addEventListener('keydown', handleGlobalKeyDown, true);
   return () => window.removeEventListener('keydown', handleGlobalKeyDown, true);
-}, [state.activeTabId, closeTab, openNewTabCommandBar, toggleSidebar, reopenClosedTab, dispatchSiteAction, settings.customShortcuts, openSettings]);
+}, [state.activeTabId, closeTab, openNewTabCommandBar, toggleSidebar, reopenClosedTab, dispatchSiteAction, settings.customShortcuts, openSettings, toggleSettings]);
 
 
 const shieldsBlockedCount =
@@ -1811,9 +1818,11 @@ return (
     {/* The mini player is the system's picture-in-picture window (tabhost
         pip_on_leave); the old in-page player with its own controls is gone. */}
 
-    {/* Settings: fullscreen over the browser; panels it opens (Theme Studio) sit above it. */}
-    <Presence open={settingsSection !== null} exitMs={PANEL_EXIT_MS} coversPage variant="fade">
-      <div className="settings-full" role="dialog" aria-modal="true" aria-label="Settings">
+    {/* Settings: a sheet over the browser, which stays rendered (dimmed) underneath;
+        panels it opens (Theme Studio) sit above it. */}
+    <Presence open={settingsSection !== null} exitMs={200} coversPage variant="sheet">
+      <div className="settings2-overlay settings-scrim" aria-hidden="true" onMouseDown={() => setSettingsSection(null)} />
+      <div className="settings2 settings-sheet" role="dialog" aria-modal="true" aria-label="Settings">
         <Suspense fallback={null}>
           <SettingsPage
             tabUrl={buildSettingsUrl(settingsSection ?? 'general')}
@@ -1833,7 +1842,7 @@ return (
             insetBottom={0}
           />
         </Suspense>
-        <button type="button" className="settings-full-close" onClick={() => setSettingsSection(null)} aria-label="Close settings (Esc)" title="Close (Esc)">
+        <button type="button" className="settings-sheet-close" onClick={() => setSettingsSection(null)} aria-label="Close settings (Esc)" title="Close (Esc)">
           <X size={18} aria-hidden="true" />
         </button>
       </div>
