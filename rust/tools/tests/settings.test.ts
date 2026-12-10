@@ -2,11 +2,19 @@
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
 import {
+  ROW_KEYS,
+  SETTINGS_SECTIONS,
   buildSettingsUrl,
+  isRowChanged,
   isSettingsUrl,
   parseSettingsUrl,
+  resetPatch,
+  rowSection,
   searchSettingsRows,
+  sectionRows,
+  settingsAnchorRow,
   splitHighlightSegments,
+  undoPatch,
 } from '../../src/components/settings/settingsData';
 import {
   effectiveShortcut,
@@ -115,6 +123,66 @@ test('B5: text size is whole px 12–24, saved as px / 16, old steps migrate', (
   assert.equal(normalizeSettings({ textScale: 0.9 }).textScale, 14 / 16);
   assert.equal(normalizeSettings({ textScale: 13 / 16 }).textScale, 13 / 16);
   assert.equal(normalizeSettings({}).textScale, 1);
+});
+
+test('§4.2: rail order, and every row lives in a section on the rail', () => {
+  assert.deepEqual(
+    SETTINGS_SECTIONS.map((s) => s.label),
+    ['General', 'Appearance', 'Sidebar & Tabs', 'Privacy & Shields', 'AI', 'Media', 'Extensions', 'Performance', 'Keyboard', 'About']
+  );
+  const ids = new Set(SETTINGS_SECTIONS.map((s) => s.id));
+  for (const id of Object.keys(ROW_KEYS)) assert.ok(ids.has(rowSection(id)), id);
+  assert.equal(rowSection('search.engine'), 'general');
+  assert.equal(rowSection('media.pip'), 'media');
+  assert.equal(parseSettingsUrl('serica://settings/search'), 'general');
+});
+
+test('§4.2: deep links name a row, with or without its section', () => {
+  assert.equal(settingsAnchorRow('serica://settings/appearance#accent'), 'appearance.accent');
+  assert.equal(settingsAnchorRow('serica://settings/general#engine'), 'search.engine');
+  assert.equal(settingsAnchorRow('serica://settings#pip'), 'media.pip');
+  assert.equal(settingsAnchorRow('serica://settings/appearance#textscale'), 'appearance.textScale');
+  assert.equal(settingsAnchorRow('serica://settings/appearance'), null);
+  assert.equal(settingsAnchorRow('serica://settings/appearance#nothing-here'), null);
+  assert.equal(parseSettingsUrl('serica://settings/appearance#accent'), 'appearance');
+});
+
+test('§4.2: changed-from-default, reset and undo', () => {
+  const base = normalizeSettings({});
+  assert.equal(Object.keys(ROW_KEYS).some((id) => isRowChanged(base, id)), false, 'defaults show no dots');
+
+  const s = normalizeSettings({ searchEngine: 'kagi', textScale: 1.25, searchBarQol: { tabSearch: false }, mcpServerEnabled: true });
+  assert.equal(isRowChanged(s, 'search.engine'), true);
+  assert.equal(isRowChanged(s, 'appearance.textScale'), true);
+  assert.equal(isRowChanged(s, 'search.qol.tabSearch'), true);
+  assert.equal(isRowChanged(s, 'search.qol.commands'), false);
+  assert.equal(isRowChanged(s, 'ai.mcp'), true);
+
+  const patch = resetPatch(s, ['search.qol.tabSearch', 'search.engine', 'ai.mcp']);
+  assert.equal(patch.searchEngine, 'google');
+  assert.equal(patch.mcpServerEnabled, false);
+  assert.equal((patch.searchBarQol as Record<string, boolean>).tabSearch, true);
+  const after = normalizeSettings({ ...s, ...patch });
+  assert.equal(isRowChanged(after, 'search.qol.tabSearch'), false);
+  assert.equal(isRowChanged(after, 'search.engine'), false);
+
+  const undo = undoPatch(s, patch);
+  assert.equal(undo.searchEngine, 'kagi');
+  assert.equal(undo.mcpServerEnabled, true);
+  assert.equal(normalizeSettings({ ...after, ...undo }).searchEngine, 'kagi');
+
+  const accent = resetPatch(normalizeSettings({ accentPreset: 'custom', accentCustom: '#123456' }), ['appearance.accent']);
+  assert.deepEqual(accent, { accentPreset: 'cobalt', accentCustom: null });
+
+  assert.ok(sectionRows('general').includes('search.engine'));
+  assert.ok(sectionRows('media').includes('media.pip'));
+});
+
+test('§4.1/§4.3: new keys normalize', () => {
+  assert.equal(normalizeSettings({}).settingsSweep, true);
+  assert.equal(normalizeSettings({ settingsSweep: false }).settingsSweep, false);
+  assert.deepEqual(normalizeSettings({}).pinnedExtensions, []);
+  assert.deepEqual(normalizeSettings({ pinnedExtensions: ['b', 'a', 'b', 3, ''] }).pinnedExtensions, ['b', 'a']);
 });
 
 console.log(`\n${passed} passed`);

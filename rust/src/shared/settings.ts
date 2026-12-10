@@ -238,6 +238,10 @@ export interface BrowserSettings {
   customSearchShortcuts?: CustomSearchShortcut[];
   /** Separate sizes for the sidebar, dock and new-tab parts. */
   uiScale: UiScale;
+  /** Outline sweep across the controls when settings opens (Appearance > Motion). */
+  settingsSweep: boolean;
+  /** Extension ids pinned to the top bar, in their order there. */
+  pinnedExtensions: string[];
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
 }
 
@@ -607,6 +611,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   searchBarQol: DEFAULT_SEARCH_QOL,
   customSearchShortcuts: [] as CustomSearchShortcut[],
   uiScale: DEFAULT_UI_SCALE,
+  settingsSweep: true,
+  pinnedExtensions: [] as string[],
 });
 
 /** The setup screen this build shows to anyone who hasn't completed it. */
@@ -851,5 +857,9 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     searchBarQol: normalizeSearchQol(source.searchBarQol),
     customSearchShortcuts: normalizeCustomSearchShortcuts(source.customSearchShortcuts),
     uiScale: normalizeUiScale(source.uiScale),
+    settingsSweep: source.settingsSweep !== false,
+    pinnedExtensions: Array.isArray(source.pinnedExtensions)
+      ? [...new Set(source.pinnedExtensions.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64))]
+      : [],
   };
 }

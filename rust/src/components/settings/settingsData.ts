@@ -1,10 +1,15 @@
+import { DEFAULT_SETTINGS } from '../../shared/settings';
+import type { BrowserSettings } from '../../types';
+
+/** Section ids are URL slugs (serica://settings/<id>); labels can change, ids stay. */
 export type SettingsSectionId =
   | 'general'
   | 'appearance'
-  | 'search'
   | 'tabs'
   | 'privacy'
   | 'ai'
+  | 'media'
+  | 'extensions'
   | 'performance'
   | 'shortcuts'
   | 'about';
@@ -12,12 +17,13 @@ export type SettingsSectionId =
 export const SETTINGS_SECTIONS: readonly { id: SettingsSectionId; label: string }[] = Object.freeze([
   { id: 'general', label: 'General' },
   { id: 'appearance', label: 'Appearance' },
-  { id: 'search', label: 'Search' },
-  { id: 'tabs', label: 'Tabs' },
-  { id: 'privacy', label: 'Privacy & security' },
+  { id: 'tabs', label: 'Sidebar & Tabs' },
+  { id: 'privacy', label: 'Privacy & Shields' },
   { id: 'ai', label: 'AI' },
+  { id: 'media', label: 'Media' },
+  { id: 'extensions', label: 'Extensions' },
   { id: 'performance', label: 'Performance' },
-  { id: 'shortcuts', label: 'Shortcuts' },
+  { id: 'shortcuts', label: 'Keyboard' },
   { id: 'about', label: 'About' },
 ]);
 
@@ -46,33 +52,36 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'appearance.density', section: 'appearance', sectionLabel: 'Appearance', title: 'Interface density', description: 'Comfortable or Compact chrome spacing', keywords: 'density compact comfortable spacing' },
   { id: 'appearance.textScale', section: 'appearance', sectionLabel: 'Appearance', title: 'Text size', description: 'Scale UI text and default page zoom', keywords: 'zoom font text scale size' },
   { id: 'appearance.reduceMotion', section: 'appearance', sectionLabel: 'Appearance', title: 'Reduce motion', description: 'Replace movement and springs with brief opacity fades', keywords: 'reduce motion animation accessibility' },
+  { id: 'appearance.sweep', section: 'appearance', sectionLabel: 'Appearance', title: 'Highlight controls when settings opens', description: 'A brief outline sweeps across the controls each time settings opens', keywords: 'motion highlight sweep outline animation intro' },
 
-  { id: 'search.engine', section: 'search', sectionLabel: 'Search', title: 'Default search engine', description: 'Used when searching from the new-tab or address bar', keywords: 'google perplexity kagi duckduckgo bing brave yahoo' },
-  { id: 'search.suggestions', section: 'search', sectionLabel: 'Search', title: 'Show search & history suggestions', description: 'Suggest matching history URLs and search queries as you type', keywords: 'suggestions autocomplete omnibox' },
-  { id: 'search.qol.recentlyClosed', section: 'search', sectionLabel: 'Search', title: 'Recently closed tabs helper', description: 'Show up to three closed tabs when focusing an empty bar', keywords: 'qol recently closed reopen shift delete' },
-  { id: 'search.qol.clipboardUrl', section: 'search', sectionLabel: 'Search', title: 'Clipboard URL offer', description: 'Offer to open a link copied in the last 2 minutes on focus', keywords: 'qol clipboard copied link' },
-  { id: 'search.qol.inlineAnswers', section: 'search', sectionLabel: 'Search', title: 'Inline math, units & time zones', description: 'Compute = 24*7, unit conversions, and world clocks locally', keywords: 'qol calculator math unit convert timezone' },
-  { id: 'search.qol.tabSearch', section: 'search', sectionLabel: 'Search', title: 'Tab search (@)', description: 'Type @ in the bar to jump to open tabs across windows', keywords: 'qol @ tab search switch' },
-  { id: 'search.qol.commands', section: 'search', sectionLabel: 'Search', title: 'Command palette (>)', description: 'Type > in the bar to run browser commands', keywords: 'qol > command palette' },
-  { id: 'search.qol.siteShortcuts', section: 'search', sectionLabel: 'Search', title: 'Site search shortcuts', description: 'Type yt + Tab or add custom %s site search keywords', keywords: 'qol site shortcuts tab search custom' },
-  { id: 'search.qol.typoFix', section: 'search', sectionLabel: 'Search', title: 'Typo-safe domain suggestions', description: 'Suggest corrections such as google.com for domain typos', keywords: 'qol typo domain spell did you mean' },
-  { id: 'search.qol.scratchNotes', section: 'search', sectionLabel: 'Search', title: 'Scratch pad (note:)', description: 'Save local plain-text notes directly from the search bar', keywords: 'qol note scratch pad export' },
+  { id: 'search.engine', section: 'general', sectionLabel: 'General', title: 'Default search engine', description: 'Used when searching from the new-tab or address bar', keywords: 'google perplexity kagi duckduckgo bing brave yahoo' },
+  { id: 'search.suggestions', section: 'general', sectionLabel: 'General', title: 'Show search & history suggestions', description: 'Suggest matching history URLs and search queries as you type', keywords: 'suggestions autocomplete omnibox' },
+  { id: 'search.qol.recentlyClosed', section: 'general', sectionLabel: 'General', title: 'Recently closed tabs helper', description: 'Show up to three closed tabs when focusing an empty bar', keywords: 'qol recently closed reopen shift delete' },
+  { id: 'search.qol.clipboardUrl', section: 'general', sectionLabel: 'General', title: 'Clipboard URL offer', description: 'Offer to open a link copied in the last 2 minutes on focus', keywords: 'qol clipboard copied link' },
+  { id: 'search.qol.inlineAnswers', section: 'general', sectionLabel: 'General', title: 'Inline math, units & time zones', description: 'Compute = 24*7, unit conversions, and world clocks locally', keywords: 'qol calculator math unit convert timezone' },
+  { id: 'search.qol.tabSearch', section: 'general', sectionLabel: 'General', title: 'Tab search (@)', description: 'Type @ in the bar to jump to open tabs across windows', keywords: 'qol @ tab search switch' },
+  { id: 'search.qol.commands', section: 'general', sectionLabel: 'General', title: 'Command palette (>)', description: 'Type > in the bar to run browser commands', keywords: 'qol > command palette' },
+  { id: 'search.qol.siteShortcuts', section: 'general', sectionLabel: 'General', title: 'Site search shortcuts', description: 'Type yt + Tab or add custom %s site search keywords', keywords: 'qol site shortcuts tab search custom' },
+  { id: 'search.qol.typoFix', section: 'general', sectionLabel: 'General', title: 'Typo-safe domain suggestions', description: 'Suggest corrections such as google.com for domain typos', keywords: 'qol typo domain spell did you mean' },
+  { id: 'search.qol.scratchNotes', section: 'general', sectionLabel: 'General', title: 'Scratch pad (note:)', description: 'Save local plain-text notes directly from the search bar', keywords: 'qol note scratch pad export' },
 
-  { id: 'tabs.newTabStyle', section: 'tabs', sectionLabel: 'Tabs', title: 'New tab behavior', description: 'Open a New Tab page immediately or use the floating command bar', keywords: 'new tab ctrl+t floating page' },
-  { id: 'tabs.hoverPreviews', section: 'tabs', sectionLabel: 'Tabs', title: 'Tab hover previews', description: 'Show thumbnail preview card when pointing at a background tab', keywords: 'tab hover preview thumbnail card' },
-  { id: 'tabs.closeFocus', section: 'tabs', sectionLabel: 'Tabs', title: 'When closing the active tab', description: 'Focus the next adjacent tab or the most recently active tab', keywords: 'close tab adjacent recent focus' },
-  { id: 'tabs.archive', section: 'tabs', sectionLabel: 'Tabs', title: 'Archive inactive Today tabs', description: 'Move older unused Today tabs into the archive', keywords: 'archive sweep old tabs' },
-  { id: 'tabs.pip', section: 'tabs', sectionLabel: 'Tabs', title: 'Automatic video mini player', description: 'Open picture-in-picture when switching away from playing video', keywords: 'pip picture in picture video' },
-  { id: 'tabs.pdfDark', section: 'tabs', sectionLabel: 'Tabs', title: 'Dark mode PDFs', description: 'Invert bright PDF backgrounds when using dark theme', keywords: 'pdf dark mode invert' },
+  { id: 'tabs.newTabStyle', section: 'tabs', sectionLabel: 'Sidebar & Tabs', title: 'New tab behavior', description: 'Open a New Tab page immediately or use the floating command bar', keywords: 'new tab ctrl+t floating page' },
+  { id: 'tabs.hoverPreviews', section: 'tabs', sectionLabel: 'Sidebar & Tabs', title: 'Tab hover previews', description: 'Show thumbnail preview card when pointing at a background tab', keywords: 'tab hover preview thumbnail card' },
+  { id: 'tabs.closeFocus', section: 'tabs', sectionLabel: 'Sidebar & Tabs', title: 'When closing the active tab', description: 'Focus the next adjacent tab or the most recently active tab', keywords: 'close tab adjacent recent focus' },
+  { id: 'tabs.archive', section: 'tabs', sectionLabel: 'Sidebar & Tabs', title: 'Archive inactive Today tabs', description: 'Move older unused Today tabs into the archive', keywords: 'archive sweep old tabs' },
+  { id: 'media.pip', section: 'media', sectionLabel: 'Media', title: 'Automatic video mini player', description: 'Open picture-in-picture when switching away from playing video', keywords: 'pip picture in picture video' },
+  { id: 'tabs.pdfDark', section: 'tabs', sectionLabel: 'Sidebar & Tabs', title: 'Dark mode PDFs', description: 'Invert bright PDF backgrounds when using dark theme', keywords: 'pdf dark mode invert' },
 
-  { id: 'privacy.shields', section: 'privacy', sectionLabel: 'Privacy & security', title: 'Shields tracker & ad blocker', description: 'Block ads, trackers, and fingerprinting across websites', keywords: 'shields adblock trackers fingerprint' },
-  { id: 'privacy.cookies', section: 'privacy', sectionLabel: 'Privacy & security', title: 'Cookies & site data', description: 'Clear cookies on exit, protect signed-in domains, and inspect cookies', keywords: 'cookies exit whitelist delete site data' },
-  { id: 'privacy.permissions', section: 'privacy', sectionLabel: 'Privacy & security', title: 'Site permissions', description: 'Manage remembered camera, microphone, and location decisions', keywords: 'permissions camera microphone location notifications' },
-  { id: 'privacy.clear', section: 'privacy', sectionLabel: 'Privacy & security', title: 'Clear browsing data', description: 'Delete recent browsing history with inline confirmation', keywords: 'clear history delete browsing data' },
-  { id: 'privacy.tunnel', section: 'privacy', sectionLabel: 'Privacy & security', title: 'Privacy tunnel (VPN / DoH)', description: 'Configure DNS over HTTPS, Tor, or custom proxy', keywords: 'vpn doh proxy tor kill switch' },
+  { id: 'privacy.shields', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Shields tracker & ad blocker', description: 'Block ads, trackers, and fingerprinting across websites', keywords: 'shields adblock trackers fingerprint' },
+  { id: 'privacy.cookies', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Cookies & site data', description: 'Clear cookies on exit, protect signed-in domains, and inspect cookies', keywords: 'cookies exit whitelist delete site data' },
+  { id: 'privacy.permissions', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Site permissions', description: 'Manage remembered camera, microphone, and location decisions', keywords: 'permissions camera microphone location notifications' },
+  { id: 'privacy.clear', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Clear browsing data', description: 'Delete recent browsing history with inline confirmation', keywords: 'clear history delete browsing data' },
+  { id: 'privacy.tunnel', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Privacy tunnel (VPN / DoH)', description: 'Configure DNS over HTTPS, Tor, or custom proxy', keywords: 'vpn doh proxy tor kill switch' },
 
   { id: 'ai.panel', section: 'ai', sectionLabel: 'AI', title: 'AI assistant drawer', description: 'Open the prewarmed assistant drawer (Ctrl+Shift+A)', keywords: 'ai claude chatgpt assistant drawer' },
   { id: 'ai.mcp', section: 'ai', sectionLabel: 'AI', title: 'Local MCP server', description: 'Let local agents connect over loopback with a token', keywords: 'mcp server token local agents' },
+
+  { id: 'extensions.list', section: 'extensions', sectionLabel: 'Extensions', title: 'Installed extensions', description: 'Turn extensions on or off and pin them to the top bar', keywords: 'extensions add-ons pin top bar toolbar chrome web store' },
 
   { id: 'performance.memorySaver', section: 'performance', sectionLabel: 'Performance', title: 'Memory saver', description: 'Sleep inactive background tabs and keep never-sleep exceptions', keywords: 'memory saver sleep inactive tabs ram never sleep' },
   { id: 'performance.live', section: 'performance', sectionLabel: 'Performance', title: 'Live processes & tabs', description: 'Inspect real-time browser memory and CPU per process or tab', keywords: 'live metrics memory cpu task manager sleep end process' },
@@ -81,7 +90,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'performance.preload', section: 'performance', sectionLabel: 'Performance', title: 'Preload pages', description: 'Preconnect or prefetch likely links for faster navigation', keywords: 'preload preconnect prefetch speed' },
   { id: 'performance.smoothScroll', section: 'performance', sectionLabel: 'Performance', title: 'Smooth scrolling', description: 'Animate scroll wheel steps cleanly (relaunch to apply)', keywords: 'smooth scrolling scroll' },
 
-  { id: 'shortcuts.list', section: 'shortcuts', sectionLabel: 'Shortcuts', title: 'Keyboard shortcuts', description: 'Search, click to rebind, and detect conflicting hotkeys', keywords: 'shortcuts keybindings hotkeys rebind conflict' },
+  { id: 'shortcuts.list', section: 'shortcuts', sectionLabel: 'Keyboard', title: 'Keyboard shortcuts', description: 'Search, click to rebind, and detect conflicting hotkeys', keywords: 'shortcuts keybindings hotkeys rebind conflict' },
 
   { id: 'about.updates', section: 'about', sectionLabel: 'About', title: 'Version & updates', description: 'Current build version and update check', keywords: 'version update about serica' },
   { id: 'about.changelog', section: 'about', sectionLabel: 'About', title: 'Changelog', description: 'What changed in each version, on serica.live', keywords: 'changelog release notes whats new version history' },
@@ -97,6 +106,24 @@ export function parseSettingsUrl(url?: string | null): SettingsSectionId {
     return slug as SettingsSectionId;
   }
   return 'general';
+}
+
+/**
+ * The row a deep link points at: serica://settings/appearance#accent ->
+ * 'appearance.accent'. A bare name matches any row ending in it
+ * (#engine -> 'search.engine'), so links survive rows moving between sections.
+ */
+export function settingsAnchorRow(url?: string | null): string | null {
+  const hash = url?.split('#')[1]?.trim().toLowerCase();
+  if (!hash) return null;
+  const section = parseSettingsUrl(url);
+  const rows = [...SETTINGS_SEARCH_INDEX.map((r) => r.id), ...Object.keys(ROW_KEYS)];
+  const lower = (id: string) => id.toLowerCase();
+  return (
+    rows.find((id) => lower(id) === `${section}.${hash}` || lower(id) === hash) ??
+    rows.find((id) => lower(id).endsWith(`.${hash}`)) ??
+    null
+  );
 }
 
 export function buildSettingsUrl(section: SettingsSectionId): string {
@@ -134,3 +161,104 @@ export function splitHighlightSegments(text: string, query: string): { text: str
       hit: tokens.some((tok) => new RegExp(`^${tok}$`, 'i').test(part)),
     }));
 }
+
+/**
+ * The saved keys behind each settings row, for its "changed from default"
+ * dot and its reset. 'a.b' is field b of key a. Rows with no default (lists
+ * you build, actions) are not here.
+ */
+export const ROW_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  'general.startup': ['startupBehavior'],
+  'general.downloadsPath': ['downloadsPath'],
+  'general.askWhereToSave': ['askWhereToSave'],
+  'search.engine': ['searchEngine'],
+  'search.suggestions': ['searchSuggestions'],
+  'search.qol.recentlyClosed': ['searchBarQol.recentlyClosed'],
+  'search.qol.clipboardUrl': ['searchBarQol.clipboardUrl'],
+  'search.qol.inlineAnswers': ['searchBarQol.inlineAnswers'],
+  'search.qol.tabSearch': ['searchBarQol.tabSearch'],
+  'search.qol.commands': ['searchBarQol.commands'],
+  'search.qol.siteShortcuts': ['searchBarQol.siteShortcuts'],
+  'search.qol.typoFix': ['searchBarQol.typoFix'],
+  'search.qol.scratchNotes': ['searchBarQol.scratchNotes'],
+  'appearance.accent': ['accentPreset', 'accentCustom'],
+  'appearance.topbar': ['topBarMode'],
+  'appearance.tabLayout': ['tabLayout'],
+  'appearance.sidebarSide': ['sidebarPosition'],
+  'appearance.density': ['interfaceDensity'],
+  'appearance.textScale': ['textScale'],
+  'appearance.reduceMotion': ['reduceMotion'],
+  'appearance.sweep': ['settingsSweep'],
+  'tabs.newTabStyle': ['newTabStyle'],
+  'tabs.hoverPreviews': ['tabHoverPreviews'],
+  'tabs.closeFocus': ['closeTabFocus'],
+  'tabs.archive': ['archiveIntervalHours'],
+  'tabs.pdfDark': ['pdfDarkMode'],
+  'media.pip': ['autoPictureInPicture'],
+  'privacy.shields': ['adblockEnabled'],
+  'privacy.thirdPartyCookies': ['blockThirdPartyCookies'],
+  'privacy.clearCookiesOnExit': ['clearCookiesOnExit', 'cookieKeepSites'],
+  'ai.mcp': ['mcpServerEnabled'],
+  'extensions.list': ['pinnedExtensions'],
+  'performance.memorySaver': ['zenSleepEnabled'],
+  'performance.sleepAfter': ['tabSleepMinutes'],
+  'performance.neverSleep': ['neverSleepSites'],
+  'performance.hwAccel': ['hardwareAcceleration'],
+  'performance.reduceEffects': ['reducedEffectsMode'],
+  'performance.preload': ['preloadMode'],
+  'performance.smoothScroll': ['smoothScrolling'],
+  'shortcuts.list': ['customShortcuts'],
+});
+
+/** Defaults for saved keys the UI's DEFAULT_SETTINGS does not list. */
+const EXTRA_DEFAULTS: Readonly<Record<string, unknown>> = Object.freeze({ mcpServerEnabled: false });
+
+type Settingsish = Partial<BrowserSettings> & Record<string, unknown>;
+
+function valueAt(obj: Settingsish, path: string): unknown {
+  const [key, field] = path.split('.');
+  const v = obj[key];
+  return field ? (v as Record<string, unknown> | undefined)?.[field] : v;
+}
+
+const defaultAt = (path: string): unknown =>
+  path.includes('.') || path in DEFAULT_SETTINGS ? valueAt(DEFAULT_SETTINGS as Settingsish, path) : EXTRA_DEFAULTS[path];
+
+/** The section a row is shown in (search rows live in General). */
+export function rowSection(id: string): SettingsSectionId {
+  const hit = SETTINGS_SEARCH_INDEX.find((r) => r.id === id);
+  if (hit) return hit.section;
+  return (id.startsWith('search.') ? 'general' : id.split('.')[0]) as SettingsSectionId;
+}
+
+export function isRowChanged(settings: Settingsish, id: string): boolean {
+  // A key that was never saved holds its default.
+  return (ROW_KEYS[id] ?? []).some(
+    (path) => JSON.stringify(valueAt(settings, path) ?? defaultAt(path) ?? null) !== JSON.stringify(defaultAt(path) ?? null)
+  );
+}
+
+/** The patch that puts rows back to their defaults; null removes a key that has none. */
+export function resetPatch(settings: Settingsish, ids: readonly string[]): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const id of ids) {
+    for (const path of ROW_KEYS[id] ?? []) {
+      const [key, field] = path.split('.');
+      const def = defaultAt(path) ?? null;
+      if (field) {
+        const base = (patch[key] ?? settings[key] ?? {}) as Record<string, unknown>;
+        patch[key] = { ...base, [field]: def };
+      } else {
+        patch[key] = def;
+      }
+    }
+  }
+  return patch;
+}
+
+/** The patch that undoes `patch`: the current values of the keys it changes. */
+export function undoPatch(settings: Settingsish, patch: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.keys(patch).map((k) => [k, settings[k] ?? null]));
+}
+
+export const sectionRows = (section: SettingsSectionId): string[] => Object.keys(ROW_KEYS).filter((id) => rowSection(id) === section);

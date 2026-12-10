@@ -206,15 +206,15 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsSection]);
-  // B6: the AI drawer never opens under the settings sheet (Settings > AI >
-  // Open drawer, Configure…, Ctrl+Shift+A): opening it closes settings.
-  useEffect(() => {
-    if (isMcpModalOpen) setSettingsSection(null);
-  }, [isMcpModalOpen]);
-
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isExtensionsOpen, setIsExtensionsOpen] = useState(false);
   const [isDownloadsOpen, setIsDownloadsOpen] = useState(false);
+  // B6: the AI drawer and the extension manager never open under the settings
+  // sheet (Settings > AI > Open drawer, Configure…, Extensions > Add or remove…,
+  // Ctrl+Shift+A): opening either closes settings.
+  useEffect(() => {
+    if (isMcpModalOpen || isExtensionsOpen) setSettingsSection(null);
+  }, [isMcpModalOpen, isExtensionsOpen]);
   // A new download opens the panel.
   const downloads = useDownloads(() => setIsDownloadsOpen(true));
   const activeDownloads = downloads.filter(isActiveDownload);
@@ -1713,7 +1713,13 @@ return (
           </button>
         )}
 
-        <ExtensionsButton dark={isDarkMode} onManage={() => setIsExtensionsOpen(true)} onPopupChange={setExtPopupOpen} />
+        <ExtensionsButton
+          dark={isDarkMode}
+          onManage={() => setIsExtensionsOpen(true)}
+          onPopupChange={setExtPopupOpen}
+          pinned={settings.pinnedExtensions}
+          onPinnedChange={(pinnedExtensions) => updateSettings({ pinnedExtensions })}
+        />
 
         {/* Shields' count lives at the foot of the new tab (and in the menu). */}
 

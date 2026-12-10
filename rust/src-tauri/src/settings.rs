@@ -264,13 +264,15 @@ impl BrowserSettings {
             ("newTabStyle", Value::is_string),
             ("searchBarQol", Value::is_object),
             ("customSearchShortcuts", Value::is_array),
+            ("settingsSweep", Value::is_boolean),
+            ("pinnedExtensions", Value::is_array),
         ];
         for (key, ok) in typed {
             if obj.get(*key).map(|v| !ok(v)).unwrap_or(false) {
                 obj.remove(*key);
             }
         }
-        for key in ["shieldWhitelist", "cookieKeepSites"] {
+        for key in ["shieldWhitelist", "cookieKeepSites", "pinnedExtensions"] {
             if let Some(Value::Array(list)) = obj.get(key) {
                 if list.iter().any(|v| !v.is_string()) {
                     obj.remove(key);

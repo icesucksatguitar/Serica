@@ -1205,3 +1205,173 @@ html[data-theme='dark'] .act {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Section head: the title, and Reset section when anything in it changed. */
+.set-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+
+.set-page-head .set-page-title {
+  margin-bottom: 0;
+}
+
+/* "Changed from default": a dot after the label; hovered or focused it shows
+   the reset arrow it stands for. */
+.set-changed {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  vertical-align: -2px;
+  cursor: pointer;
+}
+
+.set-changed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.set-changed-icon,
+.set-changed-dot {
+  grid-area: 1 / 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.set-changed-icon {
+  opacity: 0;
+}
+
+.set-changed:is(:hover, :focus-visible) .set-changed-dot {
+  opacity: 0;
+}
+
+.set-changed:is(:hover, :focus-visible) .set-changed-icon {
+  opacity: 1;
+}
+
+.set-changed:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 1px;
+}
+
+/* Undo after a reset: pinned to the bottom of the visible content column. */
+.set-toast-slot {
+  position: sticky;
+  bottom: var(--space-4);
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.set-toast {
+  transform: translateY(-100%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong, var(--border-default));
+  border-radius: var(--radius-md);
+  /* The space theme makes rows and --bg-elevated one colour: tint it apart, still opaque. */
+  background: linear-gradient(var(--bg-selected), var(--bg-selected)), var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+  font-size: var(--text-13);
+  pointer-events: auto;
+  animation: set-toast-in var(--dur-base) var(--ease-out);
+}
+
+@keyframes set-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-100% + 8px));
+  }
+}
+
+/* A row reached by search (Enter) or a deep link flashes once. */
+.set-flash {
+  position: relative;
+}
+
+.set-flash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: set-flash 1.2s var(--ease-out);
+}
+
+@keyframes set-flash {
+  15%,
+  45% {
+    opacity: 1;
+  }
+}
+
+/* Extensions: icon beside the name; the pin is accent-coloured when pinned. */
+.set-ext-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.set-ext-text > img,
+.set-ext-text > svg {
+  flex-shrink: 0;
+}
+
+.set-ext-pin.on {
+  color: var(--accent);
+}
+
+.set-ext-pin:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* §4.1 highlight sweep: one box per control, laid over the sheet; each fades
+   in on its turn (animation-delay set inline), holds about 400 ms, fades out. */
+.set-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.set-sweep > i {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  opacity: 0;
+  animation: set-sweep 680ms var(--ease-out) both;
+}
+
+@keyframes set-sweep {
+  0% {
+    opacity: 0;
+  }
+  18%,
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

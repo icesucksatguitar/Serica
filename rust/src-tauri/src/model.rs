@@ -39,19 +39,21 @@ pub fn normalize_internal_url(url: &str) -> String {
 pub fn internal_tab_title(url: &str) -> String {
     let norm = normalize_internal_url(url);
     if let Some(rest) = norm.strip_prefix("serica://settings").or_else(|| norm.strip_prefix("neutrino://settings")) {
-        let slug = rest.trim_matches('/');
+        // serica://settings/<section>#<row>: the row is a deep link, not part of the title.
+        let slug = rest.split('#').next().unwrap_or_default().trim_matches('/');
         if slug.is_empty() {
             return "Settings".to_string();
         }
         let label = match slug {
             "general" => "General",
             "appearance" => "Appearance",
-            "search" => "Search",
-            "tabs" => "Tabs",
-            "privacy" => "Privacy & security",
+            "tabs" => "Sidebar & Tabs",
+            "privacy" => "Privacy & Shields",
             "ai" => "AI",
+            "media" => "Media",
+            "extensions" => "Extensions",
             "performance" => "Performance",
-            "shortcuts" => "Shortcuts",
+            "shortcuts" => "Keyboard",
             "about" => "About",
             _ => return "Settings".to_string(),
         };
