@@ -212,7 +212,6 @@
 }
 
 .nsb-tab,
-.nsb-new-tab,
 .nsb-folder-header {
   height: var(--sb-row);
   gap: calc(9px * var(--sb));
@@ -289,39 +288,6 @@
 .nsb-tab-close:hover {
   background: var(--ui-press);
   color: var(--ui-fg);
-}
-
-/* New tab: a row like the others, quieter. */
-.nsb-new-tab {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--ui-fg-faint);
-  font: inherit;
-  font-size: var(--sb-font);
-  cursor: pointer;
-}
-
-.nsb-new-tab:hover {
-  background: var(--ui-hover);
-  color: var(--ui-fg);
-}
-
-.nsb-new-tab-kbd {
-  margin-left: auto;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  font-size: var(--sb-small);
-  color: var(--ui-fg-faint);
-  opacity: 0;
-}
-
-.nsb-new-tab:hover .nsb-new-tab-kbd {
-  opacity: 1;
 }
 
 .nsb-section-empty-hint,

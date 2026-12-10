@@ -191,7 +191,6 @@
   height: 32px;
 }
 .nsb.collapsed .nsb-tab,
-.nsb.collapsed .nsb-new-tab,
 .nsb.collapsed .nsb-folder-header {
   justify-content: center;
   padding: 0;
@@ -216,10 +215,6 @@
 .nsb-section-empty-hint {
   color: var(--ui-fg-muted);
   font-size: 12px;
-}
-
-.nsb-new-tab > span {
-  color: var(--ui-fg-muted);
 }
 
 /* ==========================================================================

@@ -354,7 +354,7 @@ const SIDEBAR_GUIDE: GuideStep[] = [
     body: 'Drag a tab up here to keep it. Drop it onto a folder to file it; the folder lights up when it will land there.',
   },
   {
-    target: '.nsb-new-tab',
+    target: '.nsb-today-section-header',
     title: 'Today',
     body: 'Tabs you open land here (Ctrl+T). Old ones are archived after a while, which you can change in Settings.',
   },
@@ -1459,26 +1459,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         {expanded && (
           <div className="nsb-pinned-section-header nsb-today-section-header">
             <span className="nsb-pinned-section-label">Today</span>
-          </div>
-        )}
-        {current ? (
-          <button
-            type="button"
-            className="nsb-new-tab"
-            title="New tab (Ctrl+T)"
-            onClick={() => {
-              dismiss();
-              actions.openCommandBar();
-            }}
-          >
-            <Plus size={14} aria-hidden="true" />
-            <span>New Tab</span>
-            <kbd className="nsb-new-tab-kbd">Ctrl T</kbd>
-          </button>
-        ) : (
-          <div className="nsb-new-tab" aria-hidden="true">
-            <Plus size={14} />
-            <span>New Tab</span>
           </div>
         )}
         {paneSection('today', v.today, 'nsb-list nsb-today', current)}
