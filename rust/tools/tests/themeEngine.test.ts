@@ -102,7 +102,7 @@ test('§5.2 colour text: hex, rgb() and oklch() in, any format out', () => {
 
 test('§5.4 the default glass and radius reproduce today\'s look; 0 glass is solid', () => {
   const look = (dark: boolean, glass: number, radius = 10) =>
-    appearanceVars({ accent: '#3b6fe0', dark, background: 'none', backgroundBlur: 0, backgroundColors: [], glass, radius }).vars;
+    appearanceVars({ accent: '#3b6fe0', dark, background: 'none', backgroundBlur: 0, backgroundColors: [], glass, radius, uiFont: 'geist', monoFont: 'geist' }).vars;
   assert.match(look(true, 58)['--surface'], / \/ 0\.73\d?\)$/);
   assert.match(look(true, 58)['--bg-sidebar'], / \/ 0\.86\d?\)$/);
   assert.match(look(false, 58)['--surface'], / \/ 0\.83\d?\)$/);

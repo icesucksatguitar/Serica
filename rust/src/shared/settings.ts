@@ -13,7 +13,7 @@ import {
   normalizeSpaceThemesMap,
   validateAndClampSpaceTheme,
 } from './spaceTheme';
-import { DEFAULT_THEME_SCHEDULE, hexToOklch, isScheduleTime, type ThemeSchedule } from './theme';
+import { DEFAULT_THEME_SCHEDULE, hexToOklch, isScheduleTime, type MonoFont, type ThemeSchedule, type UiFont } from './theme';
 
 export type { CustomSpaceThemePreset, SpaceTheme, SpaceThemesMap };
 
@@ -203,6 +203,10 @@ export interface BrowserSettings {
   glassIntensity: number;
   /** §5.4 corner radius of the large surfaces in px (0-20); the smaller radii follow it. */
   cornerRadius: number;
+  /** §5.5 interface font. */
+  uiFont: UiFont;
+  /** §5.5 font for code and addresses. */
+  monoFont: MonoFont;
   /** Reduces UI motion to short opacity fades. */
   reduceMotion?: boolean;
   /** Domains that Memory Saver will never put to sleep. */
@@ -667,6 +671,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   tourDone: false,
   glassIntensity: 58,
   cornerRadius: 10,
+  uiFont: 'geist' as UiFont,
+  monoFont: 'geist' as MonoFont,
   reduceMotion: false,
   neverSleepSites: [] as string[],
   hardwareAcceleration: true,
@@ -889,6 +895,8 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     tourDone: source.tourDone === true,
     glassIntensity: clampInt(source.glassIntensity, 0, 100, DEFAULT_SETTINGS.glassIntensity),
     cornerRadius: clampInt(source.cornerRadius, 0, 20, DEFAULT_SETTINGS.cornerRadius),
+    uiFont: source.uiFont === 'system' || source.uiFont === 'fira' || source.uiFont === 'outfit' ? source.uiFont : 'geist',
+    monoFont: source.monoFont === 'system' ? 'system' : 'geist',
     reduceMotion: source.reduceMotion === true,
     neverSleepSites: normalizeShieldWhitelist(source.neverSleepSites),
     hardwareAcceleration: source.hardwareAcceleration !== false,

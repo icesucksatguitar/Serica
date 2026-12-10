@@ -531,11 +531,11 @@ export function App() {
   // One place writes the look to :root (§5): palette, backdrop, data-theme.
   useEffect(() => {
     // Low tier: the background picture is never blurred (§5.3).
-    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors, glass: isReducedEffects ? 0 : settings.glassIntensity, radius: settings.cornerRadius }));
+    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors, glass: isReducedEffects ? 0 : settings.glassIntensity, radius: settings.cornerRadius, uiFont: settings.uiFont, monoFont: settings.monoFont }));
     try {
       localStorage.setItem('serica_dark_theme', isDarkMode ? 'true' : 'false');
     } catch {}
-  }, [accentHex, isDarkMode, bgLayers, isReducedEffects, settings.glassIntensity, settings.cornerRadius]);
+  }, [accentHex, isDarkMode, bgLayers, isReducedEffects, settings.glassIntensity, settings.cornerRadius, settings.uiFont, settings.monoFont]);
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!settingsLoaded) return;

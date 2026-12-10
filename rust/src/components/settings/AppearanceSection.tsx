@@ -214,7 +214,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
-    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.density', 'appearance.glass', 'appearance.radius', 'appearance.textScale') && (
+    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.density', 'appearance.glass', 'appearance.radius', 'appearance.textScale', 'appearance.fonts') && (
     <div className="set-group">
       <h2 className="set-group-title">Chrome & layout</h2>
       {matchesRow('appearance.topbar') && (
@@ -335,6 +335,37 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
           </div>
           <div className="set-row-control">
             <TextSizeSlider textScale={settings.textScale} onCommit={(textScale) => onUpdateSettings({ textScale })} />
+          </div>
+        </div>
+      )}
+
+      {matchesRow('appearance.fonts') && (
+        <div className="set-row" data-setting="appearance.fonts">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Fonts')}<Changed id="appearance.fonts" label="Fonts" /></div>
+            <div className="set-row-desc">{H('Interface font, and the font for code and addresses')}</div>
+          </div>
+          <div className="set-row-control ap-fonts">
+            <Segmented
+              label="Interface font"
+              value={settings.uiFont}
+              options={[
+                { value: 'system', label: 'System' },
+                { value: 'geist', label: 'Geist' },
+                { value: 'fira', label: 'Fira Sans' },
+                { value: 'outfit', label: 'Outfit' },
+              ]}
+              onChange={(uiFont) => onUpdateSettings({ uiFont })}
+            />
+            <Segmented
+              label="Code font"
+              value={settings.monoFont}
+              options={[
+                { value: 'geist', label: 'Geist Mono' },
+                { value: 'system', label: 'System mono' },
+              ]}
+              onChange={(monoFont) => onUpdateSettings({ monoFont })}
+            />
           </div>
         </div>
       )}

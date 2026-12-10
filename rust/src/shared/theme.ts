@@ -156,7 +156,24 @@ export interface Appearance {
   glass: number;
   /** §5.4 radius of the large surfaces in px; the smaller ones follow it. */
   radius: number;
+  /** §5.5 interface and code fonts (all bundled, or the OS's own). */
+  uiFont: UiFont;
+  monoFont: MonoFont;
 }
+
+export type UiFont = 'system' | 'geist' | 'fira' | 'outfit';
+export type MonoFont = 'geist' | 'system';
+const SYSTEM_SANS = "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+const UI_FONT_STACK: Record<UiFont, string> = {
+  system: SYSTEM_SANS,
+  geist: `'Geist', ${SYSTEM_SANS}`,
+  fira: `'Fira Sans', ${SYSTEM_SANS}`,
+  outfit: `'Outfit', ${SYSTEM_SANS}`,
+};
+const MONO_FONT_STACK: Record<MonoFont, string> = {
+  geist: "'Geist Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace",
+  system: "'Cascadia Mono', Consolas, ui-monospace, monospace",
+};
 
 const alpha = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
@@ -214,6 +231,8 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
     '--radius-md': `${Math.round(r * 0.6)}px`,
     '--radius-lg': `${r}px`,
     '--radius-xl': `${Math.round(r * 1.4)}px`,
+    '--font-sans-stack': UI_FONT_STACK[a.uiFont],
+    '--font-mono-stack': MONO_FONT_STACK[a.monoFont],
     '--app-bg': a.background,
     '--app-bg-blur': `${a.backgroundBlur}px`,
   };
