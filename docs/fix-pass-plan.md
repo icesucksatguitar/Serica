@@ -120,3 +120,15 @@ A self-contained `components/home/sandroom.js` (vanilla, one canvas) mounted fro
   
   This means the effect is **light running along control borders**, not a fill. For the §4.1 sweep, each control's outline lights up with a travelling highlight (a conic-gradient border mask rotated via transform), staggered. For the §6.1 glow, the light enters from the edges, uses the accent colour (warm by default) and never purple.
 - **`buggedslider.mp4`** (8.7 s): the Appearance settings page while the Text size slider is dragged. **The whole settings page rescales on every input event.** Frames alternate between two zoom levels (the heading jumps between about 33 px and 28 px, and the left rail shifts), because the slider writes `textScale` live and that zooms the entire interface, including the slider itself. The track then moves out from under the pointer, so the thumb lags or jumps, and the layout flickers between scales. Root cause for B5: the live preview must not rescale the control being dragged. Preview through a scoped CSS variable while dragging, and persist (which applies the interface zoom) on release.
+
+## Phase 2 result (critical bugs)
+
+| ID | Result | Evidence |
+|---|---|---|
+| B1 | Not reproduced (fresh first launch; AI used then relaunch). Skipped at the user's request; regression probe kept. | `rust/tools/perf/b1-fresh-nav.mjs` PASS |
+| B2 | Not reproduced on this build. Wikipedia, YouTube, GitHub × 20 open/close cycles at 60 fps: settled frames identical (diff 0.00), one native bounds update per open and per close. No code change. | `rust/tools/perf/b2-sidebar-open.mjs`, `b2-check.py`; `screens/fix-pass/B2-*` |
+| B3, B4 | Fixed: settings is a centred sheet over a blurred scrim; the entrance plays (Presence gate derived in render). | `screens/fix-pass/B3-*`, `B4-*` |
+| B8 | Fixed: sidebar New Tab row removed; the top-bar + stays. | |
+| B10 | Fixed: a VPN pinned to the Library opens in the sidebar panel's rectangle. | `screens/fix-pass/B10-after-vpn-in-sidebar-panel.png` |
+| B11 | Not reproduced: audible video, then AI panel, VPN (top bar and Library pin), Settings; none starts PiP; leaving the tab does (control). | `rust/tools/perf/b11-panel-pip.mjs` PASS |
+| B12 | Fixed: overlay removed, saved key dropped by a settings migration. | |
