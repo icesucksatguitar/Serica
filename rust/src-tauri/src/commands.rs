@@ -1587,7 +1587,7 @@ pub async fn open_extension_popup(id: String, dark: bool, anchor: Option<[f64; 4
         s.active_tab_id.as_deref().and_then(|t| s.tab(t)).is_some_and(|t| t.url.starts_with("http://") || t.url.starts_with("https://"))
     };
     let Some(wv) = TabHost::active_webview(app.inner()).filter(|_| is_site) else { return Ok(false) };
-    wv.eval(crate::extensions::popup_open_js(&id, &url, dark, panel)).map_err(|e| e.to_string())?;
+    wv.eval(crate::extensions::popup_open_js(&id, &url, dark, panel, &crate::tabhost::ipc_secret(wv.label()))).map_err(|e| e.to_string())?;
     // Keys go to the popup, not the address bar.
     let _ = wv.set_focus();
     Ok(true)

@@ -367,8 +367,6 @@ export const tauriBridge = {
   onboardingReady: () => invoke<void>('onboarding_ready'),
   onboardingActive: () => invoke<boolean>('onboarding_active'),
   onboardingMode: () => invoke<'setup' | 'update'>('onboarding_mode'),
-  festiveState: () => invoke<boolean>('festive_state'),
-  festiveApply: () => invoke<void>('festive_apply'),
   onboardingFinish: () => invoke<void>('onboarding_finish'),
   onboardingWindow: (action: 'minimize' | 'drag' | 'close' | 'fullscreen') => invoke<void>('onboarding_window', { action }),
   onOnboardingFinished: (cb: (info?: { setup?: boolean }) => void) => on('serica:onboarding-finished', cb),

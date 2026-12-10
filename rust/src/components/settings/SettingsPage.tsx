@@ -1,4 +1,3 @@
-import { refreshFestive } from '../../shared/festive';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -523,7 +522,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 Appearance
               </button>
             )}
-            {hasGroupMatch('appearance.theme', 'appearance.accent', 'appearance.festive') && (
+            {hasGroupMatch('appearance.theme', 'appearance.accent') && (
             <div className="set-group">
               <h2 className="set-group-title">Theme & color</h2>
               {matchesRow('appearance.theme') && (
@@ -581,21 +580,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 </div>
               )}
 
-              {matchesRow('appearance.festive') && (
-                <div className="set-row">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Festive')}</div>
-                    <div className="set-row-desc">{H('From 1 December to 6 January: a Santa hat on the app icon, and a few surprises')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Switch
-                      checked={settings.festive !== false}
-                      label="Festive"
-                      onChange={(festive) => void Promise.resolve(onUpdateSettings({ festive })).then(refreshFestive)}
-                    />
-                  </div>
-                </div>
-              )}
             </div>
             )}
 

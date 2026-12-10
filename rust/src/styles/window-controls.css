@@ -10,8 +10,8 @@
   /* Solid colours (the ink mixed into the surface), not opacity: the
      parts overlap by half a pixel where they meet, and see-through
      strokes would show those overlaps as dots. */
-  --wctl-rest: color-mix(in srgb, var(--theme-fg, var(--ui-fg)) 58%, var(--ui-bg));
-  --wctl-dim: color-mix(in srgb, var(--theme-fg, var(--ui-fg)) 34%, var(--ui-bg));
+  --wctl-rest: color-mix(in srgb, var(--theme-fg, var(--ui-fg)) 82%, var(--ui-bg));
+  --wctl-dim: color-mix(in srgb, var(--theme-fg, var(--ui-fg)) 52%, var(--ui-bg));
   --wctl-on: var(--theme-fg, var(--ui-fg));
   display: flex;
   align-items: center;

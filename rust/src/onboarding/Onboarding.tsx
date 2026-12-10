@@ -5,14 +5,10 @@ import { familyTheme } from '../components/ThemeStudio';
 import { computeThemePalette, hslToHex, mixHex, type SpaceTheme, type SpaceThemeMode, type ThemePalette } from '../shared/spaceTheme';
 import { applySpaceThemeToRoot, getOsPrefersDark } from '../utils/applySpaceTheme';
 import { ColorWheel, type WheelColor } from './ColorWheel';
-import { Intro } from './Intro';
+import { Glow, Intro } from './Intro';
 import { isMuted, resumeOnInteraction, setMuted } from './sound';
 import { SETUP_VERSION } from '../shared/settings';
 import { notesFor } from '../shared/releaseNotes';
-import { greeting as greetingFor } from '../shared/greetings';
-// The greeting's font (prompts/font.md), bundled: nothing is fetched from Google.
-import '@fontsource-variable/playfair-display';
-import '@fontsource-variable/playfair-display/wght-italic.css';
 import './onboarding.css';
 
 // The email step (newsletter) is on hold: it goes between 'theme' and 'keys'.
@@ -273,14 +269,22 @@ export const Onboarding: React.FC = () => {
 
   // ---- navigation
   const canContinue = step !== 'name' || name.trim().length > 0;
+  // One step per transition: a second click or Enter while a step is still
+  // leaving is dropped, so it can never skip a step.
+  const moving = useRef(false);
   const go = useCallback(
     (d: 1 | -1) => {
+      if (moving.current) return;
       if (d === 1 && !canContinue) return;
       const next = i + d;
       if (next < 0) return;
       if (next >= STEPS.length) return;
+      moving.current = true;
       setLeaving({ step, dir: d });
-      window.setTimeout(() => setLeaving(null), 320);
+      window.setTimeout(() => {
+        moving.current = false;
+        setLeaving(null);
+      }, 220); // .ob-slot.leave's animation
       setDir(d);
       setI(next);
     },
@@ -322,6 +326,7 @@ export const Onboarding: React.FC = () => {
   };
 
   const next = () => {
+    if (moving.current) return;
     if (step === 'name') saveName();
     if (step === 'import' && sourceId && !job) startImport();
     if (step === 'tabs') void api?.updateSettings?.({ tabLayout });
@@ -332,9 +337,9 @@ export const Onboarding: React.FC = () => {
     go(1);
   };
 
-  // The hand-off: the window fills the screen with a soft green-white wash
-  // and says welcome; the browser window opens (maximized) behind it on the
-  // homescreen; this window fades away and closes, and the tour starts.
+  // The hand-off: the window fills the screen, the light retracts into the
+  // bottom middle leaving black, "Welcome, <name>" fades in; the browser
+  // window opens behind it; this window fades away and closes.
   const finish = async () => {
     if (finale !== 'off') return;
     setFinale('in');
@@ -348,7 +353,8 @@ export const Onboarding: React.FC = () => {
         onboardingCompleted: true,
       });
     }
-    const hold = new Promise((r) => window.setTimeout(r, mode === 'setup' ? 2200 : 200));
+    // Setup: 1.1s of retracting light, then the welcome holds for about 2s.
+    const hold = new Promise((r) => window.setTimeout(r, mode === 'setup' ? 3200 : 200));
     await Promise.all([hold, job?.promise]);
     await api?.onboardingFinish?.().catch(() => undefined);
     setFinale('out');
@@ -385,8 +391,8 @@ export const Onboarding: React.FC = () => {
   // Focus the name field when its step shows.
   useEffect(() => {
     if (!ready || mode !== 'setup') return;
-    if (step === 'name') nameInputRef.current?.focus();
-  }, [step, ready, mode]);
+    if (step === 'name' && !leaving) nameInputRef.current?.focus();
+  }, [step, ready, mode, leaving]);
 
   const toggleMute = () => {
     setMuted(!mutedUi);
@@ -412,7 +418,7 @@ export const Onboarding: React.FC = () => {
               ]}
             />
             <label className="ob-field">
-              <span className="ob-q">What should We call You?</span>
+              <span className="ob-q">What should we call you?</span>
               <input
                 ref={nameInputRef}
                 type="text"
@@ -765,6 +771,7 @@ export const Onboarding: React.FC = () => {
 
   return (
     <div className={`ob${IS_MAC ? ' mac' : ' win'}${ready ? ' ready' : ''}${finale !== 'off' ? ` finale-${finale}` : ''}${showPreview ? '' : ' no-preview'}`}>
+      <Glow retract={finale !== 'off'} dim={!intro && finale === 'off'} />
       <header
         className="ob-bar"
         onPointerDown={(e) => {
@@ -815,9 +822,12 @@ export const Onboarding: React.FC = () => {
                     {page(leaving.step)}
                   </div>
                 )}
-                <div key={step} className={`ob-slot enter ${dir > 0 ? 'fwd' : 'back'}`}>
-                  {page(step)}
-                </div>
+                {/* The new step mounts once the old one has gone, never over it. */}
+                {!leaving && (
+                  <div key={step} className={`ob-slot enter ${dir > 0 ? 'fwd' : 'back'}`}>
+                    {page(step)}
+                  </div>
+                )}
               </>
             )}
           </main>
@@ -836,7 +846,6 @@ export const Onboarding: React.FC = () => {
           <LivePreview
             palette={palette}
             layout={tabLayout}
-            greeting={mode === 'update' ? 'Welcome back' : greetingFor(firstName)}
             focus={mode === 'update' ? 'home' : step}
             shown={showPreview}
           />
@@ -855,16 +864,12 @@ export const Onboarding: React.FC = () => {
       )}
 
       {finale !== 'off' && (
-        <div className={`ob-finale${mode === 'setup' ? ' calm' : ''}`} aria-live="polite">
+        <div className="ob-finale" aria-live="polite">
           {mode === 'setup' && (
-            <div className="ob-finale-wash" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
+            <p className="ob-finale-word">
+              Welcome{name.trim() ? <>, <em>{name.trim()}</em></> : null}
+            </p>
           )}
-          {mode === 'setup' && <p className="ob-finale-word">Welcome to Serica{firstName ? `, ${firstName}` : ''}</p>}
           {job && job.stage !== 'done' && <p className="ob-finale-note">Finishing the copy from {job.source.name}…</p>}
         </div>
       )}
@@ -880,10 +885,9 @@ export const Onboarding: React.FC = () => {
 const LivePreview: React.FC<{
   palette: ThemePalette;
   layout: 'sidebar' | 'top';
-  greeting: string;
   focus: Step | 'home';
   shown: boolean;
-}> = ({ palette, layout, greeting, focus, shown }) => (
+}> = ({ palette, layout, focus, shown }) => (
   <div
     className={`ob-live ${layout} focus-${focus}${shown ? '' : ' hidden'}`}
     aria-hidden="true"
@@ -901,11 +905,16 @@ const LivePreview: React.FC<{
   >
     <div className="pv-window">
       <div className="pv-top">
-        <span className="pv-dots">
-          <i />
-          <i />
-          <i />
-        </span>
+        {/* The platform's window buttons: traffic lights on a Mac, Serica's line on Windows. */}
+        {IS_MAC ? (
+          <span className="pv-dots">
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : (
+          <span className="pv-wline" />
+        )}
         <span className="pv-tabs">
           <b className="on" />
           <b />
@@ -923,12 +932,8 @@ const LivePreview: React.FC<{
           <i />
           <i className="short" />
         </div>
-        <div className="pv-page">
-          <p className="pv-greeting">{greeting}</p>
-          <span className="pv-search">
-            <i />
-          </span>
-        </div>
+        {/* The new tab is an empty canvas in the space's colour (Homescreen). */}
+        <div className="pv-page" />
       </div>
     </div>
   </div>

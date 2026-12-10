@@ -683,6 +683,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // immediately if switching to the docked collapsed rail (`!autoHide`).
   useLayoutEffect(() => {
     const root = document.documentElement;
+    root.style.setProperty('--sidebar-cover-right', autoHide && side === 'right' && shown ? `${effWidth + edgeInset + 8}px` : '0px');
     if (!autoHide || side === 'right') {
       root.style.removeProperty('--sidebar-cover');
       root.classList.remove('sidebar-covering');
@@ -696,6 +697,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   useEffect(
     () => () => {
       document.documentElement.style.removeProperty('--sidebar-cover');
+      document.documentElement.style.removeProperty('--sidebar-cover-right');
       document.documentElement.classList.remove('sidebar-covering');
     },
     [],

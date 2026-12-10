@@ -941,30 +941,10 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
 
       {isNewTab && (
         <Homescreen
-          tabId={activeTab?.id}
-          userName={userName}
-          searchEngine={searchEngine}
-          showGreeting={homeGreeting}
-          trackersBlocked={trackersBlocked}
-          searchSuggestions={searchSuggestions}
-          searchQol={searchQol}
-          customShortcuts={customShortcuts}
-          searchTrigger={homeSearch}
-          tabs={tabs}
-          spaces={spaces}
-          closedTabs={closedTabs}
-          detachedTabs={detachedTabs}
           insetLeft={insetLeft}
           insetRight={insetRight}
           insetTop={contentTop}
           insetBottom={effectiveBottom}
-          onNavigate={onNavigate}
-          onOpenNewTab={onOpenNewTab}
-          onSelectTab={onSelectTab}
-          onRunCommand={onRunCommand}
-          onReopenClosedEntry={onReopenClosedEntry}
-          onDismissClosedEntry={onDismissClosedEntry}
-          onReopenAllClosed={onReopenAllClosed}
         />
       )}
 

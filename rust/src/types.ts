@@ -497,8 +497,6 @@ export interface SericaAPI {
   onboardingReady?: () => Promise<void>;
   onboardingActive?: () => Promise<boolean>;
   onboardingMode?: () => Promise<'setup' | 'update'>;
-  festiveState?: () => Promise<boolean>;
-  festiveApply?: () => Promise<void>;
   onboardingFinish?: () => Promise<void>;
   onboardingWindow?: (action: 'minimize' | 'drag' | 'close' | 'fullscreen') => Promise<void>;
   onOnboardingFinished?: (cb: (info?: { setup?: boolean }) => void) => () => void;

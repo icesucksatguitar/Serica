@@ -243,7 +243,10 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
         return None;
     }
     let lower = t.to_lowercase();
-    if lower.starts_with("javascript:") || lower.starts_with("vbscript:") {
+    // URL parsers drop tabs and newlines, so "java\tscript:" is still javascript:.
+    let probe: String = lower.chars().filter(|c| !c.is_ascii_control()).collect();
+    let probe = probe.trim_start().trim_start_matches("view-source:");
+    if probe.starts_with("javascript:") || probe.starts_with("vbscript:") {
         return None;
     }
     if lower.starts_with("browser://") {
@@ -268,7 +271,8 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
     }
     let host_part = t.split(['/', '?', '#']).next().unwrap_or("");
     let looks_like_host = !t.contains(char::is_whitespace)
-        && (host_part.starts_with("localhost")
+        && (host_part == "localhost"
+            || host_part.starts_with("localhost:")
             || host_part.parse::<std::net::IpAddr>().is_ok()
             || host_part.split(':').next().unwrap_or("").parse::<std::net::Ipv4Addr>().is_ok()
             || (host_part.contains('.')
@@ -873,6 +877,10 @@ mod tests {
         assert_eq!(normalize_input("node.js", G).unwrap(), "https://node.js");
         assert_eq!(normalize_input("v1.2", G).unwrap(), format!("{G}v1.2"));
         assert!(normalize_input("javascript:alert(1)", G).is_none());
+        assert!(normalize_input("java\tscript:alert(1)", G).is_none());
+        assert!(normalize_input("view-source:java\nscript:alert(1)", G).is_none());
+        assert_eq!(normalize_input("localhost", G).unwrap(), "http://localhost");
+        assert_eq!(normalize_input("localhosting", G).unwrap(), format!("{G}localhosting"));
         assert_eq!(normalize_input("192.168.1.1", G).unwrap(), "http://192.168.1.1");
         assert_eq!(normalize_input("SERICA://settings", G).unwrap(), "serica://settings");
     }

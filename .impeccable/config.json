@@ -30,6 +30,15 @@
         "value": "var(--spring-lift)",
         "createdAt": "2026-12-02T01:53:29.854Z",
         "reason": "Claude: prompt.md requires spring-physics animation with rebounds; overshoot capped at 12% by tools/tests/motion.test.ts"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "rust/src/onboarding/intro.css"
+        ],
+        "createdAt": "2026-12-09T16:53:28.887Z",
+        "reason": "user's pasted spec asks for the intro title in gradient Anthropic Sans"
       }
     ]
   }

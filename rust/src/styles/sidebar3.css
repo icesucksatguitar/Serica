@@ -643,9 +643,11 @@
     animation-duration: 1ms;
   }
 }
+.nsb .lib,
 .nsb.autohide .lib {
-  /* The sidebar's own fill, so the Library is the sidebar, not a panel on it. */
-  background: inherit;
+  /* Opaque: the sidebar's fill can be see-through, and the tabs under the
+     Library must not show through it. */
+  background: var(--ui-surface);
 }
 
 /* Features pinned to the rail sit under the built-in sections, then a +. */

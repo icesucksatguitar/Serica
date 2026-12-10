@@ -40,7 +40,6 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
 
   { id: 'appearance.theme', section: 'appearance', sectionLabel: 'Appearance', title: 'Theme', description: 'Follow system appearance or lock to Light or Dark', keywords: 'theme light dark auto mode' },
   { id: 'appearance.accent', section: 'appearance', sectionLabel: 'Appearance', title: 'Accent color', description: 'Highlight tint for focus rings, active controls, and links', keywords: 'accent color cobalt slate sage amber rose custom picker' },
-  { id: 'appearance.festive', section: 'appearance', sectionLabel: 'Appearance', title: 'Festive', description: 'A Santa hat on the icon and holiday surprises in December', keywords: 'christmas holiday festive santa winter' },
   { id: 'appearance.topbar', section: 'appearance', sectionLabel: 'Appearance', title: 'Top bar mode', description: 'Full, Slim (32px), or Hidden (Ctrl+Shift+B)', keywords: 'topbar full slim hidden navigation bar' },
   { id: 'appearance.tabLayout', section: 'appearance', sectionLabel: 'Appearance', title: 'Tab layout', description: 'Vertical docked sidebar or horizontal tab strip across the top', keywords: 'sidebar top tabs layout docked' },
   { id: 'appearance.sidebarSide', section: 'appearance', sectionLabel: 'Appearance', title: 'Sidebar position', description: 'Dock the sidebar on the left or right edge of the window', keywords: 'sidebar position side left right dock' },

@@ -307,7 +307,12 @@ pub mod native {
                 return p;
             }
         }
-        candidate
+        // 999 copies already: a unique suffix, never the original's name (that would overwrite it).
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        dir.join(match ext {
+            Some(e) if !e.is_empty() => format!("{stem} ({}).{e}", &id[..8]),
+            _ => format!("{stem} ({})", &id[..8]),
+        })
     }
 
     unsafe fn apply_initial_folder(dlg: &IFileDialog, initial: Option<&str>) {

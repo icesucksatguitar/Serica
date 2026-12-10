@@ -297,12 +297,29 @@ pub struct TabHost {
     pub keep_ui_focus: bool,
 }
 
+/// The secret a tab's own injected scripts put on their messages to the host
+/// (`__serica`), so a page cannot pass its own postMessage off as one of them.
+/// A keyed hash of the webview's label: never on `window`, only inside the
+/// scripts' closures, and different per tab and per run.
+pub fn ipc_secret(label: &str) -> String {
+    use std::hash::BuildHasher;
+    static KEY: std::sync::OnceLock<std::collections::hash_map::RandomState> = std::sync::OnceLock::new();
+    let key = KEY.get_or_init(Default::default);
+    format!("{:016x}{:016x}", key.hash_one((label, 0u8)), key.hash_one((label, 1u8)))
+}
+
+/// `script` with its `__SERICA_SECRET__` placeholder set to the tab's secret.
+pub fn with_ipc_secret(script: &str, label: &str) -> String {
+    script.replace("__SERICA_SECRET__", &format!("'{}'", ipc_secret(label)))
+}
+
 /// Two-finger horizontal touchpad swipe over a page goes back/forward, when
 /// nothing under the pointer can scroll that way. An edge arrow follows the
 /// swipe; crossing the threshold navigates (handled natively: `swipe-nav`).
 pub const SWIPE_SCRIPT: &str = r#"(() => {
   if (window.top !== window || window.__sericaSwipe) return;
   Object.defineProperty(window, '__sericaSwipe', { value: 1 });
+  const __wv = window.chrome && window.chrome.webview, __pm = __wv ? __wv.postMessage.bind(__wv) : () => {}, __js = JSON.stringify;
   const THRESHOLD = 160, GAP = 220;
   let acc = 0, last = 0, state = 'idle', dir = 0, ui = null, arrow = null, hideTimer = 0;
   const scrollsX = (n, dx) => {
@@ -354,7 +371,7 @@ pub const SWIPE_SCRIPT: &str = r#"(() => {
     show(p);
     if (p >= 1) {
       state = 'done';
-      try { window.chrome.webview.postMessage(JSON.stringify({ __serica: 1, t: 'swipe-nav', dir: dir < 0 ? 'back' : 'forward' })); } catch (err) {}
+      try { __pm(__js({ __serica: __SERICA_SECRET__, t: 'swipe-nav', dir: dir < 0 ? 'back' : 'forward' })); } catch (err) {}
     }
   }, { passive: true });
 })();"#;
@@ -371,7 +388,8 @@ pub const PINCH_SCRIPT: &str = r#"(() => {
   Object.defineProperty(window, '__sericaPinch', { value: 1 });
   const MIN = 0.25, MAX = 5, MAX_STEP = 0.06;
   let zoom = 0, target = 0, raf = 0, anchor = null, idle = 0;
-  const send = (m) => { try { window.chrome.webview.postMessage(JSON.stringify(Object.assign({ __serica: 1 }, m))); } catch (e) {} };
+  const __wv = window.chrome && window.chrome.webview, __pm = __wv ? __wv.postMessage.bind(__wv) : () => {}, __js = JSON.stringify;
+  const send = (m) => { try { __pm(__js({ ...m, __serica: __SERICA_SECRET__ })); } catch (e) {} };
   const post = (z) => send({ t: 'zoom', z });
   // The host tells the page its zoom (on load and whenever it changes some
   // other way, e.g. Ctrl+0), so a gesture starts from the real value.
@@ -415,7 +433,8 @@ pub const PINCH_SCRIPT: &str = r#"(() => {
 pub const PAGE_SCRIPT: &str = r#"(() => {
   if (window.top !== window || window.__sericaPage) return;
   Object.defineProperty(window, '__sericaPage', { value: true });
-  const post = (m) => { try { window.chrome.webview.postMessage(JSON.stringify(Object.assign({ __serica: 1 }, m))); } catch (e) {} };
+  const __wv = window.chrome && window.chrome.webview, __pm = __wv ? __wv.postMessage.bind(__wv) : () => {}, __js = JSON.stringify;
+  const post = (m) => { try { __pm(__js({ ...m, __serica: __SERICA_SECRET__ })); } catch (e) {} };
   // Scrolling settled: the app refreshes its capture of the page, which it
   // draws under panels (sidebar, top bar) sliding over the page.
   let settle = 0;
@@ -674,6 +693,7 @@ impl TabHost {
 
     pub(crate) fn builder(&self, app: &Shared, label: String, url: url::Url, profile: &str, tab_id: Option<&str>) -> WebviewBuilder<tauri::Wry> {
         let settings = app.settings();
+        let label_for_secret = label.clone();
         let mut b = WebviewBuilder::new(label, WebviewUrl::External(url))
             .data_directory(self.profile_dir(profile))
             // The spare renderer (a process kept warm for the next site, ~40 MB)
@@ -693,12 +713,12 @@ impl TabHost {
             .focused(false)
             .background_color(app.page_background())
             .browser_extensions_enabled(true)
-            .initialization_script(PAGE_SCRIPT)
+            .initialization_script(&with_ipc_secret(PAGE_SCRIPT, &label_for_secret))
             .initialization_script(PRELOAD_SCRIPT)
             .initialization_script(&preload_set_js(&settings.preload_mode))
-            .initialization_script(crate::extensions::WEBSTORE_SCRIPT)
-            .initialization_script(SWIPE_SCRIPT)
-            .initialization_script(PINCH_SCRIPT)
+            .initialization_script(&with_ipc_secret(crate::extensions::WEBSTORE_SCRIPT, &label_for_secret))
+            .initialization_script(&with_ipc_secret(SWIPE_SCRIPT, &label_for_secret))
+            .initialization_script(&with_ipc_secret(PINCH_SCRIPT, &label_for_secret))
             .initialization_script(PDF_DARK_SCRIPT)
             .initialization_script_for_all_frames(crate::extensions::POPUP_FRAME_SCRIPT);
         if self.net.1 {
@@ -1497,6 +1517,8 @@ impl TabHost {
         let _ = wv.hide();
         #[cfg(windows)]
         crate::webview_win::attach_permissions(app, "assistant", &wv);
+        #[cfg(windows)]
+        crate::webview_win::attach_escape(app, &wv);
         Ok(wv)
     }
 

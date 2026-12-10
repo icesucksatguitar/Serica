@@ -3,18 +3,28 @@ import { ArrowRight } from 'lucide-react';
 import { prefersReducedMotion } from '../shared/motion';
 import './intro.css';
 
-const LINES = ['A quieter window to the web'];
-/** Per letter: 35ms apart, the first at 0.8s (as Zen's welcome). */
-const START = 0.8;
-const STAGGER = 0.035;
-const EXIT_STAGGER = 0.012;
+/**
+ * The light behind setup (Onboarding draws it under everything): it rises
+ * from the bottom middle of a black window and fills it; `retract` pulls it
+ * back down into the same point, leaving black. `dim` quiets it behind the
+ * setup steps. Only transform and opacity animate.
+ */
+export const Glow: React.FC<{ retract?: boolean; dim?: boolean }> = ({ retract, dim }) => (
+  <div className={`glow${retract ? ' retract' : ''}${dim ? ' dim' : ''}`} aria-hidden="true">
+    <i className="glow-a" />
+    <i className="glow-b" />
+    <i className="glow-c" />
+  </div>
+);
+
+/** When the line and the button arrive, after the light has risen. */
+const TITLE_IN = 0.9;
+const BUTTON_IN = 1.5;
 
 /**
- * The opening: on a flat warm ground (#FEF2EB) the line rises in letter by
- * letter with a little spring, then a black button with an arrow fades up
- * and waits. Pressing it (or Enter) lifts the letters away while the ground
- * cross-fades into setup's white page, in the same window, so nothing
- * flashes or jumps.
+ * The opening: on the rising light, "Internet starts with you" and a black
+ * button with a white arrow. The button (or Enter, or Space) fades them away
+ * and setup comes in over the same light.
  */
 export const Intro: React.FC<{ onDone: () => void; onLeave?: () => void; sound?: boolean }> = ({ onDone, onLeave }) => {
   const [leaving, setLeaving] = useState(false);
@@ -23,15 +33,12 @@ export const Intro: React.FC<{ onDone: () => void; onLeave?: () => void; sound?:
   const leaveCb = useRef(onLeave);
   leaveCb.current = onLeave;
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const chars = LINES.reduce((n, l) => n + l.replace(/ /g, '').length, 0);
-  const total = chars + 1;
   const reduced = prefersReducedMotion();
 
   const go = () => {
     if (leaving) return;
     setLeaving(true);
-    // The letters leave in 0.3s plus their stagger; setup fades in after.
-    const out = reduced ? 150 : 300 + total * EXIT_STAGGER * 1000;
+    const out = reduced ? 150 : 380;
     window.setTimeout(() => leaveCb.current?.(), out);
     window.setTimeout(() => cb.current(), out + 450);
   };
@@ -46,41 +53,28 @@ export const Intro: React.FC<{ onDone: () => void; onLeave?: () => void; sound?:
       }
     };
     window.addEventListener('keydown', onKey);
-    const focus = window.setTimeout(() => buttonRef.current?.focus({ preventScroll: true }), (START + chars * STAGGER) * 1000);
+    const focus = window.setTimeout(() => buttonRef.current?.focus({ preventScroll: true }), BUTTON_IN * 1000);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.clearTimeout(focus);
     };
-  }, [chars]);
+  }, []);
 
-  let k = 0;
   return (
     <div className={`iv5${leaving ? ' leaving' : ''}`}>
       <div className="iv5-start">
-        <h1 className="iv5-title" aria-label={LINES.join(' ')}>
-          {LINES.map((line) => (
-            <span key={line} className="iv5-line" aria-hidden="true">
-              {[...line].map((ch, i) => {
-                if (ch === ' ') return <span key={i} className="iv5-space"> </span>;
-                const n = k++;
-                return (
-                  <span key={i} className="iv5-char" style={{ '--n': n } as React.CSSProperties}>
-                    {ch}
-                  </span>
-                );
-              })}
-            </span>
-          ))}
+        <h1 className="iv5-title" style={{ '--in': `${TITLE_IN}s` } as React.CSSProperties}>
+          Internet starts with <em>you</em>
         </h1>
         <button
           ref={buttonRef}
           type="button"
           className="iv5-go"
-          style={{ '--in': `${START + chars * STAGGER + 0.35}s` } as React.CSSProperties}
+          style={{ '--in': `${BUTTON_IN}s` } as React.CSSProperties}
           aria-label="Get started"
           onClick={go}
         >
-          <ArrowRight size={17} strokeWidth={2.2} color="#FFFFFF" aria-hidden="true" />
+          <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />
         </button>
       </div>
     </div>

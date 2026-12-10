@@ -9,7 +9,6 @@ import { FloatingUrlPill, type FloatingUrlPillProps } from './components/Floatin
 import { SiteControls, type SiteControlsProps, type SiteControlsVariant } from './components/SiteControls';
 import { BrowserViewport } from './components/BrowserViewport';
 import { useEvent } from './hooks/useEvent';
-import { onKonami, playJingle, useFestive } from './shared/festive';
 import { DEFAULT_CUSTOM_ACCENT, customAccentVars } from './shared/accent';
 import { TopTabStrip } from './components/TopTabStrip';
 import { TopBarActions } from './components/TopBarActions';
@@ -28,7 +27,7 @@ import { useSettings } from './hooks/useSettings';
 import { liveChrome, prewarmPageUnderlay, setViewportHole, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
 import { Presence } from './ui/motion';
 import type { SettingsSectionId } from './components/settings/settingsData';
-import { buildSettingsUrl, isSettingsUrl } from './components/settings/settingsData';
+import { buildSettingsUrl } from './components/settings/settingsData';
 import { matchesShortcut } from './shared/shortcuts';
 import { FpsOverlay } from './components/settings/FpsOverlay';
 import { prewarmSettingsPage } from './components/BrowserViewport';
@@ -41,7 +40,8 @@ import { isMediaSiteUrl, resolveSpaceTheme, resolveReducedEffectsActive, SETUP_V
 import { type SpaceTheme, getDefaultSpaceTheme } from './shared/spaceTheme';
 import { applySpaceThemeToRoot, getOsPrefersDark } from './utils/applySpaceTheme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
-import { Shield, Lock, Download, Plus, PanelLeft } from 'lucide-react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { Shield, Lock, Download, Plus, PanelLeft, X } from 'lucide-react';
 import { useDownloads, aggregateProgress, isActiveDownload } from './hooks/useDownloads';
 import {
   TabState,
@@ -98,6 +98,9 @@ function preloadPanels(): void {
 const ArchiveList = lazy(panel(() =>
   import('./components/ArchiveList').then((m) => ({ default: m.ArchiveList }))
 ));
+const SettingsPage = lazy(() =>
+  import('./components/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 const CommandBar = lazy(panel(() =>
   import('./components/CommandBar').then((m) => ({ default: m.CommandBar }))
 ));
@@ -165,9 +168,6 @@ export function App() {
   const { settings, updateSettings, isLoaded: settingsLoaded } = useSettings();
   const openSettings = useCallback(
     (section?: SettingsSectionId | string) => {
-      const targetUrl = buildSettingsUrl(
-        typeof section === 'string' ? (section as SettingsSectionId) : 'general'
-      );
       setIsCommandBarOpen(false);
       setIsArchiveOpen(false);
       setIsHistoryModalOpen(false);
@@ -176,24 +176,30 @@ export function App() {
       setIsVpnModalOpen(false);
       setIsShieldModalOpen(false);
       setIsThemeModalOpen(false);
-
-      const existing =
-        state.tabs.find((t) => t.spaceId === state.activeSpaceId && isSettingsUrl(t.url)) ||
-        state.tabs.find((t) => isSettingsUrl(t.url));
-      if (existing) {
-        if (existing.spaceId !== state.activeSpaceId) {
-          selectSpace(existing.spaceId);
-        }
-        selectTab(existing.id);
-        if (existing.url !== targetUrl) {
-          void window.serica?.navigateTab?.(existing.id, targetUrl);
-        }
-        return;
-      }
-      void createTab(targetUrl, state.activeSpaceId);
+      setSettingsSection(typeof section === 'string' ? (section as SettingsSectionId) : 'general');
     },
-    [state.tabs, state.activeSpaceId, selectSpace, selectTab, navigate, createTab, setIsCommandBarOpen]
+    [setIsCommandBarOpen]
   );
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return;
+    const w = getCurrentWindow();
+    const sync = () => void w.isMaximized().then(setMaximized).catch(() => {});
+    sync();
+    const unlisten = w.onResized(sync);
+    return () => void unlisten.then((f) => f());
+  }, []);
+  // Settings is a fullscreen overlay over the browser, not a tab (null: closed).
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
+  useEffect(() => {
+    if (!settingsSection) return;
+    const onKey = (e: KeyboardEvent) => {
+      // SettingsPage claims Escape first (clearing its search, cancelling a shortcut capture).
+      if (e.key === 'Escape' && !e.defaultPrevented) setSettingsSection(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsSection]);
 
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isExtensionsOpen, setIsExtensionsOpen] = useState(false);
@@ -296,7 +302,8 @@ export function App() {
     setIsMcpModalOpen(false);
     if (newTabAsPage) {
       setIsCommandBarOpen(false);
-      void createTab(undefined, state.activeSpaceId);
+      // The new tab is an empty canvas: the command bar takes the typing.
+      void Promise.resolve(createTab(undefined, state.activeSpaceId)).then(() => setIsCommandBarOpen(true));
       return;
     }
     setIsCommandBarNewTab(true);
@@ -798,13 +805,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.tabs, state.activeTabId]);
 
-  // The holidays: the Konami code anywhere plays Jingle Bells.
-  const festive = useFestive();
-  useEffect(() => {
-    if (!festive) return;
-    return onKonami(playJingle);
-  }, [festive]);
-
   // Keyboard shortcuts & events. Subscribed once: the native events are
   // async Tauri listeners, and re-subscribing on every state update (page
   // title, favicon, blocked-tracker ticks) left gaps in which Ctrl+T and the
@@ -842,6 +842,9 @@ export function App() {
       setIsExtensionsOpen(false);
       setIsDownloadsOpen(false);
       setIsVpnModalOpen(false);
+      setIsShieldModalOpen(false);
+      setIsMcpModalOpen(false);
+      setSettingsSection(null);
     });
     // Ctrl+Comma while a webview has focus (main process before-input-event)
     const unsubIpcSettings = window.serica?.onOpenSettings?.(() => {
@@ -1328,6 +1331,9 @@ const topBarHostsControls =
 // Where the page starts (computeLayout: below the bar, or the 8px frame when hidden).
 const contentTop = isHtmlFullscreen ? 0 : layout.chromeTop;
 const sidebarWidth = layoutState.sidebar.width;
+// In a narrow window the layout gives the sidebar less than its saved width so
+// the page keeps MIN_PAGE (computeLayout.ts): it is drawn at that width, not over the page.
+const drawnSidebarWidth = layoutState.sidebar.style === 'full' && layout.sidebar ? Math.min(sidebarWidth, layout.sidebar.w) : sidebarWidth;
 const setSidebarWidth = useCallback((w: number) => layoutStore.send('DRAG_MOVE', { width: w }), []);
 
 // Stable props for the (memoized) sidebar, so unrelated app re-renders skip it.
@@ -1398,11 +1404,11 @@ useLayoutEffect(() => {
     cluster.style.setProperty('--pill-shift', `${shift}px`);
     const left = cluster.offsetLeft + (cluster.offsetParent as HTMLElement | null ?? cluster).offsetLeft;
     const rightBeforeSpread = left + 4 + cluster.scrollWidth - shift;
-    const compact = rightBeforeSpread + 8 > sidebarWidth;
+    const compact = rightBeforeSpread + 8 > drawnSidebarWidth;
     setAbsorbCompact(compact);
     // Spread the six controls across the sidebar's toolbar row up to an 8px
-    // inner right margin (sidebar right edge is 8 + sidebarWidth).
-    const room = sidebarWidth - rightBeforeSpread;
+    // inner right margin (sidebar right edge is 8 + drawnSidebarWidth).
+    const room = drawnSidebarWidth - rightBeforeSpread;
     const gap = compact ? 0 : Math.max(0, Math.floor(room / 5));
     cluster.style.setProperty('--absorb-gap', `${gap}px`);
   };
@@ -1411,7 +1417,7 @@ useLayoutEffect(() => {
   ro.observe(pill);
   ro.observe(cluster);
   return () => ro.disconnect();
-}, [sidebarWidth, topTabs, isWebpage]);
+}, [drawnSidebarWidth, topTabs, isWebpage]);
 
 // Single-row top tabs: reserve the real width of the site buttons and the
 // right-hand tools (which grow when Extensions, Downloads or VPN appear), so
@@ -1515,6 +1521,8 @@ const shellStyle = {
   '--shell-pad': `${SHELL_PAD}px`,
   // Where the page starts: below the uniform top bar (or padded from top when auto-hidden).
   '--app-content-top': `${contentTop}px`,
+  // A sidebar docked on the right: the AI panel sits beside it, not on it (ai.css).
+  '--page-inset-right': `${pageInsetRight}px`,
 } as React.CSSProperties;
 
 const urlPillProps: FloatingUrlPillProps = {
@@ -1540,13 +1548,13 @@ const siteControlsProps = (variant: SiteControlsVariant): SiteControlsProps => (
 });
 
 // Minimize, maximize and close: on the tab row in top-tabs mode, at the end
-// of the top bar otherwise.
+// of the top bar otherwise. Maximize reads Restore while the window is maximized.
 const windowControls = (
   <div className="wctl window-controls-right" role="group" aria-label="Window controls">
     {(
       [
         ['minimize', 'Minimize', 'Minimize'],
-        ['maximize', 'Maximize', 'Maximize'],
+        ['maximize', maximized ? 'Restore' : 'Maximize', maximized ? 'Restore' : 'Maximize'],
         ['close', 'Close', 'Close window'],
       ] as const
     ).map(([action, title, label]) => (
@@ -1598,7 +1606,7 @@ return (
         onRequestClose={closeSidebar}
         onWebpage={isWebpage}
         livePage={isWebpage && !activeTab?.unloaded}
-        sidebarWidth={sidebarWidth}
+        sidebarWidth={drawnSidebarWidth}
         onUpdateSidebarWidth={setSidebarWidth}
         onUpdateSidebarState={updateSidebarSettings}
         scale={settings.uiScale?.sidebar ?? 1}
@@ -1803,6 +1811,34 @@ return (
 
     {/* The mini player is the system's picture-in-picture window (tabhost
         pip_on_leave); the old in-page player with its own controls is gone. */}
+
+    {/* Settings: fullscreen over the browser; panels it opens (Theme Studio) sit above it. */}
+    <Presence open={settingsSection !== null} exitMs={PANEL_EXIT_MS} coversPage variant="fade">
+      <div className="settings-full" role="dialog" aria-modal="true" aria-label="Settings">
+        <Suspense fallback={null}>
+          <SettingsPage
+            tabUrl={buildSettingsUrl(settingsSection ?? 'general')}
+            onNavigateSection={setSettingsSection}
+            settings={settings}
+            onUpdateSettings={updateSettings}
+            mode={activeSpaceTheme.mode}
+            onSetMode={setSpaceMode}
+            onOpenThemeStudio={vpOpenThemeStudio}
+            userName={userProfile?.name}
+            onUserNameChange={handleUserNameChange}
+            onSleepTab={toggleSleepTab}
+            toolActions={toolActions}
+            insetLeft={0}
+            insetRight={0}
+            insetTop={0}
+            insetBottom={0}
+          />
+        </Suspense>
+        <button type="button" className="settings-full-close" onClick={() => setSettingsSection(null)} aria-label="Close settings (Esc)" title="Close (Esc)">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </Presence>
 
     {/* Centered Floating Command Bar (Ctrl+T / Ctrl+K / Ctrl+L) */}
     <Presence open={isCommandBarOpen} exitMs={PANEL_EXIT_MS} coversPage variant="command">

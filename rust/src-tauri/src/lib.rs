@@ -26,7 +26,6 @@ mod shields;
 mod store;
 mod tabhost;
 mod ui_layer;
-mod festive;
 mod ui_patch;
 mod updater;
 mod vpn;
@@ -179,7 +178,6 @@ pub fn run() {
                 dragdrop_win::install(&shared, &main);
             }
             app.manage(shared);
-            festive::apply(app.handle());
             updater::start(app.handle().clone());
             ui_patch::start(app.handle().clone());
             Ok(())
@@ -336,8 +334,6 @@ pub fn run() {
             onboarding::onboarding_finish,
             onboarding::onboarding_window,
             onboarding::onboarding_mode,
-            festive::festive_state,
-            festive::festive_apply,
         ])
         .build(context)
         .expect("error while building serica browser");

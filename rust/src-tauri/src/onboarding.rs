@@ -127,6 +127,7 @@ pub fn open(handle: &AppHandle, window_file: PathBuf) -> tauri::Result<()> {
         std::thread::sleep(std::time::Duration::from_secs(4));
         if let Some(w) = h.get_webview_window(LABEL) {
             if !w.is_visible().unwrap_or(true) {
+                let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
             }
@@ -190,6 +191,7 @@ pub fn onboarding_open(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn onboarding_ready(app: AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
     }

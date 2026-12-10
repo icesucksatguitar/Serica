@@ -38,7 +38,7 @@ async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, Stri
         "browser_navigate" => {
             let url = args["url"].as_str().ok_or("missing url")?;
             let prefix = app.settings().search_prefix();
-            let target = normalize_input(url, prefix).ok_or("invalid url")?;
+            let target = normalize_input(url, prefix).filter(|u| is_web_url(u)).ok_or("only http(s) URLs or search text")?;
             let id = app.store.lock().active_tab_id.clone().ok_or("no active tab")?;
             app.mutate(|s| {
                 if let Some(t) = s.tab_mut(&id) {
@@ -63,7 +63,10 @@ async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, Stri
         }
         "browser_create_tab" => {
             let prefix = app.settings().search_prefix();
-            let url = args["url"].as_str().and_then(|u| normalize_input(u, prefix));
+            let url = match args["url"].as_str() {
+                Some(u) => Some(normalize_input(u, prefix).filter(|u| is_web_url(u)).ok_or("only http(s) URLs or search text")?),
+                None => None,
+            };
             let tab = app.mutate(|s| s.create_tab(url, None, true, None));
             Ok(json!({ "ok": true, "tab": { "id": tab.id, "url": tab.url } }))
         }
@@ -149,4 +152,10 @@ pub async fn dispatch(app: &Shared, msg: &Value) -> Option<Value> {
 pub async fn handle(app: &Shared, method: &str, params: Value) -> Value {
     let msg = json!({ "jsonrpc": "2.0", "id": now_ms(), "method": method, "params": params });
     dispatch(app, &msg).await.unwrap_or(Value::Null)
+}
+
+/// The assistant may only send tabs to web pages, never file:, data: or internal pages.
+fn is_web_url(u: &str) -> bool {
+    let l = u.to_ascii_lowercase();
+    l.starts_with("http://") || l.starts_with("https://")
 }

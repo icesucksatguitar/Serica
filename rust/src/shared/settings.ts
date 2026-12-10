@@ -248,7 +248,6 @@ export interface BrowserSettings {
   /** Show thumbnail preview cards when hovering tabs. */
   tabHoverPreviews?: boolean;
   /** The holiday look (snow, the hat, sounds) from 1 December to 6 January. */
-  festive?: boolean;
   /** Show URL & search suggestions when typing. */
   searchSuggestions?: boolean;
   /** Which tab receives focus when closing the active tab. */
@@ -863,7 +862,6 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     sidebarPosition: source.sidebarPosition === 'right' ? 'right' : 'left',
     interfaceDensity: source.interfaceDensity === 'compact' ? 'compact' : 'comfortable',
     tabHoverPreviews: source.tabHoverPreviews !== false,
-    festive: source.festive !== false,
     searchSuggestions: source.searchSuggestions !== false,
     closeTabFocus: source.closeTabFocus === 'recent' ? 'recent' : 'adjacent',
     customShortcuts:

@@ -166,8 +166,9 @@ pub fn parse_crx(bytes: &[u8]) -> Result<(&[u8], Vec<Vec<u8>>), String> {
     match u32_at(4) {
         Some(3) => {
             let hl = u32_at(8).ok_or("truncated CRX header")?;
-            let header = bytes.get(12..12 + hl).ok_or("truncated CRX header")?;
-            let zip = &bytes[12 + hl..];
+            let end = 12usize.checked_add(hl).ok_or("bad CRX header")?;
+            let header = bytes.get(12..end).ok_or("truncated CRX header")?;
+            let zip = bytes.get(end..).ok_or("truncated CRX header")?;
             // CrxFileHeader: sha256_with_rsa = 2, sha256_with_ecdsa = 3; AsymmetricKeyProof.public_key = 1.
             let keys = proto_fields(header)
                 .into_iter()
@@ -179,8 +180,10 @@ pub fn parse_crx(bytes: &[u8]) -> Result<(&[u8], Vec<Vec<u8>>), String> {
         Some(2) => {
             let kl = u32_at(8).ok_or("truncated CRX header")?;
             let sl = u32_at(12).ok_or("truncated CRX header")?;
-            let key = bytes.get(16..16 + kl).ok_or("truncated CRX header")?.to_vec();
-            let zip = bytes.get(16 + kl + sl..).ok_or("truncated CRX header")?;
+            let key_end = 16usize.checked_add(kl).ok_or("bad CRX header")?;
+            let zip_start = key_end.checked_add(sl).ok_or("bad CRX header")?;
+            let key = bytes.get(16..key_end).ok_or("truncated CRX header")?.to_vec();
+            let zip = bytes.get(zip_start..).ok_or("truncated CRX header")?;
             Ok((zip, vec![key]))
         }
         _ => Err("unsupported CRX version".into()),
@@ -600,14 +603,16 @@ pub const POPUP_FRAME_SCRIPT: &str = r#"(() => {
 /// `dark`: the browser's look, for the frame's edge before the popup paints.
 /// `panel`: a side panel instead, docked full height on the right; it stays
 /// open while the page is used and closes from the menu (toggle) or a tab switch.
-pub fn popup_open_js(ext_id: &str, url: &str, dark: bool, panel: bool) -> String {
+// shortcut: run after the page's own scripts, so a page that patched JSON or
+// postMessage could read its own tab's secret; it could then only fake that tab's messages.
+pub fn popup_open_js(ext_id: &str, url: &str, dark: bool, panel: bool, secret: &str) -> String {
     let id = serde_json::to_string(ext_id).unwrap_or_default();
     let url = serde_json::to_string(url).unwrap_or_default();
     format!(
         r#"(() => {{
   const prev = window.__sericaExtPopupHost;
   if (prev) {{ const same = prev.id === {id}; prev.close(); if (same) return 'toggled'; }}
-  const report = (open) => {{ try {{ window.chrome.webview.postMessage(JSON.stringify({{ __serica: 1, t: 'ext-popup', id: {id}, open }})); }} catch (e) {{}} }};
+  const report = (open) => {{ try {{ window.chrome.webview.postMessage(JSON.stringify({{ __serica: '{secret}', t: 'ext-popup', id: {id}, open }})); }} catch (e) {{}} }};
   const host = document.createElement('serica-ext-popup');
   const panel = {panel};
   host.style.cssText = 'all:initial;position:fixed;top:8px;right:8px;z-index:2147483647;display:block;' + (panel ? 'bottom:8px;' : '');
@@ -828,7 +833,8 @@ pub mod native {
 /// where it adds an "Add to Serica" button (the store's own button needs Chrome).
 pub const WEBSTORE_SCRIPT: &str = r#"(() => {
   if (window.top !== window || location.hostname !== 'chromewebstore.google.com' || window.__sericaStore) return;
-  const post = (m) => { try { window.chrome.webview.postMessage(JSON.stringify(Object.assign({ __serica: 1 }, m))); } catch (e) {} };
+  const __wv = window.chrome && window.chrome.webview, __pm = __wv ? __wv.postMessage.bind(__wv) : () => {}, __js = JSON.stringify;
+  const post = (m) => { try { __pm(__js({ ...m, __serica: __SERICA_SECRET__ })); } catch (e) {} };
   const states = {};
   const errors = {};
   let host = null, btn = null, note = null, current = null;

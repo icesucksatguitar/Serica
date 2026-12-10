@@ -13,7 +13,8 @@
 .mcp-drawer.ai-panel {
   position: fixed;
   top: calc(var(--topbar-h, 35px) + 8px);
-  right: 8px;
+  /* Clear of a sidebar on the right, pinned (page inset) or covering. */
+  right: max(8px, var(--page-inset-right, 0px), var(--sidebar-cover-right, 0px));
   bottom: 8px;
   left: auto;
   z-index: 10100;

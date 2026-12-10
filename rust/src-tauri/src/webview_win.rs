@@ -146,6 +146,7 @@ pub fn attach(app: &Shared, tab_id: &str, profile: &str, wv: &Webview, first_url
     let app = app.clone();
     let tab_id = tab_id.to_string();
     let profile = profile.to_string();
+    let secret = crate::tabhost::ipc_secret(wv.label());
     let _ = wv.with_webview(move |pw| unsafe {
         let controller = pw.controller();
         let env = pw.environment();
@@ -154,7 +155,7 @@ pub fn attach(app: &Shared, tab_id: &str, profile: &str, wv: &Webview, first_url
                 crate::extensions::native::sync(&app, &core);
             }
         }
-        if let Err(e) = install(app, tab_id, profile, controller, env, first_url) {
+        if let Err(e) = install(app, tab_id, profile, secret, controller, env, first_url) {
             tracing::error!("webview2 hook install failed: {e}");
         }
     });
@@ -164,6 +165,7 @@ unsafe fn install(
     app: Shared,
     tab_id: String,
     profile: String,
+    secret: String,
     controller: ICoreWebView2Controller,
     env: ICoreWebView2Environment,
     first_url: Option<String>,
@@ -464,7 +466,7 @@ unsafe fn install(
     // Pinch and Ctrl+wheel zoom from the page (tabhost::PINCH_SCRIPT): one
     // eased step per frame. Only the top frame's messages count.
     {
-        let controller2 = controller.clone();
+        let (controller2, secret) = (controller.clone(), secret.clone());
         core.add_WebMessageReceived(
             &WebMessageReceivedEventHandler::create(Box::new(move |sender, args| {
                 let Some(args) = args else { return Ok(()) };
@@ -477,7 +479,7 @@ unsafe fn install(
                     return Ok(());
                 }
                 let Ok(v) = serde_json::from_str::<serde_json::Value>(&msg) else { return Ok(()) };
-                if v.get("__serica").is_none() {
+                if v["__serica"].as_str() != Some(secret.as_str()) {
                     return Ok(());
                 }
                 if v["t"] == "zoom-query" {
@@ -563,7 +565,7 @@ unsafe fn install(
 
     // ---- Brave adblock: generic cosmetic filtering (page reports classes/ids)
     {
-        let (app, ctx, id) = (app.clone(), ctx.clone(), tab_id.clone());
+        let (app, ctx, id, secret) = (app.clone(), ctx.clone(), tab_id.clone(), secret.clone());
         core.add_WebMessageReceived(
             &WebMessageReceivedEventHandler::create(Box::new(move |sender, args| {
                 let _perf = crate::perf::span("wv.WebMessageReceived");
@@ -574,7 +576,8 @@ unsafe fn install(
                 }
                 let msg = take(msg);
                 let Ok(v) = serde_json::from_str::<serde_json::Value>(&msg) else { return Ok(()) };
-                if v.get("__serica").is_none() {
+                // Only the tab's own injected scripts know its secret (tabhost::ipc_secret).
+                if v["__serica"].as_str() != Some(secret.as_str()) {
                     return Ok(());
                 }
                 if v["t"] == "settled" {
@@ -1772,14 +1775,21 @@ unsafe fn install_permissions(app: &Shared, tab_id: &str, core: &ICoreWebView2) 
             let Some(args) = args else { return Ok(()) };
             let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
             args.PermissionKind(&mut kind)?;
-            let Some(name) = permission_name(kind) else { return Ok(()) };
-            let mut uri = PWSTR::null();
-            args.Uri(&mut uri)?;
-            let uri = take(uri);
             // Never let the engine remember an answer behind Serica's back.
             if let Ok(a3) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
                 let _ = a3.SetSavesInProfile(false);
             }
+            let Some(name) = permission_name(kind) else {
+                // Autoplay is left to Chromium's policy; any other kind Serica
+                // cannot ask about is denied, never the engine's own prompt.
+                if kind != COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                }
+                return Ok(());
+            };
+            let mut uri = PWSTR::null();
+            args.Uri(&mut uri)?;
+            let uri = take(uri);
             let Some(origin) = permission_origin(&uri) else {
                 // Not a web origin (file:, data:): nothing to ask about.
                 args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
@@ -1832,6 +1842,28 @@ pub fn answer_permission(app: &Shared, id: u64, decision: &str) {
 }
 
 /// Permissions for a webview that isn't a tab (the assistant drawer).
+/// Escape in the AI panel's own view closes the panel, as its Close (Esc) button says.
+pub fn attach_escape(app: &Shared, wv: &Webview) {
+    let handle = app.handle.clone();
+    let _ = wv.with_webview(move |pw| unsafe {
+        let mut token = Default::default();
+        let _ = pw.controller().add_AcceleratorKeyPressed(
+            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                args.KeyEventKind(&mut kind)?;
+                let mut vk = 0u32;
+                args.VirtualKey(&mut vk)?;
+                if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && vk == 0x1B {
+                    ui_emit(&handle, "serica:escape-pressed", ());
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
+    });
+}
+
 pub fn attach_permissions(app: &Shared, owner: &str, wv: &Webview) {
     let (app, owner) = (app.clone(), owner.to_string());
     let _ = wv.with_webview(move |pw| unsafe {

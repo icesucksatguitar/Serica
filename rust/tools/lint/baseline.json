@@ -1,10 +1,14 @@
 {
+  "src/accent/accent.css": {
+    "colours": 9,
+    "layout": 0
+  },
   "src/App.tsx": {
     "colours": 7,
     "layout": 0
   },
   "src/components/SericaLogo.tsx": {
-    "colours": 8,
+    "colours": 4,
     "layout": 0
   },
   "src/components/SiteIcon.tsx": {
@@ -24,15 +28,19 @@
     "layout": 0
   },
   "src/onboarding/intro.css": {
-    "colours": 9,
+    "colours": 29,
     "layout": 0
   },
   "src/onboarding/onboarding.css": {
-    "colours": 31,
+    "colours": 45,
     "layout": 0
   },
-  "src/shared/festive.ts": {
+  "src/onboarding/Onboarding.tsx": {
     "colours": 3,
+    "layout": 0
+  },
+  "src/shared/accent.ts": {
+    "colours": 5,
     "layout": 0
   },
   "src/shared/settings.ts": {
@@ -41,6 +49,10 @@
   },
   "src/shared/spaceTheme.ts": {
     "colours": 60,
+    "layout": 0
+  },
+  "src/styles/ai.css": {
+    "colours": 1,
     "layout": 0
   },
   "src/styles/chrome.css": {
@@ -59,20 +71,20 @@
     "colours": 11,
     "layout": 0
   },
-  "src/styles/home.css": {
-    "colours": 3,
-    "layout": 0
-  },
   "src/styles/motion2.css": {
     "colours": 3,
     "layout": 0
   },
   "src/styles/panels.css": {
-    "colours": 4,
+    "colours": 3,
     "layout": 0
   },
   "src/styles/panels2.css": {
     "colours": 2,
+    "layout": 0
+  },
+  "src/styles/settings.css": {
+    "colours": 9,
     "layout": 0
   },
   "src/styles/setup.css": {
@@ -91,8 +103,12 @@
     "colours": 9,
     "layout": 0
   },
+  "src/styles/studio.css": {
+    "colours": 7,
+    "layout": 0
+  },
   "src/styles/theme.css": {
-    "colours": 834,
+    "colours": 776,
     "layout": 0
   },
   "src/styles/toptabs.css": {
