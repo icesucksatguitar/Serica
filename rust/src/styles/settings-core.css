@@ -228,3 +228,17 @@ html[data-reduced-effects='on'] .settings-scrim.settings2-overlay {
   outline: 2px solid var(--focus-ring, var(--accent));
   outline-offset: 2px;
 }
+
+/* §5.4 Spacious interface density */
+html[data-density='spacious'] {
+  --row-height: 36px;
+  --input-height: 38px;
+}
+
+html[data-density='spacious'] .nsb {
+  --sb-row: calc(34px * var(--sb, 1));
+}
+
+html[data-density='spacious'] .arc-app-shell.top-tabs-mode {
+  --tt-tab-h: 38px;
+}

@@ -363,7 +363,7 @@ impl BrowserSettings {
         if !matches!(self.sidebar_position.as_str(), "left" | "right") {
             self.sidebar_position = default_sidebar_position();
         }
-        if !matches!(self.interface_density.as_str(), "comfortable" | "compact") {
+        if !matches!(self.interface_density.as_str(), "comfortable" | "compact" | "spacious") {
             self.interface_density = default_interface_density();
         }
         if !matches!(self.close_tab_focus.as_str(), "adjacent" | "recent") {
@@ -388,6 +388,8 @@ impl BrowserSettings {
         }
         // Migration: the frame-rate overlay was removed (B12); drop its saved key.
         self.extra.remove("fpsOverlay");
+        // Migration: glassPanels (never used) is replaced by glassIntensity (§5.4).
+        self.extra.remove("glassPanels");
     }
 
     /// Applies a partial update: top-level keys in `patch` replace existing ones;
@@ -486,6 +488,13 @@ impl BrowserSettings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spacious_density_is_kept_and_glass_panels_is_dropped() {
+        let s = BrowserSettings::from_value(serde_json::json!({ "interfaceDensity": "spacious", "glassPanels": true }));
+        assert_eq!(s.interface_density, "spacious");
+        assert!(!s.extra.contains_key("glassPanels"));
+    }
+
     #[test]
     fn forgetting_a_space_drops_its_background() {
         let mut s = BrowserSettings::from_value(serde_json::json!({

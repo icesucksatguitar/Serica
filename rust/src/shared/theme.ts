@@ -152,6 +152,10 @@ export interface Appearance {
   backgroundBlur: number;
   /** Representative colours of the background, for glows and tints. */
   backgroundColors: string[];
+  /** §5.4 0 (solid) to 100 (most see-through); 58 is the default look. */
+  glass: number;
+  /** §5.4 radius of the large surfaces in px; the smaller ones follow it. */
+  radius: number;
 }
 
 const alpha = (hex: string, a: number) => {
@@ -164,16 +168,21 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
   const { vars: palette, adjusted } = buildPalette(a.accent, a.dark);
   const d = a.dark;
   const elevated = palette['--bg-elevated'];
+  // Glass is translucency only (no blur): how much of the backdrop shows through.
+  const g = Math.max(0, Math.min(100, a.glass)) / 100;
+  const surfaceA = Number((1 - g * (d ? 0.45 : 0.28)).toFixed(3));
+  const sidebarA = Number((1 - g * (d ? 0.24 : 0.17)).toFixed(3));
+  const r = Math.max(0, Math.min(20, a.radius));
   const [c1, c2 = c1, c3 = c2] = a.backgroundColors.length ? a.backgroundColors : [palette['--accent']];
   const vars: Record<string, string> = {
     ...palette,
     // The older stylesheets' names, pointed at the same palette.
     '--bg': 'var(--bg-app)',
     '--bg-card': 'var(--bg-elevated)',
-    '--bg-sidebar': alpha(elevated, d ? 0.86 : 0.9),
+    '--bg-sidebar': alpha(elevated, sidebarA),
     '--bg-sidebar-hover': `var(--gray-${d ? 4 : 3})`,
     '--bg-input': d ? 'rgb(255 255 255 / 0.07)' : 'rgb(29 29 31 / 0.055)',
-    '--surface': alpha(elevated, d ? 0.74 : 0.84),
+    '--surface': alpha(elevated, surfaceA),
     '--surface-solid': 'var(--bg-elevated)',
     '--surface-hover': `var(--gray-${d ? 4 : 3})`,
     '--text': 'var(--text-primary)',
@@ -186,7 +195,7 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
     '--theme-fg-muted': 'var(--text-secondary)',
     '--theme-fg-faint': 'var(--text-tertiary)',
     '--theme-fg-shadow': d ? '0 4px 28px rgba(0, 0, 0, 0.48)' : '0 1px 12px rgba(255, 255, 255, 0.28)',
-    '--theme-surface': alpha(elevated, d ? 0.74 : 0.84),
+    '--theme-surface': alpha(elevated, surfaceA),
     '--theme-surface-solid': 'var(--bg-elevated)',
     '--theme-surface-hover': `var(--gray-${d ? 4 : 3})`,
     '--theme-bg-canvas': 'var(--bg-app)',
@@ -201,6 +210,10 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
     '--theme-c2': c2,
     '--theme-c3': c3,
     '--theme-backdrop-c1': c1,
+    '--radius-sm': `${Math.round(r * 0.4)}px`,
+    '--radius-md': `${Math.round(r * 0.6)}px`,
+    '--radius-lg': `${r}px`,
+    '--radius-xl': `${Math.round(r * 1.4)}px`,
     '--app-bg': a.background,
     '--app-bg-blur': `${a.backgroundBlur}px`,
   };

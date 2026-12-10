@@ -23,7 +23,10 @@ test('setup, tour, glass, and search QOL defaults', () => {
   const s = normalizeSettings({});
   assert.equal(s.setupVersion, 0);
   assert.equal(s.tourDone, false);
-  assert.equal(s.glassPanels, false);
+  assert.equal(s.glassIntensity, 58);
+  assert.equal(s.cornerRadius, 10);
+  assert.equal(normalizeSettings({ glassIntensity: 140, cornerRadius: -3 }).glassIntensity, 100);
+  assert.equal(normalizeSettings({ glassIntensity: 140, cornerRadius: -3 }).cornerRadius, 0);
   assert.equal(s.reduceMotion, false);
   assert.equal(s.searchBarQol?.inlineAnswers, true);
   assert.equal(s.searchBarQol?.clipboardUrl, true);

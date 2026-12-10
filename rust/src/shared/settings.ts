@@ -199,8 +199,10 @@ export interface BrowserSettings {
   setupVersion: number;
   /** The first-run tour was played or dismissed. */
   tourDone: boolean;
-  /** Settings and other panels show what is behind them, blurred. */
-  glassPanels: boolean;
+  /** §5.4 how see-through the sidebar, menus and panels are, 0 (solid) to 100. Translucency only, no blur; 0 on the low tier. */
+  glassIntensity: number;
+  /** §5.4 corner radius of the large surfaces in px (0-20); the smaller radii follow it. */
+  cornerRadius: number;
   /** Reduces UI motion to short opacity fades. */
   reduceMotion?: boolean;
   /** Domains that Memory Saver will never put to sleep. */
@@ -537,6 +539,11 @@ export function homeBackgroundCss(bg: HomeBackground): string | null {
 export type ThemeMode = 'auto' | 'light' | 'dark' | 'scheduled';
 const isThemeMode = (v: unknown): v is ThemeMode => v === 'auto' || v === 'light' || v === 'dark' || v === 'scheduled';
 
+/** A whole number in min..max, else the fallback. */
+function clampInt(v: unknown, min: number, max: number, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : fallback;
+}
+
 function normalizeThemeSchedule(raw: unknown): ThemeSchedule {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
@@ -611,7 +618,7 @@ export type PreloadMode = 'off' | 'hover' | 'aggressive';
 export type StartupBehavior = 'restore' | 'newtab';
 export type AccentPreset = 'system' | 'cobalt' | 'slate' | 'sage' | 'amber' | 'rose' | 'custom';
 export type SidebarPosition = 'left' | 'right';
-export type InterfaceDensity = 'comfortable' | 'compact';
+export type InterfaceDensity = 'comfortable' | 'compact' | 'spacious';
 export type CloseTabFocus = 'adjacent' | 'recent';
 
 export const ACCENT_PRESETS: Readonly<Record<AccentPreset, { readonly label: string }>> = Object.freeze({
@@ -658,7 +665,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   homeBackground: DEFAULT_HOME_BACKGROUND,
   setupVersion: 0,
   tourDone: false,
-  glassPanels: false,
+  glassIntensity: 58,
+  cornerRadius: 10,
   reduceMotion: false,
   neverSleepSites: [] as string[],
   hardwareAcceleration: true,
@@ -879,7 +887,8 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     homeBackground: normalizeHomeBackground(source.homeBackground),
     setupVersion: typeof source.setupVersion === 'number' && Number.isFinite(source.setupVersion) ? Math.max(0, Math.floor(source.setupVersion)) : 0,
     tourDone: source.tourDone === true,
-    glassPanels: source.glassPanels === true,
+    glassIntensity: clampInt(source.glassIntensity, 0, 100, DEFAULT_SETTINGS.glassIntensity),
+    cornerRadius: clampInt(source.cornerRadius, 0, 20, DEFAULT_SETTINGS.cornerRadius),
     reduceMotion: source.reduceMotion === true,
     neverSleepSites: normalizeShieldWhitelist(source.neverSleepSites),
     hardwareAcceleration: source.hardwareAcceleration !== false,
@@ -897,7 +906,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
         ? source.accentCustom.trim().toLowerCase()
         : undefined,
     sidebarPosition: source.sidebarPosition === 'right' ? 'right' : 'left',
-    interfaceDensity: source.interfaceDensity === 'compact' ? 'compact' : 'comfortable',
+    interfaceDensity: source.interfaceDensity === 'compact' || source.interfaceDensity === 'spacious' ? source.interfaceDensity : 'comfortable',
     tabHoverPreviews: source.tabHoverPreviews !== false,
     searchSuggestions: source.searchSuggestions !== false,
     closeTabFocus: source.closeTabFocus === 'recent' ? 'recent' : 'adjacent',

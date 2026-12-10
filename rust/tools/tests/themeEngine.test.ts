@@ -1,7 +1,7 @@
 // §5.2: OKLCH conversions and the accent-generated palette.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { buildPalette, formatColor, hexToOklch, msToNextSwitch, oklchToHex, parseColor, scheduledDark } from '../../src/shared/theme';
+import { appearanceVars, buildPalette, formatColor, hexToOklch, msToNextSwitch, oklchToHex, parseColor, scheduledDark } from '../../src/shared/theme';
 import { contrastRatio, hslToHex } from '../../src/shared/spaceTheme';
 
 let passed = 0;
@@ -98,6 +98,18 @@ test('§5.2 colour text: hex, rgb() and oklch() in, any format out', () => {
   }
   assert.ok(parseColor('oklch(0.6 0.15 260)')!.startsWith('#'));
   assert.equal(parseColor('oklch(160% 0.1 20)'), null);
+});
+
+test('§5.4 the default glass and radius reproduce today\'s look; 0 glass is solid', () => {
+  const look = (dark: boolean, glass: number, radius = 10) =>
+    appearanceVars({ accent: '#3b6fe0', dark, background: 'none', backgroundBlur: 0, backgroundColors: [], glass, radius }).vars;
+  assert.match(look(true, 58)['--surface'], / \/ 0\.73\d?\)$/);
+  assert.match(look(true, 58)['--bg-sidebar'], / \/ 0\.86\d?\)$/);
+  assert.match(look(false, 58)['--surface'], / \/ 0\.83\d?\)$/);
+  assert.match(look(true, 0)['--surface'], / \/ 1\)$/);
+  const r = look(true, 58);
+  assert.deepEqual([r['--radius-sm'], r['--radius-md'], r['--radius-lg'], r['--radius-xl']], ['4px', '6px', '10px', '14px']);
+  assert.equal(look(true, 58, 0)['--radius-xl'], '0px');
 });
 
 console.log(`\n${passed} passed`);

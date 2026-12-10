@@ -67,6 +67,22 @@ const TextSizeSlider: React.FC<{ textScale: number; onCommit: (textScale: number
 };
 
 /** The browser in miniature: sidebar, tabs, a page, and the settings sheet over it. */
+/** A range that previews nothing and saves once, when it is let go. */
+const ReleaseSlider: React.FC<{ label: string; min: number; max: number; unit: string; value: number; onCommit: (v: number) => void }> = ({ label, min, max, unit, value, onCommit }) => {
+  const [draft, setDraft] = useState<number | null>(null);
+  const v = draft ?? value;
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <label className="ap-accent-light">
+      <input type="range" min={min} max={max} value={v} aria-label={label} aria-valuetext={`${v}${unit}`} onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <span>{v}{unit}</span>
+    </label>
+  );
+};
+
 const AppearancePreview: React.FC<{ accent: string | null }> = ({ accent }) => (
   <div className="ap-preview" aria-hidden="true" style={accent ? ({ '--accent': accent } as React.CSSProperties) : undefined}>
     <div className="ap-pv-window">
@@ -198,7 +214,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
-    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.density', 'appearance.textScale') && (
+    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.density', 'appearance.glass', 'appearance.radius', 'appearance.textScale') && (
     <div className="set-group">
       <h2 className="set-group-title">Chrome & layout</h2>
       {matchesRow('appearance.topbar') && (
@@ -268,7 +284,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row" data-setting="appearance.density">
           <div className="set-row-text">
             <div className="set-row-label">{H('Interface density')}<Changed id="appearance.density" label="Interface density" /></div>
-            <div className="set-row-desc">{H('Tighter rows and padding in Compact mode')}</div>
+            <div className="set-row-desc">{H('Tighter rows in Compact, roomier ones in Spacious')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -277,9 +293,34 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
               options={[
                 { value: 'comfortable', label: 'Comfortable' },
                 { value: 'compact', label: 'Compact' },
+                { value: 'spacious', label: 'Spacious' },
               ]}
               onChange={(interfaceDensity) => onUpdateSettings({ interfaceDensity })}
             />
+          </div>
+        </div>
+      )}
+
+      {matchesRow('appearance.glass') && (
+        <div className="set-row" data-setting="appearance.glass">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Glass')}<Changed id="appearance.glass" label="Glass" /></div>
+            <div className="set-row-desc">{H('How much of the background shows through the sidebar and panels. Off on low-end PCs')}</div>
+          </div>
+          <div className="set-row-control">
+            <ReleaseSlider label="Glass" min={0} max={100} unit="%" value={settings.glassIntensity} onCommit={(glassIntensity) => onUpdateSettings({ glassIntensity })} />
+          </div>
+        </div>
+      )}
+
+      {matchesRow('appearance.radius') && (
+        <div className="set-row" data-setting="appearance.radius">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Corner radius')}<Changed id="appearance.radius" label="Corner radius" /></div>
+            <div className="set-row-desc">{H('Square to round corners on panels, menus and buttons')}</div>
+          </div>
+          <div className="set-row-control">
+            <ReleaseSlider label="Corner radius" min={0} max={20} unit="px" value={settings.cornerRadius} onCommit={(cornerRadius) => onUpdateSettings({ cornerRadius })} />
           </div>
         </div>
       )}

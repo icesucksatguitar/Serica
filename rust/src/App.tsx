@@ -496,7 +496,7 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const density = settings.interfaceDensity === 'compact' ? 'compact' : 'comfortable';
+    const density = settings.interfaceDensity ?? 'comfortable';
     const accent = settings.accentPreset ?? 'cobalt';
     const side = settings.sidebarPosition === 'right' ? 'right' : 'left';
     root.setAttribute('data-density', density);
@@ -531,11 +531,11 @@ export function App() {
   // One place writes the look to :root (§5): palette, backdrop, data-theme.
   useEffect(() => {
     // Low tier: the background picture is never blurred (§5.3).
-    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors }));
+    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors, glass: isReducedEffects ? 0 : settings.glassIntensity, radius: settings.cornerRadius }));
     try {
       localStorage.setItem('serica_dark_theme', isDarkMode ? 'true' : 'false');
     } catch {}
-  }, [accentHex, isDarkMode, bgLayers, isReducedEffects]);
+  }, [accentHex, isDarkMode, bgLayers, isReducedEffects, settings.glassIntensity, settings.cornerRadius]);
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!settingsLoaded) return;
