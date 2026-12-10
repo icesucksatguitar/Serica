@@ -214,7 +214,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
-    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.density', 'appearance.glass', 'appearance.radius', 'appearance.textScale', 'appearance.fonts') && (
+    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.autoHide', 'appearance.density', 'appearance.glass', 'appearance.radius', 'appearance.textScale', 'appearance.fonts') && (
     <div className="set-group">
       <h2 className="set-group-title">Chrome & layout</h2>
       {matchesRow('appearance.topbar') && (
@@ -275,6 +275,22 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
                 { value: 'right', label: 'Right' },
               ]}
               onChange={(sidebarPosition) => onUpdateSettings({ sidebarPosition })}
+            />
+          </div>
+        </div>
+      )}
+
+      {matchesRow('appearance.autoHide') && (
+        <div className="set-row" data-setting="appearance.autoHide">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Hide sidebar automatically')}<Changed id="appearance.autoHide" label="Hide sidebar automatically" /></div>
+            <div className="set-row-desc">{H('The sidebar slides away and comes back when the pointer reaches the edge')}</div>
+          </div>
+          <div className="set-row-control">
+            <Switch
+              checked={settings.sidebarAutoHide}
+              label="Hide sidebar automatically"
+              onChange={(sidebarAutoHide) => onUpdateSettings({ sidebarAutoHide })}
             />
           </div>
         </div>
