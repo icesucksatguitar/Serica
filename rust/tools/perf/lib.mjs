@@ -23,9 +23,12 @@ export class Cdp {
     this.ws = ws;
     this.id = 0;
     this.pending = new Map();
+    /** Protocol events (no id), e.g. Tracing.dataCollected. */
+    this.onEvent = null;
     ws.onmessage = (m) => {
       const msg = JSON.parse(typeof m.data === 'string' ? m.data : m.data.toString());
-      const p = msg.id !== undefined && this.pending.get(msg.id);
+      if (msg.id === undefined) return this.onEvent?.(msg);
+      const p = this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
       msg.error ? p.fail(new Error(msg.error.message)) : p.ok(msg.result);
