@@ -454,7 +454,13 @@ export function App() {
   }, []);
 
   const activeSpace = state.spaces.find((s) => s.id === state.activeSpaceId) || state.spaces[0];
-  const activeSpaceTheme = resolveSpaceTheme(settings, state.activeSpaceId);
+  const resolvedSpaceTheme = resolveSpaceTheme(settings, state.activeSpaceId);
+  const spaceThemeKey = JSON.stringify(resolvedSpaceTheme);
+  // resolveSpaceTheme returns a new object every render; keyed by content, the
+  // theme is written to :root (a whole-document style recalc) only when it
+  // changes, not on every render (a sidebar toggle renders twice).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const activeSpaceTheme = useMemo(() => resolvedSpaceTheme, [spaceThemeKey]);
 
   const themeTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerThemeCrossFade = useCallback(() => {

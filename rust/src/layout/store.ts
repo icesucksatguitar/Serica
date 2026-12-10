@@ -96,7 +96,12 @@ function schedulePersist(prev: Persisted) {
   const next = persisted();
   if (JSON.stringify(prev) === JSON.stringify(next)) return;
   if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
+  persistTimer = setTimeout(function flush() {
+    // Saving re-renders the app: never in the middle of a slide.
+    if (TRANSITIONAL.has(state.sidebar.phase)) {
+      persistTimer = setTimeout(flush, 150);
+      return;
+    }
     persistTimer = null;
     const p = persisted();
     try {

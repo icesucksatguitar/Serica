@@ -1096,7 +1096,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       view.today.length,
       view.folders.map((f) => `${f.id}:${f.collapsed ? 1 : 0}`).join(),
     ].join('|');
-    if (key === flowKeyRef.current && flowPill.visible && shown) return;
+    if (key === flowKeyRef.current && flowPill.visible) return;
     const pane = currentPaneRef.current;
     const sameSpace = flowSpaceRef.current === activeSpaceId;
     flowSpaceRef.current = activeSpaceId;
@@ -1122,7 +1122,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       if (prev.top === top && prev.height === height && prev.visible) return prev;
       return { top, height, visible: true, animate: sameSpace && prev.visible };
     });
-  }, [activeTabId, activeSpaceId, view, expanded, shown, libraryOpen]);
+  }, [activeTabId, activeSpaceId, view, expanded, libraryOpen]);
 
   // --- Rendering --------------------------------------------------------------
   const renderFavorite = (item: SidebarItemRef, inert = false) => {
