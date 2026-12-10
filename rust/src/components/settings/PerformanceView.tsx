@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react';
 import type { BrowserMetrics, BrowserSettings, PerformanceStatus, ProcessMetric } from '../../types';
 import { Changed } from './Changed';
 import type { PreloadMode, ReducedEffectsMode, TabSleepMinutes } from '../../shared/settings';
+import { motionPatch } from '../../shared/settings';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { splitHighlightSegments } from './settingsData';
@@ -505,7 +506,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
             <Switch
               checked={Boolean(settings.reduceMotion)}
               label="Reduce motion"
-              onChange={(reduceMotion) => onUpdateSettings({ reduceMotion })}
+              onChange={(on) => onUpdateSettings(motionPatch(on ? 'reduced' : 'full'))}
             />
           </div>
         </div>

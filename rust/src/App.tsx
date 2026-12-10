@@ -393,10 +393,12 @@ export function App() {
   useEffect(() => {
     const on = settings.reduceMotion === true;
     document.documentElement.setAttribute('data-reduce-motion', on ? 'on' : 'off');
+    document.documentElement.setAttribute('data-motion', settings.motionMode);
     try {
       localStorage.setItem('serica_reduce_motion', on ? 'on' : 'off');
+      localStorage.setItem('serica_motion', settings.motionMode);
     } catch { }
-  }, [settings.reduceMotion]);
+  }, [settings.reduceMotion, settings.motionMode]);
 
   // Active webpage detection: internal serica:// pages (newtab, settings) are rendered cleanly inside Chrome.
   const isWebpage = Boolean(

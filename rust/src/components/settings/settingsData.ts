@@ -56,7 +56,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'appearance.fonts', section: 'appearance', sectionLabel: 'Appearance', title: 'Fonts', description: 'Interface font, and the font for code and addresses', keywords: 'font typeface typography geist fira outfit system mono monospace code' },
   { id: 'appearance.radius', section: 'appearance', sectionLabel: 'Appearance', title: 'Corner radius', description: 'Square to round corners on panels, menus and buttons', keywords: 'corner radius rounded square round' },
   { id: 'appearance.textScale', section: 'appearance', sectionLabel: 'Appearance', title: 'Text size', description: 'Scale UI text and default page zoom', keywords: 'zoom font text scale size' },
-  { id: 'appearance.reduceMotion', section: 'appearance', sectionLabel: 'Appearance', title: 'Reduce motion', description: 'Replace movement and springs with brief opacity fades', keywords: 'reduce motion animation accessibility' },
+  { id: 'appearance.reduceMotion', section: 'appearance', sectionLabel: 'Appearance', title: 'Motion', description: 'Full, Reduced (quick fades) or Off', keywords: 'reduce motion animation accessibility off reduced full' },
   { id: 'appearance.sweep', section: 'appearance', sectionLabel: 'Appearance', title: 'Highlight controls when settings opens', description: 'A brief outline sweeps across the controls each time settings opens', keywords: 'motion highlight sweep outline animation intro' },
 
   { id: 'search.engine', section: 'general', sectionLabel: 'General', title: 'Default search engine', description: 'Used when searching from the new-tab or address bar', keywords: 'google perplexity kagi duckduckgo bing brave yahoo' },
@@ -200,7 +200,7 @@ export const ROW_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
   'appearance.radius': ['cornerRadius'],
   'appearance.fonts': ['uiFont', 'monoFont'],
   'appearance.textScale': ['textScale'],
-  'appearance.reduceMotion': ['reduceMotion'],
+  'appearance.reduceMotion': ['motionMode', 'reduceMotion'],
   'appearance.sweep': ['settingsSweep'],
   'tabs.newTabStyle': ['newTabStyle'],
   'tabs.hoverPreviews': ['tabHoverPreviews'],

@@ -14,6 +14,7 @@ import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { Changed } from './Changed';
 import { AccentControl } from './AccentControl';
+import { motionPatch } from '../../shared/settings';
 import { BackgroundControl } from './BackgroundControl';
 import { resolveDark } from '../../shared/theme';
 
@@ -395,14 +396,19 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
       {matchesRow('appearance.reduceMotion') && (
         <div className="set-row" data-setting="appearance.reduceMotion">
           <div className="set-row-text">
-            <div className="set-row-label">{H('Reduce motion')}<Changed id="appearance.reduceMotion" label="Reduce motion" /></div>
-            <div className="set-row-desc">{H('Replaces spring motion and slides with quick opacity fades')}</div>
+            <div className="set-row-label">{H('Motion')}<Changed id="appearance.reduceMotion" label="Motion" /></div>
+            <div className="set-row-desc">{H('Reduced swaps springs and slides for quick fades; Off stops movement entirely')}</div>
           </div>
           <div className="set-row-control">
-            <Switch
-              checked={Boolean(settings.reduceMotion)}
-              label="Reduce motion"
-              onChange={(reduceMotion) => onUpdateSettings({ reduceMotion })}
+            <Segmented
+              label="Motion"
+              value={settings.motionMode}
+              options={[
+                { value: 'full', label: 'Full' },
+                { value: 'reduced', label: 'Reduced' },
+                { value: 'off', label: 'Off' },
+              ]}
+              onChange={(m) => onUpdateSettings(motionPatch(m))}
             />
           </div>
         </div>

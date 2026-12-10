@@ -21,6 +21,7 @@
         root.style.backgroundColor = mode === 'dark' ? '#111214' : '#f8f9fa';
         try {
           if (localStorage.getItem('serica_reduce_motion') === 'on') root.setAttribute('data-reduce-motion', 'on');
+          if (localStorage.getItem('serica_motion') === 'off') root.setAttribute('data-motion', 'off');
           var den = localStorage.getItem('serica_density');
           if (den === 'compact' || den === 'comfortable' || den === 'spacious') root.setAttribute('data-density', den);
           var side = localStorage.getItem('serica_sidebar_side');

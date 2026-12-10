@@ -242,3 +242,15 @@ html[data-density='spacious'] .nsb {
 html[data-density='spacious'] .arc-app-shell.top-tabs-mode {
   --tt-tab-h: 38px;
 }
+
+/* §5.7 Motion: Off. Near-zero rather than none, so animationend and
+   transitionend still fire for the code that waits on them. */
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}

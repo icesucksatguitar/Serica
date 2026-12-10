@@ -209,6 +209,8 @@ export interface BrowserSettings {
   monoFont: MonoFont;
   /** Reduces UI motion to short opacity fades. */
   reduceMotion?: boolean;
+  /** §5.7 Full, Reduced (quick fades) or Off (nothing moves). reduceMotion is true unless Full. */
+  motionMode: MotionMode;
   /** Domains that Memory Saver will never put to sleep. */
   neverSleepSites?: string[];
   /** Enable hardware GPU acceleration (requires relaunch on change). */
@@ -622,6 +624,11 @@ export type PreloadMode = 'off' | 'hover' | 'aggressive';
 export type StartupBehavior = 'restore' | 'newtab';
 export type AccentPreset = 'system' | 'cobalt' | 'slate' | 'sage' | 'amber' | 'rose' | 'custom';
 export type SidebarPosition = 'left' | 'right';
+export type MotionMode = 'full' | 'reduced' | 'off';
+
+/** The patch that sets the motion mode; reduceMotion goes with it so both stay in step. */
+export const motionPatch = (motionMode: MotionMode) => ({ motionMode, reduceMotion: motionMode !== 'full' });
+
 export type InterfaceDensity = 'comfortable' | 'compact' | 'spacious';
 export type CloseTabFocus = 'adjacent' | 'recent';
 
@@ -674,6 +681,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   uiFont: 'geist' as UiFont,
   monoFont: 'geist' as MonoFont,
   reduceMotion: false,
+  motionMode: 'full' as MotionMode,
   neverSleepSites: [] as string[],
   hardwareAcceleration: true,
   smoothScrolling: true,
@@ -897,7 +905,9 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     cornerRadius: clampInt(source.cornerRadius, 0, 20, DEFAULT_SETTINGS.cornerRadius),
     uiFont: source.uiFont === 'system' || source.uiFont === 'fira' || source.uiFont === 'outfit' ? source.uiFont : 'geist',
     monoFont: source.monoFont === 'system' ? 'system' : 'geist',
-    reduceMotion: source.reduceMotion === true,
+    // Older profiles only have reduceMotion; a saved motionMode wins.
+    motionMode: source.motionMode === 'full' || source.motionMode === 'reduced' || source.motionMode === 'off' ? source.motionMode : source.reduceMotion === true ? 'reduced' : 'full',
+    reduceMotion: source.motionMode === 'reduced' || source.motionMode === 'off' || (source.motionMode !== 'full' && source.reduceMotion === true),
     neverSleepSites: normalizeShieldWhitelist(source.neverSleepSites),
     hardwareAcceleration: source.hardwareAcceleration !== false,
     smoothScrolling: source.smoothScrolling !== false,

@@ -35,6 +35,11 @@ test('setup, tour, glass, and search QOL defaults', () => {
   assert.equal(normalizeSettings({ setupVersion: 2, tourDone: true }).tourDone, true);
   assert.equal(normalizeSettings({ glassPanels: true }).glassPanels, true);
   assert.equal(normalizeSettings({ reduceMotion: true }).reduceMotion, true);
+  // §5.7 an old profile's reduceMotion becomes 'reduced'; a saved motionMode wins and sets reduceMotion.
+  assert.equal(normalizeSettings({ reduceMotion: true }).motionMode, 'reduced');
+  assert.equal(normalizeSettings({}).motionMode, 'full');
+  assert.equal(normalizeSettings({ motionMode: 'off', reduceMotion: false }).reduceMotion, true);
+  assert.equal(normalizeSettings({ motionMode: 'full', reduceMotion: true }).reduceMotion, false);
 });
 
 console.log(`\n${passed} passed`);
