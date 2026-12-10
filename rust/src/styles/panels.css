@@ -238,6 +238,19 @@ select.field {
   width: min(460px, calc(100vw - 32px));
 }
 
+/* Opened from a Library pin: it takes the sidebar panel's place, and the
+   page beside it stays live and clickable. */
+.vpn-overlay.vpn-docked {
+  background: none;
+  pointer-events: none;
+}
+.vpn-docked .vpn-panel {
+  position: fixed;
+  max-height: none;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
 .vpn-hero {
   display: flex;
   align-items: center;

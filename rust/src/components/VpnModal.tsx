@@ -14,6 +14,8 @@ interface VpnModalProps {
   onCheckIp: () => Promise<void>;
   isCheckingIp: boolean;
   ipCheckError: string | null;
+  /** Where the sidebar panel is: the VPN opens there instead of over the page. */
+  dock?: { x: number; y: number; w: number; h: number } | null;
 }
 
 const ROUTES: Array<{ id: VpnMode; label: string; hint: string }> = [
@@ -38,6 +40,7 @@ export const VpnModal: React.FC<VpnModalProps> = ({
   onCheckIp,
   isCheckingIp,
   ipCheckError,
+  dock,
 }) => {
   const config = status?.config;
   const [proxyProtocol, setProxyProtocol] = useState<ProxyProtocol>('socks5');
@@ -118,12 +121,18 @@ export const VpnModal: React.FC<VpnModalProps> = ({
 
   return (
     <div
-      className="modal-overlay vpn-overlay"
+      className={`modal-overlay vpn-overlay${dock ? ' vpn-docked' : ''}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="panel vpn-panel" role="dialog" aria-modal="true" aria-label="VPN">
+      <div
+        className="panel vpn-panel"
+        role="dialog"
+        aria-modal={dock ? undefined : true}
+        aria-label="VPN"
+        style={dock ? { left: dock.x, top: dock.y, width: dock.w, height: dock.h } : undefined}
+      >
         <header className="panel-head">
           <h2 className="panel-title">VPN</h2>
           <button type="button" className="btn btn-quiet btn-icon" onClick={onClose} aria-label="Close" title="Close (Esc)">

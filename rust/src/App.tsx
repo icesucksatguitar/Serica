@@ -216,6 +216,7 @@ export function App() {
   const downloadProgress = aggregateProgress(downloads);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [isVpnModalOpen, setIsVpnModalOpen] = useState(false);
+  const [vpnDocked, setVpnDocked] = useState(false);
   const [vpnStatus, setVpnStatus] = useState<VpnStatus | null>(null);
   const [performanceStatus, setPerformanceStatus] = useState<PerformanceStatus | null>(null);
   const [isCheckingVpnIp, setIsCheckingVpnIp] = useState(false);
@@ -230,6 +231,12 @@ export function App() {
   const layoutState = useLayoutState();
   const layout = useLayout();
   useApplyLayout();
+  // The VPN opened from a Library pin sits where the sidebar panel is (B10).
+  const vpnDock = vpnDocked && layout.sidebar ? layout.sidebar : null;
+  // Only an auto-hide sidebar over the page needs the page frozen under it.
+  const vpnDockOverPage = Boolean(
+    vpnDock && vpnDock.x < layout.content.x + layout.content.w && vpnDock.x + vpnDock.w > layout.content.x,
+  );
   const sidebarOpen = isOpenish(layoutState.sidebar);
   const setSidebarExpanded = useCallback((next: boolean) => layoutStore.send(next ? 'OPEN' : 'CLOSE'), []);
   const toggleSidebar = useCallback(() => {
@@ -880,7 +887,10 @@ export function App() {
     const handleOpenHistoryEvent = () => setIsHistoryModalOpen(true);
     const handleOpenShieldsEvent = () => setIsShieldModalOpen(true);
     window.addEventListener('serica:open-shields', handleOpenShieldsEvent);
-    const handleOpenVpnEvent = () => setIsVpnModalOpen(true);
+    const handleOpenVpnEvent = (e: Event) => {
+      setVpnDocked(Boolean((e as CustomEvent).detail?.docked));
+      setIsVpnModalOpen(true);
+    };
     const handleOpenExtensionsEvent = () => setIsExtensionsOpen(true);
     window.addEventListener('serica:open-extensions', handleOpenExtensionsEvent);
     const handleOpenDownloadsEvent = () => setIsDownloadsOpen(true);
@@ -1461,7 +1471,10 @@ const toolActions = useMemo<ToolActions>(() => ({
     setMcpInitialTab('assistants');
     setIsMcpModalOpen(true);
   },
-  vpn: () => setIsVpnModalOpen(true),
+  vpn: () => {
+    setVpnDocked(false);
+    setIsVpnModalOpen(true);
+  },
   theme: () => setIsThemeModalOpen(true),
 }), []);
 
@@ -1870,7 +1883,10 @@ return (
           searchSuggestions={settings.searchSuggestions !== false}
           onOpenSettings={openSettings}
           onOpenHistory={() => setIsHistoryModalOpen(true)}
-          onOpenVpn={() => setIsVpnModalOpen(true)}
+          onOpenVpn={() => {
+            setVpnDocked(false);
+            setIsVpnModalOpen(true);
+          }}
           onGoBack={() => dispatchSiteAction('back')}
           onGoForward={() => dispatchSiteAction('forward')}
           onReload={() => dispatchSiteAction('reload')}
@@ -1892,7 +1908,7 @@ return (
     </Presence>
 
     {/* Built-in VPN / Privacy Tunnel Modal */}
-    <Presence open={isVpnModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
+    <Presence open={isVpnModalOpen} exitMs={PANEL_EXIT_MS} coversPage={!vpnDock || vpnDockOverPage} variant="panel">
       <Suspense fallback={null}>
         <VpnModal
           isOpen
@@ -1904,6 +1920,7 @@ return (
           onCheckIp={handleVpnCheckIp}
           isCheckingIp={isCheckingVpnIp}
           ipCheckError={vpnIpError}
+          dock={vpnDock}
         />
       </Suspense>
     </Presence>

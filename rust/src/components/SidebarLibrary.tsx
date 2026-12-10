@@ -52,7 +52,8 @@ const emit = (name: string, detail?: unknown) => window.dispatchEvent(new Custom
  * History and the rest. Each opens its feature directly.
  */
 export const RAIL_SHORTCUTS: { id: string; label: string; icon: LucideIcon; run: () => void }[] = [
-  { id: 'vpn', label: 'VPN', icon: Network, run: () => emit('serica:open-vpn') },
+  // Opens in the sidebar panel's place (B10), not as a page popover.
+  { id: 'vpn', label: 'VPN', icon: Network, run: () => emit('serica:open-vpn', { docked: true }) },
   { id: 'shields', label: 'Shields', icon: Shield, run: () => emit('serica:open-shields') },
   { id: 'theme', label: 'Theme Studio', icon: Palette, run: () => emit('serica:open-theme-studio') },
   { id: 'passwords', label: 'Passwords', icon: KeyRound, run: () => emit('serica:open-settings', 'passwords') },
