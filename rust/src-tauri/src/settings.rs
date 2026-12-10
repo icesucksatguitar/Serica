@@ -31,6 +31,8 @@ pub struct PerformanceStatus {
     pub reduced_effects_mode: String,
     pub reduced_effects_active: bool,
     pub gpu_feature_status: HashMap<String, String>,
+    /// "high" or "low": see `app::perf_tier`. Detected, never saved.
+    pub perf_tier: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

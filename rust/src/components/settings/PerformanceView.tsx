@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react';
 import type { BrowserMetrics, BrowserSettings, PerformanceStatus, ProcessMetric } from '../../types';
-import type { PreloadMode, TabSleepMinutes } from '../../shared/settings';
+import type { PreloadMode, ReducedEffectsMode, TabSleepMinutes } from '../../shared/settings';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { splitHighlightSegments } from './settingsData';
@@ -168,6 +168,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
   const showEngineGroup =
     matches('performance.hwAccel') ||
     matches('performance.preload') ||
+    matches('performance.reduceEffects') ||
     matches('performance.smoothScroll');
 
   return (
@@ -416,6 +417,30 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
               checked={settings.hardwareAcceleration !== false}
               label="Hardware acceleration"
               onChange={(hardwareAcceleration) => onUpdateSettings({ hardwareAcceleration })}
+            />
+          </div>
+        </div>
+      )}
+
+      {matches('performance.reduceEffects') && (
+        <div className="set-row">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Reduce effects')}</div>
+            <div className="set-row-desc">
+              {H('No blur, a shorter glow and 30 fps canvases.')}{' '}
+              {perfStatus ? `Auto: ${perfStatus.perfTier === 'low' ? 'on' : 'off'} for this computer.` : ''}
+            </div>
+          </div>
+          <div className="set-row-control">
+            <Segmented
+              label="Reduce effects"
+              value={(settings.reducedEffectsMode ?? 'auto') as ReducedEffectsMode}
+              options={[
+                { value: 'auto', label: 'Auto' },
+                { value: 'on', label: 'On' },
+                { value: 'off', label: 'Off' },
+              ]}
+              onChange={(reducedEffectsMode) => onUpdateSettings({ reducedEffectsMode })}
             />
           </div>
         </div>

@@ -1048,9 +1048,8 @@ pub fn set_pdf_dark_tab(tab_id: String, dark: bool, app: State<'_, Shared>) {
 #[tauri::command]
 pub async fn get_performance_status(app: State<'_, Shared>) -> R<PerformanceStatus> {
     let mode = app.settings().reduced_effects_mode;
-    // WebView2 has no API for GPU feature status; software rendering is
-    // detectable only through the environment override.
-    let software = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").map(|v| v.contains("--disable-gpu")).unwrap_or(false);
+    let software = crate::app::software_gpu();
+    let tier = crate::app::perf_tier();
     let mut gpu = HashMap::new();
     let status = if software { "disabled_software" } else { "enabled" };
     for k in ["gpu_compositing", "rasterization", "webgl"] {
@@ -1060,8 +1059,9 @@ pub async fn get_performance_status(app: State<'_, Shared>) -> R<PerformanceStat
         hardware_acceleration: !software,
         gpu_disabled_flag: software,
         software_rasterized: software,
-        reduced_effects_active: mode == "on" || (mode == "auto" && software),
+        reduced_effects_active: mode == "on" || (mode == "auto" && tier == "low"),
         reduced_effects_mode: mode,
+        perf_tier: tier.to_string(),
         gpu_feature_status: gpu,
     })
 }

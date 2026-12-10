@@ -202,6 +202,33 @@ pub fn memory_load_percent() -> Option<u32> {
     None
 }
 
+/// WebView2 has no API for GPU feature status; software rendering (the
+/// blocklist case) is detectable only through the environment override.
+pub fn software_gpu() -> bool {
+    std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").map(|v| v.contains("--disable-gpu")).unwrap_or(false)
+}
+
+/// The machine's performance tier, worked out once (first call: at startup):
+/// "low" with 4 or fewer logical cores, 8 GB of memory or less, or software
+/// rendering; otherwise "high". The interface gives the low tier fewer
+/// effects (no blur, a shorter glow, 30 fps canvases).
+pub fn perf_tier() -> &'static str {
+    static TIER: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    TIER.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let small_memory = memory_total_bytes().is_some_and(|b| b <= 8 << 30);
+        tier_for(cores, small_memory, software_gpu())
+    })
+}
+
+fn tier_for(cores: usize, small_memory: bool, software: bool) -> &'static str {
+    if cores <= 4 || small_memory || software {
+        "low"
+    } else {
+        "high"
+    }
+}
+
 /// Physical memory installed, in bytes, if known.
 pub fn memory_total_bytes() -> Option<u64> {
     #[cfg(windows)]
@@ -824,8 +851,16 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{memory_load_percent, normalize_input, pressure_sleep_plan};
+    use super::{memory_load_percent, normalize_input, pressure_sleep_plan, tier_for};
     const G: &str = "https://www.google.com/search?q=";
+
+    #[test]
+    fn perf_tier_rules() {
+        assert_eq!(tier_for(8, false, false), "high");
+        assert_eq!(tier_for(4, false, false), "low");
+        assert_eq!(tier_for(16, true, false), "low");
+        assert_eq!(tier_for(16, false, true), "low");
+    }
 
     #[test]
     fn memory_pressure_plan() {

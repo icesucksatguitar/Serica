@@ -379,15 +379,15 @@ export function App() {
     };
   }, []);
 
-  const isReducedEffects = resolveReducedEffectsActive(
-    settings.reducedEffectsMode,
-    Boolean(performanceStatus?.gpuDisabledFlag),
-    performanceStatus?.gpuFeatureStatus ?? null
-  );
+  const perfTier = performanceStatus?.perfTier ?? null;
+  const isReducedEffects = resolveReducedEffectsActive(settings.reducedEffectsMode, perfTier);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-reduced-effects', isReducedEffects ? 'on' : 'off');
   }, [isReducedEffects]);
+  useEffect(() => {
+    if (perfTier) document.documentElement.setAttribute('data-tier', perfTier);
+  }, [perfTier]);
 
   useEffect(() => {
     const on = settings.reduceMotion === true;

@@ -134,6 +134,8 @@ pub fn run() {
         })
         .setup(|app| {
             perf::start(app.handle().clone());
+            // Detected once, at startup.
+            let _ = app::perf_tier();
             let data_dir = app
                 .path()
                 .app_data_dir()

@@ -49,43 +49,23 @@ export interface PerformanceStatus {
   reducedEffectsMode: ReducedEffectsMode;
   reducedEffectsActive: boolean;
   gpuFeatureStatus: Record<string, string>;
+  /** 4 or fewer cores, 8 GB or less, or software rendering: low. */
+  perfTier: PerfTier;
 }
+
+export type PerfTier = 'high' | 'low';
 
 export function normalizeReducedEffectsMode(value: unknown): ReducedEffectsMode {
   return value === 'on' || value === 'off' || value === 'auto' ? value : 'auto';
 }
 
-function isStatusSoftwareOrDisabled(val: unknown): boolean {
-  if (typeof val !== 'string') return false;
-  const lower = val.toLowerCase();
-  return (
-    lower.includes('software') ||
-    lower.includes('disabled') ||
-    lower === 'unavailable_off' ||
-    lower === 'unavailable_software'
-  );
-}
-
-export function isSoftwareGpuStatus(gpuStatus?: Record<string, unknown> | null): boolean {
-  if (!gpuStatus || typeof gpuStatus !== 'object') return false;
-  const direct3d = gpuStatus['direct_rendering_display_compositor'];
-  const raster = gpuStatus['rasterization'];
-  const comp = gpuStatus['gpu_compositing'];
-  if (isStatusSoftwareOrDisabled(direct3d) || isStatusSoftwareOrDisabled(raster) || isStatusSoftwareOrDisabled(comp)) {
-    return true;
-  }
-  return false;
-}
-
-export function resolveReducedEffectsActive(
-  mode: unknown,
-  gpuDisabledFlag: boolean,
-  gpuStatus?: Record<string, unknown> | null
-): boolean {
+/** Reduce effects: On and Off are the user's; Auto follows the machine's
+ *  performance tier (detected once at startup by the backend). */
+export function resolveReducedEffectsActive(mode: unknown, perfTier: PerfTier | null | undefined): boolean {
   const normalized = normalizeReducedEffectsMode(mode);
   if (normalized === 'on') return true;
   if (normalized === 'off') return false;
-  return Boolean(gpuDisabledFlag) || isSoftwareGpuStatus(gpuStatus);
+  return perfTier === 'low';
 }
 
 export type TabLayout = 'sidebar' | 'top';

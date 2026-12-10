@@ -8679,10 +8679,11 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   }
 }
 
-/* Reduced Effects Mode: eliminates costly backdrop-filter readbacks, Gaussian blurs, grain, and continuous glow motion */
+/* Reduce effects (the low tier, or the user's choice): no blur anywhere. */
 html[data-reduced-effects="on"] *,
 html[data-reduced-effects="on"] *::before,
 html[data-reduced-effects="on"] *::after {
+  backdrop-filter: none !important; /* allow-glass: this removes it */
 }
 
 html[data-reduced-effects="on"] .floating-top-chrome-capsule.on-webpage,
@@ -10148,7 +10149,6 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 .floating-top-chrome-capsule.on-webpage.topbar-autohide {
   transform: translate3d(0, calc(-1 * var(--topbar-h, 30px) - 2px), 0) !important;
   transition: transform 200ms var(--ease-out), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out), color 200ms var(--ease-out) !important;
-  will-change: transform;
 }
 
 .floating-top-chrome-capsule.on-webpage.topbar-autohide.topbar-shown {
