@@ -946,7 +946,8 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
           insetRight={insetRight}
           insetTop={contentTop}
           insetBottom={effectiveBottom}
-          blockedThisWeek={trackersBlocked}
+          blockedThisWeek={settings.homeShieldsLine ? trackersBlocked : undefined}
+          clock={settings.homeClock}
         />
       )}
 

@@ -211,6 +211,10 @@ export interface BrowserSettings {
   reduceMotion?: boolean;
   /** §5.7 Full, Reduced (quick fades) or Off (nothing moves). reduceMotion is true unless Full. */
   motionMode: MotionMode;
+  /** §5.8 the new tab shows the time. */
+  homeClock: boolean;
+  /** §5.8 the new tab shows the Shields line. */
+  homeShieldsLine: boolean;
   /** Domains that Memory Saver will never put to sleep. */
   neverSleepSites?: string[];
   /** Enable hardware GPU acceleration (requires relaunch on change). */
@@ -682,6 +686,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   monoFont: 'geist' as MonoFont,
   reduceMotion: false,
   motionMode: 'full' as MotionMode,
+  homeClock: false,
+  homeShieldsLine: true,
   neverSleepSites: [] as string[],
   hardwareAcceleration: true,
   smoothScrolling: true,
@@ -907,6 +913,8 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     monoFont: source.monoFont === 'system' ? 'system' : 'geist',
     // Older profiles only have reduceMotion; a saved motionMode wins.
     motionMode: source.motionMode === 'full' || source.motionMode === 'reduced' || source.motionMode === 'off' ? source.motionMode : source.reduceMotion === true ? 'reduced' : 'full',
+    homeClock: boolOr(source.homeClock, DEFAULT_SETTINGS.homeClock),
+    homeShieldsLine: boolOr(source.homeShieldsLine, DEFAULT_SETTINGS.homeShieldsLine),
     reduceMotion: source.motionMode === 'reduced' || source.motionMode === 'off' || (source.motionMode !== 'full' && source.reduceMotion === true),
     neverSleepSites: normalizeShieldWhitelist(source.neverSleepSites),
     hardwareAcceleration: source.hardwareAcceleration !== false,

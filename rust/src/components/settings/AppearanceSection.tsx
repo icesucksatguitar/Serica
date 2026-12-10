@@ -390,6 +390,35 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
+    {hasGroupMatch('appearance.homeClock', 'appearance.homeShields') && (
+    <div className="set-group">
+      <h2 className="set-group-title">New tab</h2>
+      {matchesRow('appearance.homeClock') && (
+        <div className="set-row" data-setting="appearance.homeClock">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Clock')}<Changed id="appearance.homeClock" label="Clock" /></div>
+            <div className="set-row-desc">{H('The time in the middle of a new tab. Its background is the window background above')}</div>
+          </div>
+          <div className="set-row-control">
+            <Switch checked={settings.homeClock} label="Clock" onChange={(homeClock) => onUpdateSettings({ homeClock })} />
+          </div>
+        </div>
+      )}
+
+      {matchesRow('appearance.homeShields') && (
+        <div className="set-row" data-setting="appearance.homeShields">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Shields line')}<Changed id="appearance.homeShields" label="Shields line" /></div>
+            <div className="set-row-desc">{H('How many trackers Shields blocked this week, at the foot of a new tab')}</div>
+          </div>
+          <div className="set-row-control">
+            <Switch checked={settings.homeShieldsLine} label="Shields line" onChange={(homeShieldsLine) => onUpdateSettings({ homeShieldsLine })} />
+          </div>
+        </div>
+      )}
+    </div>
+    )}
+
     {hasGroupMatch('appearance.reduceMotion', 'appearance.sweep') && (
     <div className="set-group">
       <h2 className="set-group-title">Motion</h2>
