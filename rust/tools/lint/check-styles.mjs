@@ -12,7 +12,7 @@
 // records today's counts, `npm run lint -- --update-baseline` lowers them):
 //   - raw colours (#hex, rgb(), rgba(), hsl()) outside src/ui/tokens.css
 //   - transitions on layout properties (width, height, top, left, right,
-//     bottom, margin, padding) without a `layout-anim-ok: <reason>` comment
+//     bottom, margin, padding) or on box-shadow / filter without a `layout-anim-ok: <reason>` comment
 //     on the same line
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -37,7 +37,7 @@ const stripComments = (text, css) =>
   css ? text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')) : text;
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g;
-const LAYOUT_TRANSITION = /transition(?:-property)?\s*:[^;]*\b(width|height|top|left|right|bottom|margin[\w-]*|padding[\w-]*)\b/;
+const LAYOUT_TRANSITION = /transition(?:-property)?\s*:[^;]*\b(width|height|top|left|right|bottom|margin[\w-]*|padding[\w-]*|box-shadow|filter)\b/;
 
 // The only files that may call setViewport (the page's native bounds).
 const BOUNDS_OWNERS = new Set(['src/layout/applyLayout.ts', 'src/adapter/tauriBridge.ts', 'src/types.ts']);

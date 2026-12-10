@@ -598,7 +598,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   }, [switchOverlay]);
 
   // ---- Honest 2px load progress line at the top of the page area -----------
-  const [loadProgress, setLoadProgress] = useState<{ visible: boolean; pct: number }>({ visible: false, pct: 0 });
+  const [loadProgress, setLoadProgress] = useState<{ visible: boolean; pct: number; crawl?: boolean }>({ visible: false, pct: 0 });
   useEffect(() => {
     if (!isWebPage || !activeTab?.isLoading) {
       setLoadProgress((cur) => (cur.visible ? { visible: true, pct: 1 } : cur));
@@ -606,13 +606,16 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
       return () => window.clearTimeout(hide);
     }
     setLoadProgress({ visible: true, pct: 0.16 });
-    const id = window.setInterval(() => {
-      setLoadProgress((cur) => ({
-        visible: true,
-        pct: Math.min(0.88, cur.pct + (0.9 - cur.pct) * 0.16),
-      }));
-    }, 180);
-    return () => window.clearInterval(id);
+    // One long transform transition creeps towards 88% (CSS, [data-crawl]);
+    // it starts the frame after the line is drawn at 16%.
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => setLoadProgress({ visible: true, pct: 0.88, crawl: true }));
+    });
+    return () => {
+      cancelAnimationFrame(r1);
+      cancelAnimationFrame(r2);
+    };
   }, [activeTab?.id, activeTab?.isLoading, isWebPage]);
 
   // Cover initial page loads AND CommandBar / Google searches until painted so
@@ -892,6 +895,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
         {loadProgress.visible && isWebPage && (
           <div
             className="page-load-progress"
+            data-crawl={loadProgress.crawl ? '' : undefined}
             aria-hidden="true"
             style={{
               transform: `scaleX(${loadProgress.pct})`,

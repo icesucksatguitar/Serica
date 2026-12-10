@@ -144,7 +144,7 @@
   cursor: pointer;
   opacity: 0.62;
   filter: saturate(0.7);
-  transition: opacity var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--spring-snap), background-color var(--dur-fast) var(--ease-out);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--spring-snap), background-color var(--dur-fast) var(--ease-out);
 }
 
 .ai-logo img {

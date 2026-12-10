@@ -297,7 +297,7 @@ body,
   font: inherit;
   caret-color: var(--ob-ink);
   user-select: text;
-  transition: border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  transition: border-color 120ms var(--ease-out);
 }
 .ob-field input::placeholder {
   color: var(--ob-light);

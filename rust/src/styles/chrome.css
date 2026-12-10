@@ -475,6 +475,11 @@ body.split-dropping .nsb-drag-ghost {
   transition: transform var(--dur-base, 200ms) var(--ease-out), opacity var(--dur-fast, 140ms) var(--ease-out);
 }
 
+/* While the page loads: one slow glide towards 88%; finishing retargets it. */
+.page-load-progress[data-crawl] {
+  transition: transform 6s var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
 .page-load-cover {
   position: absolute;
   inset: 0;

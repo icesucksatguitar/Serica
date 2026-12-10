@@ -6259,7 +6259,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   justify-content: center;
   padding: 0;
   position: relative;
-  transition: filter 0.15s var(--ease-out), transform 0.1s var(--ease-out);
+  transition: transform 0.1s var(--ease-out);
   --app-region: no-drag;
 }
 
