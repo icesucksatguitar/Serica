@@ -47,7 +47,24 @@ pub fn serve(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) ->
     }
 }
 
-/// Copies `src` in as the background picture; older ones are removed.
+/// Picture files the backgrounds still use: the global one and each space's (§5.3).
+pub fn files_in_use(settings: &crate::settings::BrowserSettings) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    let mut add = |bg: &serde_json::Value| {
+        if let Some(f) = bg.pointer("/image/file").and_then(|v| v.as_str()).filter(|f| !f.is_empty()) {
+            out.insert(f.to_string());
+        }
+    };
+    if let Some(bg) = settings.extra.get("homeBackground") {
+        add(bg);
+    }
+    if let Some(serde_json::Value::Object(m)) = settings.extra.get("spaceBackgrounds") {
+        m.values().for_each(&mut add);
+    }
+    out
+}
+
+/// Copies `src` in as a background picture; pictures no background uses any more are removed.
 fn adopt(app: &tauri::AppHandle, src: &Path) -> Result<String, String> {
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if !EXTS.contains(&ext.as_str()) {
@@ -64,9 +81,11 @@ fn adopt(app: &tauri::AppHandle, src: &Path) -> Result<String, String> {
     let dir = dir(app).ok_or("no-data-dir")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     crate::store::write_atomic(&dir.join(&name), &bytes).map_err(|e| e.to_string())?;
+    let keep = app.try_state::<crate::app::Shared>().map(|s| files_in_use(&s.store.lock().settings)).unwrap_or_default();
     if let Ok(list) = std::fs::read_dir(&dir) {
         for e in list.flatten() {
-            if e.file_name().to_string_lossy() != name {
+            let f = e.file_name().to_string_lossy().to_string();
+            if f != name && !keep.contains(&f) {
                 let _ = std::fs::remove_file(e.path());
             }
         }
@@ -97,5 +116,24 @@ pub async fn pick_background_image(app: tauri::AppHandle) -> Result<Option<Picke
     {
         let _ = app;
         Err("unsupported".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_in_use_cover_the_global_and_every_space_background() {
+        let s = crate::settings::BrowserSettings::from_value(serde_json::json!({
+            "homeBackground": { "mode": "image", "image": { "file": "bg-a.png" } },
+            "spaceBackgrounds": {
+                "s1": { "mode": "image", "image": { "file": "bg-b.jpg" } },
+                "s2": { "mode": "solid", "image": { "file": "" } }
+            }
+        }));
+        let used = files_in_use(&s);
+        assert_eq!(used.len(), 2);
+        assert!(used.contains("bg-a.png") && used.contains("bg-b.jpg"));
     }
 }

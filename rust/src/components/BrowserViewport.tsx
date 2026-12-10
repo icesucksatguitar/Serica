@@ -954,6 +954,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
         <Suspense fallback={<div className="settings-page-root" style={{ top: contentTop, right: insetRight, bottom: effectiveBottom, left: insetLeft }} />}>
           <SettingsPage
             tabUrl={activeTab.url}
+            activeSpaceId={activeTab.spaceId}
             onNavigateSection={(sec: SettingsSectionId) => onNavigate(buildSettingsUrl(sec))}
             settings={settings}
             onUpdateSettings={onUpdateSettings}

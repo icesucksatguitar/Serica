@@ -78,6 +78,8 @@ export interface SettingsPageProps {
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   mode: ThemeMode;
   onSetMode: (mode: ThemeMode) => void;
+  /** The active space, for a background of its own (Appearance). */
+  activeSpaceId?: string;
   userName?: string | null;
   onUserNameChange: (name: string) => void;
   onSleepTab: (tabId: string) => void;
@@ -143,6 +145,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   onUpdateSettings,
   mode,
   onSetMode,
+  activeSpaceId,
   userName,
   onUserNameChange,
   onSleepTab,
@@ -851,6 +854,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               onUpdateSettings={onUpdateSettings}
               mode={mode}
               onSetMode={onSetMode}
+              activeSpaceId={activeSpaceId}
               H={H}
               matchesRow={matchesRow}
               hasGroupMatch={hasGroupMatch}

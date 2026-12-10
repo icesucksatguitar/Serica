@@ -1687,3 +1687,16 @@ html[data-density='compact'] .ap-pv-tab {
   box-shadow: var(--shadow-popover);
   pointer-events: none;
 }
+
+/* §5.3 background. */
+.ap-bg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ap-bg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

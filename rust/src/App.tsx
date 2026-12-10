@@ -530,11 +530,12 @@ export function App() {
   const [accentAdjusted, setAccentAdjusted] = useState(false);
   // One place writes the look to :root (§5): palette, backdrop, data-theme.
   useEffect(() => {
-    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: bgLayers.blur, backgroundColors: bgLayers.colors }));
+    // Low tier: the background picture is never blurred (§5.3).
+    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors }));
     try {
       localStorage.setItem('serica_dark_theme', isDarkMode ? 'true' : 'false');
     } catch {}
-  }, [accentHex, isDarkMode, bgLayers]);
+  }, [accentHex, isDarkMode, bgLayers, isReducedEffects]);
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!settingsLoaded) return;
@@ -1796,6 +1797,7 @@ return (
         <Suspense fallback={null}>
           <SettingsPage
             tabUrl={buildSettingsUrl(settingsSection ?? 'general')}
+            activeSpaceId={state.activeSpaceId}
             onNavigateSection={setSettingsSection}
             settings={settings}
             onUpdateSettings={updateSettings}

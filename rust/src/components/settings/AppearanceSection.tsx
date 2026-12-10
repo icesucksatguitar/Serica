@@ -14,6 +14,7 @@ import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { Changed } from './Changed';
 import { AccentControl } from './AccentControl';
+import { BackgroundControl } from './BackgroundControl';
 import { resolveDark } from '../../shared/theme';
 
 /**
@@ -98,6 +99,7 @@ export interface AppearanceSectionProps {
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   mode: ThemeMode;
   onSetMode: (mode: ThemeMode) => void;
+  activeSpaceId?: string;
   /** Highlights search hits in a label. */
   H: (text: string) => React.ReactNode;
   matchesRow: (id: string) => boolean;
@@ -110,6 +112,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
   onUpdateSettings,
   mode,
   onSetMode,
+  activeSpaceId,
   H,
   matchesRow,
   hasGroupMatch,
@@ -172,6 +175,26 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         </div>
       )}
 
+    </div>
+    )}
+
+    {hasGroupMatch('appearance.background') && (
+    <div className="set-group">
+      <h2 className="set-group-title">Background</h2>
+      {matchesRow('appearance.background') && (
+        <div className="set-row ap-row-stack" data-setting="appearance.background">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Window background')}<Changed id="appearance.background" label="Window background" /></div>
+            <div className="set-row-desc">{H('Behind the sidebar and on the new tab: plain, a colour, a gradient or a picture')}</div>
+          </div>
+          <BackgroundControl
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            spaceId={activeSpaceId}
+            lowTier={document.documentElement.dataset.reducedEffects === 'on'}
+          />
+        </div>
+      )}
     </div>
     )}
 
