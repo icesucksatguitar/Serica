@@ -14,7 +14,12 @@ export interface HomescreenProps {
 export const Homescreen: React.FC<HomescreenProps> = ({ insetLeft, insetRight, insetTop, insetBottom, blockedThisWeek }) => (
   <div className="home-root" style={{ top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft }}>
     {blockedThisWeek !== undefined && (
-      <button type="button" className="home-shields" onClick={() => window.dispatchEvent(new CustomEvent('serica:open-shields'))}>
+      <button
+        type="button"
+        className="home-shields"
+        // Centred on the window, not the inset area, so it stays put when the sidebar opens or closes.
+        style={{ left: `calc(50% + ${(insetRight - insetLeft) / 2}px)` }}
+        onClick={() => window.dispatchEvent(new CustomEvent('serica:open-shields'))}>
         Serica Shields · {blockedThisWeek.toLocaleString()} {blockedThisWeek === 1 ? 'tracker' : 'trackers'} blocked this week
       </button>
     )}
