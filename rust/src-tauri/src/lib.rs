@@ -220,6 +220,8 @@ pub fn run() {
             commands::update_folder,
             commands::delete_folder,
             commands::move_tab_to_folder,
+            commands::group_tabs,
+            commands::move_folder,
             commands::navigate,
             commands::site_action,
             commands::open_external_url,

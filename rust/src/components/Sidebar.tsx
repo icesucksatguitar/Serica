@@ -39,7 +39,7 @@ import {
   Star,
   Sun,
   StarOff,
-  Trash2,
+  Ungroup,
   X,
   Columns2,
   AppWindow,
@@ -51,7 +51,7 @@ import { useSpaceSwipe } from '../hooks/useSpaceSwipe';
 import { useSidebarDrag } from '../hooks/useSidebarDrag';
 import { useHoverPreview } from '../hooks/useHoverPreview';
 import { TabPreviewCard } from './TabPreviewCard';
-import { SpaceMenu } from './SpaceMenu';
+import { SPACE_COLORS, SpaceMenu } from './SpaceMenu';
 import { GuideTour, type GuideStep } from './GuideTour';
 import { addSettledBlurListener } from '../utils/settledBlur';
 import { liveChrome, prewarmPageUnderlay, setViewportHole, useElementHole, useViewportCovered, useViewportOverlay, type HoleRect } from '../hooks/useViewportOverlay';
@@ -101,6 +101,9 @@ export interface SidebarActions {
   updateFolder?: (folderId: string, patch: any) => unknown;
   deleteFolder?: (folderId: string) => unknown;
   moveTabToFolder?: (tabId: string, folderId: string | null) => unknown;
+  /** Tab groups: a tab dropped and held on another (they share a new group, or join the target's). */
+  groupTabs?: (targetId: string, draggedId: string) => Promise<{ ok: boolean; folder?: FolderRecord } | undefined> | unknown;
+  moveFolder?: (folderId: string, toIndex: number) => unknown;
   /** Space management from the sidebar (no trip to Settings). */
   createSpace?: (name: string, color?: string) => Promise<Space | null | undefined> | unknown;
   updateSpace?: (spaceId: string, patch: { name?: string; icon?: string; color?: string }) => unknown;
@@ -468,7 +471,58 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   }, [isResizing, onUpdateSidebarWidth, onUpdateSidebarState, side]);
 
   // Drag and drop (R17): renders the optimistic layout while dragging/committing.
-  const drag = useSidebarDrag(state, actions.moveTab);
+  const drag = useSidebarDrag(state, actions.moveTab, (targetId, draggedId) => {
+    const wasGrouped = !!state.tabs.find((t) => t.id === targetId)?.folderId;
+    void Promise.resolve(actions.groupTabs?.(targetId, draggedId)).then((res) => {
+      const folder = (res as { folder?: FolderRecord } | undefined)?.folder;
+      // A new group starts with its name ready to type.
+      if (folder && !wasGrouped) {
+        setRenamingFolderId(folder.id);
+        setRenameValue(folder.name);
+      }
+    });
+  });
+  // Tab groups move as a unit: their header is dragged among the groups.
+  const folderDrag = useRef<{ id: string; y: number; moved: boolean } | null>(null);
+  const [folderDrop, setFolderDrop] = useState<{ id: string; index: number } | null>(null);
+  const suppressFolderClick = useRef(false);
+  const folderHeaderDrag = (folder: FolderRecord, inert: boolean): React.HTMLAttributes<HTMLDivElement> =>
+    inert || renamingFolderId === folder.id
+      ? {}
+      : {
+          onPointerDown: (e) => {
+            if (e.button !== 0 || (e.target as HTMLElement).closest('button, input')) return;
+            folderDrag.current = { id: folder.id, y: e.clientY, moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          },
+          onPointerMove: (e) => {
+            const d = folderDrag.current;
+            if (!d || (!d.moved && Math.abs(e.clientY - d.y) < 4)) return;
+            d.moved = true;
+            const others = Array.from(
+              e.currentTarget.closest('.nsb-pinned-container')?.querySelectorAll<HTMLElement>(':scope > .nsb-folder[data-folder-id]') ?? [],
+            ).filter((el) => el.getAttribute('data-folder-id') !== d.id);
+            const index = others.filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.top + r.height / 2 < e.clientY;
+            }).length;
+            setFolderDrop((cur) => (cur?.index === index && cur.id === d.id ? cur : { id: d.id, index }));
+          },
+          onPointerUp: () => {
+            const d = folderDrag.current;
+            folderDrag.current = null;
+            if (d?.moved) {
+              suppressFolderClick.current = true;
+              window.setTimeout(() => (suppressFolderClick.current = false), 0);
+              if (folderDrop?.id === d.id) actions.moveFolder?.(d.id, folderDrop.index);
+            }
+            setFolderDrop(null);
+          },
+          onPointerCancel: () => {
+            folderDrag.current = null;
+            setFolderDrop(null);
+          },
+        };
   const view = useMemo(() => buildSidebarView(drag.displayState), [drag.displayState]);
   noteTabs(state.tabs.map((t) => t.id));
   const { activeSpaceId, activeTabId } = state;
@@ -1199,6 +1253,10 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const renderPinnedContent = (v: SidebarView, inert: boolean) => {
     const folders = v.folders || [];
     const rootPinned = v.pinned.filter((t) => !t.folderId);
+    // A group being dragged: the line shows before the group it would land in (after the last).
+    const others = folderDrop ? folders.filter((f) => f.id !== folderDrop.id) : [];
+    const dropBefore = folderDrop ? others[folderDrop.index]?.id : undefined;
+    const dropAfter = folderDrop && folderDrop.index >= others.length ? others[others.length - 1]?.id : undefined;
 
     return (
       <div className="nsb-pinned-container">
@@ -1261,15 +1319,20 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           const folderTabs = v.pinned.filter((t) => t.folderId === folder.id);
           return (
             <div
-              className={`nsb-folder ${folder.collapsed ? 'collapsed' : 'expanded'}${!inert && drag.dropFolderId === folder.id ? ' drop-target' : ''}`}
+              className={`nsb-folder ${folder.collapsed ? 'collapsed' : 'expanded'}${!inert && drag.dropFolderId === folder.id ? ' drop-target' : ''}${
+                !inert && folderDrop?.id === folder.id ? ' is-moving' : ''
+              }${!inert && dropBefore === folder.id ? ' drop-before' : ''}${!inert && dropAfter === folder.id ? ' drop-after' : ''}${folder.color ? ' grouped' : ''}`}
               key={folder.id}
               data-folder-id={inert ? undefined : folder.id}
+              style={folder.color ? ({ '--group-color': folder.color } as React.CSSProperties) : undefined}
             >
               <div
                 className="nsb-folder-header"
                 role="button"
                 tabIndex={0}
+                {...folderHeaderDrag(folder, inert)}
                 onClick={() => {
+                  if (suppressFolderClick.current) return;
                   if (!inert) actions.updateFolder?.(folder.id, { collapsed: !folder.collapsed });
                 }}
                 onContextMenu={(e) => {
@@ -1911,20 +1974,41 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             }}
           >
             <Edit2 size={13} />
-            <span>Rename Folder</span>
+            <span>Rename</span>
           </button>
           <button
             type="button"
             role="menuitem"
-            className="nsb-menu-item danger"
+            className="nsb-menu-item"
+            title="The tabs stay pinned, out of the group"
             onClick={() => {
               actions.deleteFolder?.(folderMenu.folder.id);
               setFolderMenu(null);
             }}
           >
-            <Trash2 size={13} />
-            <span>Delete Folder</span>
+            <Ungroup size={13} />
+            <span>Ungroup</span>
           </button>
+          <div className="nsb-menu-swatches" role="radiogroup" aria-label="Group colour">
+            {SPACE_COLORS.map((color) => {
+              const on = (folderMenu.folder.color ?? '').toLowerCase() === color.toLowerCase();
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={color}
+                  className={`space-look-swatch${on ? ' selected' : ''}`}
+                  style={{ '--swatch': color } as React.CSSProperties}
+                  onClick={() => {
+                    actions.updateFolder?.(folderMenu.folder.id, { color });
+                    setFolderMenu(null);
+                  }}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
 

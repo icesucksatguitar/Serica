@@ -185,7 +185,6 @@ test('§4.1/§4.3: new keys normalize', () => {
   assert.deepEqual(normalizeSettings({ pinnedExtensions: ['b', 'a', 'b', 3, ''] }).pinnedExtensions, ['b', 'a']);
 });
 
-console.log(`\n${passed} passed`);
 
 import { autoSummaryAllowed, isBankingHost } from '../../src/shared/pageSummary';
 test('§4.5 AI settings default and normalize', () => {
@@ -215,3 +214,5 @@ test('§4.5 automatic summaries skip file, private and banking pages', () => {
     assert.equal(isBankingHost(h), false, h);
   }
 });
+
+console.log(`\n${passed} passed`);

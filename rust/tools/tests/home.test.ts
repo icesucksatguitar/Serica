@@ -28,7 +28,6 @@ test('extended search engines normalize and build search URLs', () => {
   assert.equal(buildSearchUrl('kagi', 'a&b'), `${SEARCH_ENGINES.kagi.prefix}a%26b`);
 });
 
-console.log(`\n${passed} passed`);
 
 import { blockedThisWeek } from '../../src/shared/shieldsWeek';
 test('Shields week counts today and the 6 days before, across a month end', () => {
@@ -36,3 +35,5 @@ test('Shields week counts today and the 6 days before, across a month end', () =
   assert.equal(blockedThisWeek(byDay, new Date(2026, 11, 4, 23, 59)), 7);
   assert.equal(blockedThisWeek(undefined), 0);
 });
+
+console.log(`\n${passed} passed`);

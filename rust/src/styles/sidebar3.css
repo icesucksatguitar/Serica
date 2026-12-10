@@ -807,3 +807,49 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+/* Tab groups: folders with a colour; a tab held over another; a group dragged as a unit. */
+.nsb-folder.grouped .nsb-folder-icon {
+  color: var(--group-color);
+  opacity: 1;
+}
+.nsb-folder.grouped > .nsb-folder-children {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--group-color) 55%, transparent);
+}
+.nsb-tab.nsb-group-target {
+  background: color-mix(in srgb, var(--nsb-space-color) 18%, transparent);
+  outline: 1.5px solid var(--nsb-space-color);
+  outline-offset: -1.5px;
+}
+.nsb-folder.is-moving {
+  opacity: 0.5;
+}
+.nsb-folder.drop-before,
+.nsb-folder.drop-after {
+  position: relative;
+}
+.nsb-folder.drop-before::before,
+.nsb-folder.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--nsb-space-color);
+  pointer-events: none;
+}
+.nsb-folder.drop-before::before {
+  top: -1px;
+}
+.nsb-folder.drop-after::after {
+  bottom: -1px;
+}
+.nsb-menu-swatches {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  padding: 8px 6px 4px;
+  border-top: 1px solid var(--ui-line);
+  margin-top: 4px;
+}

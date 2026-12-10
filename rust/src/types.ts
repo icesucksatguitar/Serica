@@ -423,6 +423,8 @@ export interface SericaAPI {
   updateFolder?: (folderId: string, patch: Partial<FolderRecord>) => Promise<IpcResult<{ folder: FolderRecord }>>;
   deleteFolder?: (folderId: string) => Promise<IpcResult>;
   moveTabToFolder?: (tabId: string, folderId: string | null) => Promise<IpcResult>;
+  groupTabs?: (targetId: string, draggedId: string) => Promise<{ ok: boolean; folder?: FolderRecord }>;
+  moveFolder?: (folderId: string, toIndex: number) => Promise<IpcResult>;
 
   updateSidebarState?: (patch: Partial<SidebarState>) => Promise<BrowserSettings>;
   reorderTabs?: (draggedTabId: string, targetTabId: string) => Promise<void>;

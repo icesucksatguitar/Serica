@@ -182,6 +182,9 @@ fn section_of(name: &str) -> Option<Section> {
     }
 }
 
+/// Colours a new tab group takes in turn: the space colours (SpaceMenu's SPACE_COLORS).
+pub const GROUP_COLORS: [&str; 10] = ["#8B5CF6", "#3B82F6", "#06B6D4", "#10B981", "#84CC16", "#F59E0B", "#F97316", "#EF4444", "#EC4899", "#A1A1AA"];
+
 impl Store {
     pub fn load(data_dir: PathBuf) -> Self {
         let _ = std::fs::create_dir_all(&data_dir);
@@ -1166,6 +1169,45 @@ impl Store {
         true
     }
 
+    /// Tab groups: drops `dragged_id` onto `target_id`. A target already in a
+    /// group takes the tab into it; otherwise both go into a new group (a
+    /// pinned folder) with the first colour no other group of the space has.
+    pub fn group_tabs(&mut self, target_id: &str, dragged_id: &str) -> Option<FolderRecord> {
+        if target_id == dragged_id {
+            return None;
+        }
+        let target = self.tab(target_id)?.clone();
+        self.tab(dragged_id)?;
+        if let Some(fid) = target.folder_id.clone().filter(|f| self.folders.iter().any(|x| &x.id == f)) {
+            return self.move_tab_to_folder(dragged_id, Some(&fid)).then(|| self.folders.iter().find(|f| f.id == fid).cloned()).flatten();
+        }
+        let used: Vec<String> = self.folders.iter().filter(|f| f.space_id == target.space_id).filter_map(|f| f.color.clone()).collect();
+        let n = self.folders.iter().filter(|f| f.space_id == target.space_id).count();
+        let color = GROUP_COLORS.iter().find(|c| !used.iter().any(|u| u.eq_ignore_ascii_case(c))).unwrap_or(&GROUP_COLORS[n % GROUP_COLORS.len()]);
+        let id = self.create_folder(&target.space_id, "New group")?.id;
+        if let Some(f) = self.folders.iter_mut().find(|f| f.id == id) {
+            f.color = Some(color.to_string());
+        }
+        self.move_tab_to_folder(target_id, Some(&id));
+        self.move_tab_to_folder(dragged_id, Some(&id));
+        self.folders.iter().find(|f| f.id == id).cloned()
+    }
+
+    /// Moves a group (with its tabs) to `to_index` among its space's groups.
+    pub fn move_folder(&mut self, id: &str, to_index: usize) -> bool {
+        let Some(space) = self.folders.iter().find(|f| f.id == id).map(|f| f.space_id.clone()) else { return false };
+        let mut ids: Vec<(i32, String)> = self.folders.iter().filter(|f| f.space_id == space).map(|f| (f.order, f.id.clone())).collect();
+        ids.sort();
+        let mut ids: Vec<String> = ids.into_iter().map(|(_, i)| i).filter(|i| i != id).collect();
+        ids.insert(to_index.min(ids.len()), id.to_string());
+        for (i, fid) in ids.iter().enumerate() {
+            if let Some(f) = self.folders.iter_mut().find(|f| &f.id == fid) {
+                f.order = i as i32;
+            }
+        }
+        true
+    }
+
     // ---------------------------------------------------------------- spaces
 
     pub fn create_space(&mut self, name: &str, color: Option<String>, profile_id: Option<String>) -> Option<Space> {
@@ -1454,6 +1496,40 @@ mod tests {
     fn fresh() -> Store {
         let dir = std::env::temp_dir().join(format!("serica-test-{}", uuid::Uuid::new_v4()));
         Store::load(dir)
+    }
+
+    #[test]
+    fn dropping_a_tab_on_another_groups_them_and_groups_survive_a_reload() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 4);
+        let g = s.group_tabs(&ids[0], &ids[1]).expect("a group");
+        assert_eq!(g.color.as_deref(), Some(GROUP_COLORS[0]));
+        for id in &ids[..2] {
+            let t = s.tab(id).unwrap();
+            assert_eq!(t.folder_id.as_deref(), Some(g.id.as_str()));
+            assert_eq!(t.section(), Section::Pinned, "groups live with the pinned tabs");
+        }
+        // Onto a grouped tab: joins that group.
+        assert_eq!(s.group_tabs(&ids[1], &ids[2]).unwrap().id, g.id);
+        // A second group takes the next free colour.
+        let g2 = s.group_tabs(&ids[3], &ids[0]).unwrap();
+        assert_ne!(g2.id, g.id);
+        assert_eq!(g2.color.as_deref(), Some(GROUP_COLORS[1]));
+        assert!(s.group_tabs(&ids[3], &ids[3]).is_none());
+        // Move as a unit, then ungroup (the tabs stay pinned).
+        assert!(s.move_folder(&g2.id, 0));
+        let mut order: Vec<_> = s.folders.iter().map(|f| (f.order, f.id.clone())).collect();
+        order.sort();
+        assert_eq!(order[0].1, g2.id);
+        s.update_folder(&g.id, &serde_json::json!({ "collapsed": true, "name": "Reading" }));
+        s.save();
+        let r = Store::load(s.data_dir.clone());
+        let back = r.folders.iter().find(|f| f.id == g.id).unwrap();
+        assert_eq!((back.name.as_str(), back.collapsed, back.color.as_deref()), ("Reading", Some(true), Some(GROUP_COLORS[0])));
+        assert_eq!(r.tab(&ids[2]).unwrap().folder_id.as_deref(), Some(g.id.as_str()));
+        assert!(s.delete_folder(&g.id));
+        assert_eq!(s.tab(&ids[1]).unwrap().folder_id, None);
+        assert_eq!(s.tab(&ids[1]).unwrap().section(), Section::Pinned);
     }
 
     fn web_tabs(s: &mut Store, n: usize) -> Vec<String> {

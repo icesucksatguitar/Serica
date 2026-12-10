@@ -1419,6 +1419,8 @@ const sidebarActions = useMemo(
     updateFolder: browser.updateFolder,
     deleteFolder: browser.deleteFolder,
     moveTabToFolder: browser.moveTabToFolder,
+    groupTabs: (targetId: string, draggedId: string) => window.serica?.groupTabs?.(targetId, draggedId),
+    moveFolder: (folderId: string, toIndex: number) => window.serica?.moveFolder?.(folderId, toIndex),
     createSpace: handleCreateSpace,
     updateSpace: browser.updateSpace,
     deleteSpace: browser.deleteSpace,

@@ -316,6 +316,20 @@ pub async fn delete_folder(folder_id: String, app: State<'_, Shared>) -> R<Value
     Ok(if app.mutate(|s| s.delete_folder(&folder_id)) { ok() } else { err("not-found") })
 }
 
+/// Tab groups: `dragged_id` dropped and held on `target_id` (see Store::group_tabs).
+#[tauri::command]
+pub async fn group_tabs(target_id: String, dragged_id: String, app: State<'_, Shared>) -> R<Value> {
+    Ok(match app.mutate(|s| s.group_tabs(&target_id, &dragged_id)) {
+        Some(f) => json!({ "ok": true, "folder": f }),
+        None => err("not-found"),
+    })
+}
+
+#[tauri::command]
+pub async fn move_folder(folder_id: String, to_index: usize, app: State<'_, Shared>) -> R<Value> {
+    Ok(if app.mutate(|s| s.move_folder(&folder_id, to_index)) { ok() } else { err("not-found") })
+}
+
 #[tauri::command]
 pub async fn move_tab_to_folder(tab_id: String, folder_id: Option<String>, app: State<'_, Shared>) -> R<Value> {
     Ok(if app.mutate(|s| s.move_tab_to_folder(&tab_id, folder_id.as_deref())) { ok() } else { err("not-found") })

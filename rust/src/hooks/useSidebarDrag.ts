@@ -65,6 +65,30 @@ function outsideDrop(e: PointerEvent, item: SidebarItemRef, src: SidebarSource):
 
 /** How long an optimistic layout waits for a `state-update` after a successful commit. */
 const COMMIT_SETTLE_MS = 2000;
+/** Held this long over the middle of another tab, a dragged tab groups with it on release. */
+export const GROUP_HOLD_MS = 400;
+
+/**
+ * The tab a dragged tab would group with: another pinned or Today row under
+ * the pointer, in the middle half of its height (the edges still reorder).
+ */
+export function groupCandidate(row: { id: string; section: string | null; top: number; height: number } | null, y: number, draggedId: string, draggedKind: string): string | null {
+  if (!row || draggedKind === 'favorite' || row.id === draggedId || (row.section !== 'pinned' && row.section !== 'today')) return null;
+  const f = (y - row.top) / row.height;
+  return f > 0.25 && f < 0.75 ? row.id : null;
+}
+
+function rowAt(x: number, y: number, root: HTMLElement | null) {
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-sidebar-item]');
+  if (!el || !root?.contains(el)) return null;
+  const r = el.getBoundingClientRect();
+  return {
+    id: el.getAttribute('data-sidebar-id') ?? '',
+    section: el.closest('[data-sidebar-section]')?.getAttribute('data-sidebar-section') ?? null,
+    top: r.top,
+    height: r.height,
+  };
+}
 
 /** Same shape as Sidebar's `ExtraProps`. */
 type DragItemProps = Omit<React.HTMLAttributes<HTMLElement>, 'draggable'> & {
@@ -110,6 +134,8 @@ export interface SidebarDrag {
   spaceProps: (spaceId: string) => DragItemProps;
   /** The pinned folder the dragged item would land in (highlighted while dragging). */
   dropFolderId: string | null;
+  /** The tab the dragged tab will group with on release (held over it for GROUP_HOLD_MS). */
+  groupTargetId: string | null;
 }
 
 /** Drop target under the pointer; `undefined` keeps the previous target (pointer between targets). */
@@ -158,8 +184,28 @@ function pinnedTarget(el: Element, rows: HTMLElement[], x: number, y: number): D
   return { type: 'section', section: 'pinned', index: Math.max(0, index), folderId };
 }
 
-export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => unknown): SidebarDrag {
+export function useSidebarDrag(
+  state: SidebarSource,
+  moveTab: (op: MoveOp) => unknown,
+  onGroup?: (targetId: string, draggedId: string) => void,
+): SidebarDrag {
   const [session, setSession] = useState<DragSession | null>(null);
+  // Tab groups: the row held over, its timer, and the target once held long enough.
+  const [groupTargetId, setGroupTarget] = useState<string | null>(null);
+  const groupTargetRef = useRef<string | null>(null);
+  const holdRef = useRef<{ id: string | null; timer: number }>({ id: null, timer: 0 });
+  const onGroupRef = useRef(onGroup);
+  onGroupRef.current = onGroup;
+  const setGroupBoth = (id: string | null) => {
+    groupTargetRef.current = id;
+    setGroupTarget(id);
+  };
+  const holdOver = (id: string | null) => {
+    if (id === holdRef.current.id) return;
+    window.clearTimeout(holdRef.current.timer);
+    holdRef.current = { id, timer: id ? window.setTimeout(() => setGroupBoth(id), GROUP_HOLD_MS) : 0 };
+    setGroupBoth(null);
+  };
   const [committed, setCommitted] = useState<Committed | null>(null);
   const [ghost, setGhost] = useState<SidebarDragGhost | null>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
@@ -206,6 +252,7 @@ export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => un
     outsideRef.current = null;
     document.body.classList.remove('tab-drag-outside');
     pressRef.current = null;
+    holdOver(null);
     setSessionBoth(null);
     setGhost(null);
   }, []);
@@ -295,7 +342,10 @@ export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => un
       document.body.classList.toggle('tab-drag-outside', !!outside);
       const zone = outside ? null : pageDropAt(e.clientX, e.clientY, press.item, press.root, stateRef.current);
       if (zone?.left !== pageHintRef.current?.left || !zone !== !pageHintRef.current) setPageHint(zone);
-      const t = zone || outside ? null : targetAt(e.clientX, e.clientY, press.item.id, press.root);
+      const over = zone || outside ? null : groupCandidate(rowAt(e.clientX, e.clientY, press.root), e.clientY, press.item.id, press.item.kind);
+      holdOver(over);
+      // Over the middle of a tab the drop place stays put, so the rows don't shift under the pointer.
+      const t = zone || outside ? null : over ? undefined : targetAt(e.clientX, e.clientY, press.item.id, press.root);
       const next = t === undefined ? s : retargetDragSession(s, t);
       if (next !== sessionRef.current) setSessionBoth(next);
       if (ghostRef.current) {
@@ -315,6 +365,14 @@ export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => un
     window.setTimeout(() => {
       suppressClickRef.current = false;
     }, 0);
+    // Held on another tab: the two become a group (or the tab joins the other's).
+    const groupWith = groupTargetRef.current;
+    if (groupWith && pressRef.current) {
+      const dragged = pressRef.current.item.tab?.id ?? pressRef.current.item.id;
+      cancel();
+      onGroupRef.current?.(groupWith, dragged);
+      return;
+    }
     // Dropped outside the window: the tab moves into a window of its own.
     const outside = outsideRef.current;
     if (outside) {
@@ -381,7 +439,7 @@ export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => un
   const itemProps = useCallback(
     (item: SidebarItemRef): DragItemProps => {
       const isDragged = draggedId === item.id;
-      const indicator = isDragged && target?.type === 'section';
+      const indicator = isDragged && target?.type === 'section' && !groupTargetId;
       return {
         onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
           if (e.button !== 0 || e.pointerType === 'touch') return;
@@ -403,13 +461,13 @@ export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => un
         // Native image/link drags would steal the pointer stream.
         onDragStart: (e: React.DragEvent) => e.preventDefault(),
         draggable: false,
-        className: [isDragged ? 'nsb-dragging-item' : '', indicator ? 'nsb-drop-indicator' : '']
+        className: [isDragged ? 'nsb-dragging-item' : '', indicator ? 'nsb-drop-indicator' : '', groupTargetId === item.id ? 'nsb-group-target' : '']
           .filter(Boolean)
           .join(' ') || undefined,
         ...(indicator ? { 'data-drop-indicator': 'true' } : {}),
       };
     },
-    [attach, draggedId, target],
+    [attach, draggedId, target, groupTargetId],
   );
 
   const spaceProps = useCallback(
@@ -428,7 +486,8 @@ export function useSidebarDrag(state: SidebarSource, moveTab: (op: MoveOp) => un
     dragging: session !== null,
     draggedId,
     dropFolderId:
-      session && target?.type === 'section' && target.section === 'pinned' ? (target.folderId ?? null) : null,
+      session && target?.type === 'section' && target.section === 'pinned' && !groupTargetId ? (target.folderId ?? null) : null,
+    groupTargetId,
     target,
     ghost,
     ghostRef,
