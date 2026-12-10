@@ -206,6 +206,11 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsSection]);
+  // B6: the AI drawer never opens under the settings sheet (Settings > AI >
+  // Open drawer, Configure…, Ctrl+Shift+A): opening it closes settings.
+  useEffect(() => {
+    if (isMcpModalOpen) setSettingsSection(null);
+  }, [isMcpModalOpen]);
 
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isExtensionsOpen, setIsExtensionsOpen] = useState(false);
