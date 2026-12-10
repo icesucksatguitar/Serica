@@ -26,20 +26,14 @@ import {
 } from 'lucide-react';
 import { tauriBridge, type UpdateStatus } from '../../adapter/tauriBridge';
 import {
-  ACCENT_PRESETS,
   ARCHIVE_INTERVAL_OPTIONS,
   DEFAULT_SEARCH_QOL,
   SEARCH_ENGINES,
-  TEXT_SIZE_PX,
-  type AccentPreset,
   type ArchiveIntervalHours,
   type CloseTabFocus,
-  type InterfaceDensity,
   type SearchEngineId,
   type SearchQolSettings,
-  type SidebarPosition,
   type StartupBehavior,
-  textScaleToPx,
 } from '../../shared/settings';
 import { animate } from '../../ui/motion';
 import { reduceMotion } from '../../ui/tokens';
@@ -60,6 +54,7 @@ import type { PageSummaryMode, PreferredAi } from '../../shared/pageSummary';
 import { Changed, RowResetContext } from './Changed';
 import { ImportPanel } from './ImportPanel';
 import { PerformanceView } from './PerformanceView';
+import { AppearanceSection } from './AppearanceSection';
 import {
   SETTINGS_SECTIONS,
   type SettingsSectionId,
@@ -125,54 +120,6 @@ function siteFromInput(input: string): string | null {
   }
 }
 
-/**
- * Text size (B5). Saving it zooms the whole interface, this slider included,
- * so it is saved on release (the input's `change`), not on every move: the
- * value and the preview follow the pointer from local state meanwhile.
- */
-const TextSizeSlider: React.FC<{ textScale: number; onCommit: (textScale: number) => void }> = ({ textScale, onCommit }) => {
-  const savedPx = textScaleToPx(textScale);
-  const [px, setPx] = useState(savedPx);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const commitRef = useRef(onCommit);
-  commitRef.current = onCommit;
-  useEffect(() => setPx(savedPx), [savedPx]);
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    const onChange = () => commitRef.current(Number(el.value) / 16);
-    el.addEventListener('change', onChange);
-    return () => el.removeEventListener('change', onChange);
-  }, []);
-  const { min, max } = TEXT_SIZE_PX;
-  return (
-    <div className="set-scale-wrap">
-      <div className="set-scale" style={{ '--pct': `${((px - min) / (max - min)) * 100}%` } as React.CSSProperties}>
-        <span className="set-scale-a small" aria-hidden="true">A</span>
-        <div className="set-scale-track">
-          <input
-            ref={inputRef}
-            type="range"
-            className="set-scale-input"
-            min={min}
-            max={max}
-            step={1}
-            aria-label="Text size"
-            aria-valuetext={`${px} pixels`}
-            value={px}
-            onChange={(e) => setPx(Number(e.target.value))}
-          />
-        </div>
-        <span className="set-scale-a large" aria-hidden="true">A</span>
-        <output className="set-scale-value">{px} px</output>
-      </div>
-      {/* The interface is zoomed by the saved size, so scale against it to show the new size. */}
-      <div className="set-scale-preview" aria-hidden="true" style={{ fontSize: `${(13 * px) / savedPx}px` }}>
-        The quick brown fox
-      </div>
-    </div>
-  );
-};
 
 /** One icon per category, so every button in the rail reads the same. */
 const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
@@ -898,203 +845,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 Appearance
               </button>
             )}
-            {hasGroupMatch('appearance.theme', 'appearance.accent') && (
-            <div className="set-group">
-              <h2 className="set-group-title">Theme & color</h2>
-              {matchesRow('appearance.theme') && (
-                <div className="set-row" data-setting="appearance.theme">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Theme')}</div>
-                    <div className="set-row-desc">{H('Follows OS light/dark automatically or locks to a mode')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Segmented
-                      label="Theme mode"
-                      value={mode}
-                      options={[
-                        { value: 'auto', label: 'System' },
-                        { value: 'light', label: 'Light' },
-                        { value: 'dark', label: 'Dark' },
-                      ]}
-                      onChange={(m) => onSetMode(m)}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {matchesRow('appearance.accent') && (
-                <div className="set-row" data-setting="appearance.accent">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Accent color')}<Changed id="appearance.accent" label="Accent color" /></div>
-                    <div className="set-row-desc">{H('Used for focus rings, active controls, and selected states')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    {(() => {
-                      const key: AccentPreset = settings.accentPreset ?? 'cobalt';
-                      const custom = key === 'custom' && settings.accentCustom;
-                      return (
-                        <button
-                          type="button"
-                          className="set-btn set-accent-open"
-                          aria-haspopup="dialog"
-                          onClick={() => void window.serica?.openAccentWindow?.()}
-                        >
-                          <span
-                            className="set-accent-dot"
-                            style={{ background: custom || (key === 'custom' ? 'var(--accent)' : `var(--accent-preset-${key})`) }}
-                            aria-hidden="true"
-                          />
-                          <span>{custom ? custom.toUpperCase() : ACCENT_PRESETS[key].label}</span>
-                          <span className="set-accent-more">Change…</span>
-                        </button>
-                      );
-                    })()}
-                  </div>
-                </div>
-              )}
-
-            </div>
-            )}
-
-            {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.density', 'appearance.textScale') && (
-            <div className="set-group">
-              <h2 className="set-group-title">Chrome & layout</h2>
-              {matchesRow('appearance.topbar') && (
-                <div className="set-row" data-setting="appearance.topbar">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Top bar')}<Changed id="appearance.topbar" label="Top bar" /></div>
-                    <div className="set-row-desc">{H('Full, Slim (32px), or Hidden — cycle anytime with Ctrl+Shift+B')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Segmented
-                      label="Top bar mode"
-                      disabled={topTabs}
-                      value={settings.topBarMode ?? 'full'}
-                      options={[
-                        { value: 'full', label: 'Full' },
-                        { value: 'slim', label: 'Slim' },
-                        { value: 'hidden', label: 'Hidden' },
-                      ]}
-                      onChange={(topBarMode) => onUpdateSettings({ topBarMode })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {matchesRow('appearance.tabLayout') && (
-                <div className="set-row" data-setting="appearance.tabLayout">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Tabs placement')}<Changed id="appearance.tabLayout" label="Tabs placement" /></div>
-                    <div className="set-row-desc">{H('Docked sidebar or classic tab strip across the top')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Segmented
-                      label="Tabs placement"
-                      value={settings.tabLayout}
-                      options={[
-                        { value: 'sidebar', label: 'Sidebar' },
-                        { value: 'top', label: 'Across the top' },
-                      ]}
-                      onChange={(tabLayout) => onUpdateSettings({ tabLayout })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {matchesRow('appearance.sidebarSide') && (
-                <div className="set-row" data-setting="appearance.sidebarSide">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Sidebar position')}<Changed id="appearance.sidebarSide" label="Sidebar position" /></div>
-                    <div className="set-row-desc">{H('Choose which edge of the window holds the sidebar')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Segmented
-                      label="Sidebar position"
-                      disabled={topTabs}
-                      value={(settings.sidebarPosition ?? 'left') as SidebarPosition}
-                      options={[
-                        { value: 'left', label: 'Left' },
-                        { value: 'right', label: 'Right' },
-                      ]}
-                      onChange={(sidebarPosition) => onUpdateSettings({ sidebarPosition })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {matchesRow('appearance.density') && (
-                <div className="set-row" data-setting="appearance.density">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Interface density')}<Changed id="appearance.density" label="Interface density" /></div>
-                    <div className="set-row-desc">{H('Tighter rows and padding in Compact mode')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Segmented
-                      label="Interface density"
-                      value={(settings.interfaceDensity ?? 'comfortable') as InterfaceDensity}
-                      options={[
-                        { value: 'comfortable', label: 'Comfortable' },
-                        { value: 'compact', label: 'Compact' },
-                      ]}
-                      onChange={(interfaceDensity) => onUpdateSettings({ interfaceDensity })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {matchesRow('appearance.textScale') && (
-                <div className="set-row" data-setting="appearance.textScale">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Text size')}<Changed id="appearance.textScale" label="Text size" /></div>
-                    <div className="set-row-desc">
-                      {H('Interface and default page zoom')}
-                    </div>
-                  </div>
-                  <div className="set-row-control">
-                    <TextSizeSlider textScale={settings.textScale} onCommit={(textScale) => onUpdateSettings({ textScale })} />
-                  </div>
-                </div>
-              )}
-
-            </div>
-            )}
-
-            {hasGroupMatch('appearance.reduceMotion', 'appearance.sweep') && (
-            <div className="set-group">
-              <h2 className="set-group-title">Motion</h2>
-              {matchesRow('appearance.reduceMotion') && (
-                <div className="set-row" data-setting="appearance.reduceMotion">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Reduce motion')}<Changed id="appearance.reduceMotion" label="Reduce motion" /></div>
-                    <div className="set-row-desc">{H('Replaces spring motion and slides with quick opacity fades')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Switch
-                      checked={Boolean(settings.reduceMotion)}
-                      label="Reduce motion"
-                      onChange={(reduceMotion) => onUpdateSettings({ reduceMotion })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {matchesRow('appearance.sweep') && (
-                <div className="set-row" data-setting="appearance.sweep">
-                  <div className="set-row-text">
-                    <div className="set-row-label">{H('Highlight controls when settings opens')}<Changed id="appearance.sweep" label="Highlight controls when settings opens" /></div>
-                    <div className="set-row-desc">{H('A brief outline sweeps across the controls each time settings opens')}</div>
-                  </div>
-                  <div className="set-row-control">
-                    <Switch
-                      checked={settings.settingsSweep !== false}
-                      label="Highlight controls when settings opens"
-                      onChange={(settingsSweep) => onUpdateSettings({ settingsSweep })}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-            )}
+            <AppearanceSection
+              settings={settings}
+              onUpdateSettings={onUpdateSettings}
+              mode={mode}
+              onSetMode={onSetMode}
+              H={H}
+              matchesRow={matchesRow}
+              hasGroupMatch={hasGroupMatch}
+              isSearching={isSearching}
+            />
           </div>
         );
 

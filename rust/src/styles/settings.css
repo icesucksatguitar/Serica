@@ -1375,3 +1375,174 @@ html[data-theme='dark'] .act {
     opacity: 0;
   }
 }
+
+/* ==========================================================================
+   Appearance (§5): controls on the left, a live mini preview on the right.
+   The preview reads the same :root variables theme.ts writes.
+   ========================================================================== */
+.ap-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.ap-controls {
+  min-width: 0;
+}
+
+.ap-preview {
+  position: sticky;
+  top: var(--space-4);
+}
+
+@media (max-width: 1000px) {
+  .ap-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ap-preview {
+    position: static;
+    order: -1;
+    max-width: 320px;
+  }
+}
+
+.ap-pv-window {
+  position: relative;
+  display: flex;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-app);
+}
+
+/* The window's background, as in the shell, with the blur scaled to the preview. */
+.ap-pv-window::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
+  background-image: var(--app-bg, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(calc(var(--app-bg-blur, 0px) / 4)); /* allow-glass: background picture preview */
+}
+
+html[data-sidebar-side='right'] .ap-pv-window {
+  flex-direction: row-reverse;
+}
+
+.ap-pv-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 30%;
+  padding: var(--space-2) var(--space-1-5);
+  background: var(--bg-sidebar);
+}
+
+.ap-pv-space {
+  width: 50%;
+  height: 6px;
+  margin-bottom: var(--space-1);
+  border-radius: 3px;
+  background: var(--text-tertiary);
+}
+
+.ap-pv-tab {
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+}
+
+html[data-density='compact'] .ap-pv-tab {
+  height: 9px;
+}
+
+.ap-pv-tab.is-active {
+  background: var(--bg-selected);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.ap-pv-tab.short,
+.ap-pv-line.short {
+  width: 55%;
+}
+
+.ap-pv-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5);
+}
+
+.ap-pv-address {
+  align-self: center;
+  width: 60%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-input);
+}
+
+.ap-pv-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.ap-pv-line {
+  width: 80%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--text-secondary);
+  opacity: 0.55;
+}
+
+.ap-pv-line.wide {
+  width: 100%;
+  background: var(--text-primary);
+}
+
+.ap-pv-link {
+  width: 35%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.ap-pv-sheet {
+  position: absolute;
+  right: 8%;
+  bottom: 9%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  width: 42%;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.ap-pv-toggle {
+  width: 18px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.ap-pv-button {
+  align-self: flex-end;
+  width: 50%;
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+}
