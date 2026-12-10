@@ -372,6 +372,7 @@ export const tauriBridge = {
   onOnboardingFinished: (cb: (info?: { setup?: boolean }) => void) => on('serica:onboarding-finished', cb),
   /** Ctrl+Shift+A: ask about the page. */
   onOpenAsk: (cb: () => void) => on('serica:open-ask', cb),
+  onSummarizePage: (cb: () => void) => on('serica:summarize-page', cb),
 };
 
 export type ImportStage = 'reading' | 'bookmarks' | 'history' | 'passwords' | 'extensions' | 'done';
@@ -393,6 +394,8 @@ export interface PageText {
   title: string;
   url: string;
   selection: boolean;
+  /** The page has a password field (a sign-in or payment form). */
+  password: boolean;
   text: string;
   chars: number;
   truncated: boolean;

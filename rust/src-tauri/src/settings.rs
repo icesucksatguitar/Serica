@@ -266,6 +266,9 @@ impl BrowserSettings {
             ("customSearchShortcuts", Value::is_array),
             ("settingsSweep", Value::is_boolean),
             ("pinnedExtensions", Value::is_array),
+            ("preferredAi", Value::is_string),
+            ("preferredAiUrl", Value::is_string),
+            ("pageSummaryMode", Value::is_string),
         ];
         for (key, ok) in typed {
             if obj.get(*key).map(|v| !ok(v)).unwrap_or(false) {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Bot, Check, Cpu, ExternalLink, FileText, RefreshCw, Sparkles, Square, TriangleAlert, X } from 'lucide-react';
 import type { LocalAiChunk, LocalAiScan, LocalAiStart, LocalRuntimeStart, PageText } from '../adapter/tauriBridge';
 import { appIcon } from '../shared/appIcons';
+import { summaryPrompt, type PreferredAi } from '../shared/pageSummary';
 import { McpConnectCard } from './McpConnectCard';
 import { TabState } from '../types';
 import { layoutStore } from '../layout/store';
@@ -17,6 +18,13 @@ interface McpModalProps {
   initialTab?: McpTab;
   /** Unused: assistant pages share the active profile's storage in the Rust tab host. */
   partition?: string;
+  /** Settings › AI: the assistant shown, and the address of a custom one. */
+  preferredAi?: PreferredAi;
+  preferredAiUrl?: string;
+  onPreferredAi?: (id: PreferredAi) => void;
+  /** A page summary asked for (Ctrl+Shift+S, or a page load in automatic mode); taken once. */
+  summaryRequest?: { auto: boolean } | null;
+  onSummaryTaken?: () => void;
 }
 
 interface Assistant {
@@ -223,28 +231,27 @@ const RuntimeReport: React.FC<{ starting: boolean; result: LocalAiStart | null; 
  * real page), local models (Ollama, LM Studio), and the MCP endpoint that
  * lets agents use Serica. The width can be dragged from the left edge.
  */
-export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, onNavigate, initialTab }) => {
+export const McpModal: React.FC<McpModalProps> = ({
+  isOpen,
+  onClose,
+  activeTab,
+  onNavigate,
+  initialTab,
+  preferredAi = 'claude',
+  preferredAiUrl = '',
+  onPreferredAi,
+  summaryRequest,
+  onSummaryTaken,
+}) => {
   const [tab, setTab] = useState<McpTab>(initialTab || 'assistants');
   useEffect(() => {
     if (initialTab && isOpen) setTab(initialTab);
   }, [initialTab, isOpen]);
 
-  const [assistantId, setAssistantId] = useState(() => {
-    try {
-      return localStorage.getItem('serica_ai_assistant') || 'claude';
-    } catch {
-      return 'claude';
-    }
-  });
-  const assistant = ASSISTANTS.find((a) => a.id === assistantId) ?? ASSISTANTS[0];
-  const pickAssistant = (id: string) => {
-    setAssistantId(id);
-    try {
-      localStorage.setItem('serica_ai_assistant', id);
-    } catch {
-      // A private window: it only lasts this session.
-    }
-  };
+  const customHost = preferredAiUrl ? new URL(preferredAiUrl).hostname : '';
+  const choices: Assistant[] = customHost ? [...ASSISTANTS, { id: 'custom', name: customHost, url: preferredAiUrl, company: customHost }] : ASSISTANTS;
+  const assistant = choices.find((a) => a.id === preferredAi) ?? ASSISTANTS[0];
+  const pickAssistant = (id: string) => onPreferredAi?.(id as PreferredAi);
 
   // ---- Width: dragged from the left edge, remembered.
   const [width, setWidth] = useState(() => {
@@ -410,6 +417,56 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
   const [pageNote, setPageNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [addingPage, setAddingPage] = useState(false);
   useEffect(() => setPageNote(null), [assistant.id, activeTab?.id]);
+  // ---- Page summary (Settings › AI › Send page summary)
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const summarize = async (auto: boolean) => {
+    if (!isWebPage(activeTab)) {
+      if (!auto) setPageNote({ ok: false, text: 'Open a web page to summarize it.' });
+      return;
+    }
+    let p: PageText | undefined;
+    try {
+      p = await window.serica?.readPageText?.(activeTab!.id);
+    } catch (err) {
+      if (!auto) setPageNote({ ok: false, text: String(err) });
+      return;
+    }
+    if (!p || !alive.current) return;
+    if (auto && p.password) {
+      setPageNote({ ok: false, text: 'No automatic summary here: the page has a password field.' });
+      return;
+    }
+    if (preferredAi === 'ollama') {
+      setTab('local');
+      setIncludePage(true);
+      setInput(p.selection ? 'Summarize the text I selected on this page.' : 'Summarize this page.');
+      return;
+    }
+    setTab('assistants');
+    // The assistant's page may still be opening; its message box comes with it.
+    const prompt = summaryPrompt(p);
+    for (let i = 0; i < 30 && alive.current; i++) {
+      if (await window.serica?.assistantInsertText?.(prompt)) {
+        setPageNote({ ok: true, text: `Put a summary request for this page in ${assistant.name}'s message box. Nothing is sent until you send it there.` });
+        return;
+      }
+      await new Promise((r) => window.setTimeout(r, 500));
+    }
+    if (alive.current) setPageNote({ ok: false, text: `${assistant.name} has no message box open. Sign in to ${assistant.name} below, then press Ctrl+Shift+S again.` });
+  };
+  useEffect(() => {
+    if (!summaryRequest) return;
+    onSummaryTaken?.();
+    void summarize(summaryRequest.auto);
+    // Runs once per request: App clears it when taken.
+  }, [summaryRequest]);
+
   const addPage = async () => {
     if (!isWebPage(activeTab) || addingPage) return;
     setAddingPage(true);
@@ -464,7 +521,7 @@ export const McpModal: React.FC<McpModalProps> = ({ isOpen, onClose, activeTab, 
           <div className="ai-body ai-assistants">
             <div className="ai-toolbar">
               <div className="ai-logos" role="radiogroup" aria-label="Assistant">
-                {ASSISTANTS.map((a) => (
+                {choices.map((a) => (
                   <button
                     key={a.id}
                     type="button"

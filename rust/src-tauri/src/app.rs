@@ -71,6 +71,8 @@ pub enum Shortcut {
     OpenFile,
     /// Ask about the page (the AI panel).
     Ask,
+    /// Send the page to the preferred AI for a summary (Settings › AI).
+    Summarize,
 }
 
 pub struct App {
@@ -807,6 +809,7 @@ impl App {
             Shortcut::Home => ui_emit(h, "serica:site-action", serde_json::json!({ "action": "home", "source": "shortcut" })),
             Shortcut::History => ui_emit(h, "serica:open-history", ()),
             Shortcut::Ask => ui_emit(h, "serica:open-ask", ()),
+            Shortcut::Summarize => ui_emit(h, "serica:summarize-page", ()),
             Shortcut::Downloads => ui_emit(h, "serica:open-downloads", ()),
             Shortcut::Settings => ui_emit(h, "serica:open-settings", ()),
             Shortcut::Escape => ui_emit(h, "serica:escape-pressed", ()),

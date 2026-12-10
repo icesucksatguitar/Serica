@@ -186,3 +186,32 @@ test('§4.1/§4.3: new keys normalize', () => {
 });
 
 console.log(`\n${passed} passed`);
+
+import { autoSummaryAllowed, isBankingHost } from '../../src/shared/pageSummary';
+test('§4.5 AI settings default and normalize', () => {
+  const d = normalizeSettings({});
+  assert.equal(d.preferredAi, 'claude');
+  assert.equal(d.pageSummaryMode, 'click');
+  assert.equal(d.preferredAiUrl, '');
+  const n = normalizeSettings({ preferredAi: 'ollama', pageSummaryMode: 'auto', preferredAiUrl: 'https://chat.example.com/' });
+  assert.equal(n.preferredAi, 'ollama');
+  assert.equal(n.pageSummaryMode, 'auto');
+  assert.equal(n.preferredAiUrl, 'https://chat.example.com/');
+  const bad = normalizeSettings({ preferredAi: 'x', pageSummaryMode: 'always', preferredAiUrl: 'javascript:alert(1)' });
+  assert.equal(bad.preferredAi, 'claude');
+  assert.equal(bad.pageSummaryMode, 'click');
+  assert.equal(bad.preferredAiUrl, '');
+});
+
+test('§4.5 automatic summaries skip file, private and banking pages', () => {
+  assert.equal(autoSummaryAllowed('https://en.wikipedia.org/wiki/Tea', false), true);
+  assert.equal(autoSummaryAllowed('file:///C:/notes.txt', false), false);
+  assert.equal(autoSummaryAllowed('serica://settings', false), false);
+  assert.equal(autoSummaryAllowed('https://en.wikipedia.org/wiki/Tea', true), false);
+  for (const h of ['www.paypal.com', 'secure.chase.com', 'netbanking.hdfcbank.com', 'www.icicibank.com', 'online.bank.example', 'my-bank.de']) {
+    assert.equal(isBankingHost(h), true, h);
+  }
+  for (const h of ['en.wikipedia.org', 'github.com', 'news.ycombinator.com', 'banksy.co.uk']) {
+    assert.equal(isBankingHost(h), false, h);
+  }
+});

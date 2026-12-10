@@ -512,6 +512,7 @@ export interface SericaAPI {
   onPreviewUpdated?: (cb: (p: { tabId: string; url: string }) => void) => () => void;
   onAssistantReady?: (cb: () => void) => () => void;
   onOpenAsk?: (cb: () => void) => () => void;
+  onSummarizePage?: (cb: () => void) => () => void;
   [key: string]: any;
 }
 

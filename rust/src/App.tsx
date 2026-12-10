@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { blockedThisWeek } from './shared/shieldsWeek';
+import { PREFERRED_AIS, autoSummaryAllowed, type PreferredAi } from './shared/pageSummary';
 import { useBrowser } from './hooks/useBrowser';
 import { useProfiles } from './hooks/useProfiles';
 import { Sidebar } from './components/Sidebar';
@@ -743,6 +744,8 @@ export function App() {
 
   // MCP Initial Tab state
   const [mcpInitialTab, setMcpInitialTab] = useState<'assistants' | 'local' | 'tools'>('assistants');
+  // §4.5: a page summary for the AI panel to take (Ctrl+Shift+S, or a page load in automatic mode).
+  const [summaryRequest, setSummaryRequest] = useState<{ auto: boolean } | null>(null);
 
   // Media state change with dismissal memory to prevent unwanted popups
   const handleMediaStateChange = useCallback((newState: ActiveMediaState | null) => {
@@ -834,8 +837,37 @@ export function App() {
   // async Tauri listeners, and re-subscribing on every state update (page
   // title, favicon, blocked-tracker ticks) left gaps in which Ctrl+T and the
   // other shortcuts pressed inside a page were silently dropped.
-  const shortcutRef = useRef({ activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings, toggleSettings });
-  shortcutRef.current = { activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings, toggleSettings };
+  // §4.5 Send page summary: opens the AI panel (on the local model's tab for Ollama) and hands it the request.
+  const requestSummary = useCallback(() => {
+    if (settings.pageSummaryMode === 'off') return;
+    setMcpInitialTab(settings.preferredAi === 'ollama' ? 'local' : 'assistants');
+    setIsMcpModalOpen(true);
+    setSummaryRequest({ auto: false });
+  }, [settings.pageSummaryMode, settings.preferredAi]);
+  // Automatic mode: each finished page load while the panel is open, never for file:, private or banking pages.
+  const autoSummaryKey = useRef('');
+  useEffect(() => {
+    if (settings.pageSummaryMode !== 'auto' || !isMcpModalOpen || !activeTab || activeTab.isLoading) return;
+    if (!autoSummaryAllowed(activeTab.url, !!activeTab.private)) return;
+    const key = `${activeTab.id}|${activeTab.url}`;
+    if (autoSummaryKey.current === key) return;
+    autoSummaryKey.current = key;
+    setSummaryRequest({ auto: true });
+  }, [settings.pageSummaryMode, isMcpModalOpen, activeTab]);
+  // One-time move of the AI panel's old picked assistant (localStorage) into Settings › AI.
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    try {
+      const old = localStorage.getItem('serica_ai_assistant');
+      if (old === null) return;
+      localStorage.removeItem('serica_ai_assistant');
+      if ((PREFERRED_AIS as readonly string[]).includes(old) && old !== settings.preferredAi) updateSettings({ preferredAi: old as PreferredAi });
+    } catch {
+      // No localStorage (a private window): nothing was saved there to move.
+    }
+  }, [settingsLoaded, settings.preferredAi, updateSettings]);
+  const shortcutRef = useRef({ activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings, toggleSettings, requestSummary });
+  shortcutRef.current = { activeTabId: state.activeTabId, activeSpaceId: state.activeSpaceId, spaceSwitcherOrder, closeTab, handleSelectSpace, triggerThemeCrossFade, toggleSidebar, setSidebarExpanded, openCommandBar, openNewTabCommandBar, openSettings, toggleSettings, requestSummary };
   useEffect(() => {
     const handleOpenCommandBar = () => shortcutRef.current.openCommandBar();
     const handleCloseCommandBar = () => setIsCommandBarOpen(false);
@@ -882,6 +914,7 @@ export function App() {
       setMcpInitialTab('assistants');
       setIsMcpModalOpen((open) => !open);
     });
+    const unsubIpcSummarize = window.serica?.onSummarizePage?.(() => shortcutRef.current.requestSummary());
     const unsubIpcSpaceSwitched = window.serica?.onSpaceSwitched?.(() => {
       shortcutRef.current.triggerThemeCrossFade();
     });
@@ -943,6 +976,7 @@ export function App() {
       unsubIpcSettings?.();
       unsubIpcHistory?.();
       unsubIpcAsk?.();
+      unsubIpcSummarize?.();
       unsubIpcSpaceSwitched?.();
       window.removeEventListener('serica:open-settings', handleOpenSettingsEvent);
       window.removeEventListener('serica:open-mcp', handleOpenMcpEvent);
@@ -1104,6 +1138,10 @@ useEffect(() => {
       e.stopPropagation();
       e.stopImmediatePropagation();
       setIsCommandBarOpen((prev) => !prev);
+    } else if (matchesShortcut(e, 'summarize-page', cs)) {
+      e.preventDefault();
+      e.stopPropagation();
+      shortcutRef.current.requestSummary();
     } else if (matchesShortcut(e, 'ai-assistant', cs)) {
       e.preventDefault();
       e.stopPropagation();
@@ -2007,6 +2045,11 @@ return (
           onNavigate={navigate}
           initialTab={mcpInitialTab}
           partition={activeProfilePartition}
+          preferredAi={settings.preferredAi}
+          preferredAiUrl={settings.preferredAiUrl}
+          onPreferredAi={(preferredAi) => updateSettings({ preferredAi })}
+          summaryRequest={summaryRequest}
+          onSummaryTaken={() => setSummaryRequest(null)}
         />
       </Suspense>
     </Presence>

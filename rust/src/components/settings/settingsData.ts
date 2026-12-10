@@ -79,6 +79,8 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'privacy.tunnel', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Privacy tunnel (VPN / DoH)', description: 'Configure DNS over HTTPS, Tor, or custom proxy', keywords: 'vpn doh proxy tor kill switch' },
 
   { id: 'ai.panel', section: 'ai', sectionLabel: 'AI', title: 'AI assistant drawer', description: 'Open the prewarmed assistant drawer (Ctrl+Shift+A)', keywords: 'ai claude chatgpt assistant drawer' },
+  { id: 'ai.preferred', section: 'ai', sectionLabel: 'AI', title: 'Preferred AI', description: 'The assistant the AI panel opens and page summaries go to', keywords: 'ai claude chatgpt gemini perplexity ollama custom preferred assistant' },
+  { id: 'ai.summary', section: 'ai', sectionLabel: 'AI', title: 'Send page summary', description: 'Off, on Ctrl+Shift+S, or automatically on page load', keywords: 'ai summary summarize page automatic ctrl shift s' },
   { id: 'ai.mcp', section: 'ai', sectionLabel: 'AI', title: 'Local MCP server', description: 'Let local agents connect over loopback with a token', keywords: 'mcp server token local agents' },
 
   { id: 'extensions.list', section: 'extensions', sectionLabel: 'Extensions', title: 'Installed extensions', description: 'Turn extensions on or off and pin them to the top bar', keywords: 'extensions add-ons pin top bar toolbar chrome web store' },
@@ -199,6 +201,8 @@ export const ROW_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
   'privacy.thirdPartyCookies': ['blockThirdPartyCookies'],
   'privacy.clearCookiesOnExit': ['clearCookiesOnExit', 'cookieKeepSites'],
   'ai.mcp': ['mcpServerEnabled'],
+  'ai.preferred': ['preferredAi', 'preferredAiUrl'],
+  'ai.summary': ['pageSummaryMode'],
   'extensions.list': ['pinnedExtensions'],
   'performance.memorySaver': ['zenSleepEnabled'],
   'performance.sleepAfter': ['tabSleepMinutes'],

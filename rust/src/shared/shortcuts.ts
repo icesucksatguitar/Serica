@@ -17,6 +17,7 @@ export const SHORTCUT_DEFS: readonly ShortcutDef[] = Object.freeze([
   { id: 'history', label: 'Open history', defaultCombo: 'Ctrl+H' },
   { id: 'downloads', label: 'Open downloads', defaultCombo: 'Ctrl+J' },
   { id: 'ai-assistant', label: 'Toggle AI assistant', defaultCombo: 'Ctrl+Shift+A' },
+  { id: 'summarize-page', label: 'Summarize page with AI', defaultCombo: 'Ctrl+Shift+S' },
   { id: 'find', label: 'Find in page', defaultCombo: 'Ctrl+F' },
   { id: 'reload', label: 'Reload page', defaultCombo: 'Ctrl+R' },
   { id: 'open-file', label: 'Open local file', defaultCombo: 'Ctrl+O' },

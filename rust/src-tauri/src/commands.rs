@@ -1429,8 +1429,9 @@ const PAGE_TEXT_MAX: usize = 24_000;
 /// the body), without the menus inside it.
 const PAGE_TEXT_JS: &str = r#"(() => { try {
   const sel = String(getSelection() || '').trim();
+  const password = !!document.querySelector('input[type=password]');
   const clean = (t) => t.replace(/[ \t ]+/g, ' ').replace(/\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  if (sel.length > 40) return { title: document.title, url: location.href, selection: true, text: clean(sel) };
+  if (sel.length > 40) return { title: document.title, url: location.href, selection: true, password, text: clean(sel) };
   // The article: the element holding most of the page's paragraph text.
   const score = new Map();
   let all = 0;
@@ -1452,7 +1453,7 @@ const PAGE_TEXT_JS: &str = r#"(() => { try {
   }
   const h1 = document.querySelector('h1');
   const heading = h1 && !root.contains(h1) ? h1.innerText.trim() + '\n\n' : '';
-  return { title: document.title, url: location.href, selection: false, text: clean(heading + text) };
+  return { title: document.title, url: location.href, selection: false, password, text: clean(heading + text) };
 } catch (e) { return null; } })()"#;
 
 /// Reads the text of a tab (the active one by default). Pages that are not
@@ -1492,6 +1493,8 @@ pub async fn page_text(app: &Shared, tab_id: Option<String>, allow_private: bool
         "title": v["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(&tab.title),
         "url": v["url"].as_str().unwrap_or(&tab.url),
         "selection": v["selection"].as_bool().unwrap_or(false),
+        // A sign-in or payment form: automatic summaries leave it alone.
+        "password": v["password"].as_bool().unwrap_or(false),
         "text": kept,
         "chars": total,
         "truncated": total > PAGE_TEXT_MAX,

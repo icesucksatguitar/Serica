@@ -129,6 +129,7 @@ fn shortcut_for(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Shortcut>
             0x54 if shift => Some(Shortcut::ReopenTab), // T
             0x4E if shift => Some(Shortcut::NewPrivateTab), // N
             0x41 if shift => Some(Shortcut::Ask),           // A
+            0x53 if shift => Some(Shortcut::Summarize),     // S (before Ctrl+S below)
             0x42 if shift => Some(Shortcut::CycleTopBar),   // B: full, slim, hidden
             0x54 => Some(Shortcut::NewTab),
             0x4C | 0x4B => Some(Shortcut::OpenCommandBar), // L, K
@@ -2123,6 +2124,7 @@ mod tests {
         assert!(shortcut_for(0x41, true, false, false).is_none()); // Ctrl+A stays with the page
         assert!(matches!(shortcut_for(0x4F, true, false, false), Some(Shortcut::OpenFile)));
         assert!(matches!(shortcut_for(0x41, true, true, false), Some(Shortcut::Ask)));
+        assert!(matches!(shortcut_for(0x53, true, true, false), Some(Shortcut::Summarize)));
         assert!(shortcut_for(0x41, true, false, false).is_none(), "Ctrl+A stays select-all");
         assert!(shortcut_for(0x54, false, false, false).is_none());
     }

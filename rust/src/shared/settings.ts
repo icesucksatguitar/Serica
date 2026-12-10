@@ -1,3 +1,4 @@
+import { PREFERRED_AIS, type PageSummaryMode, type PreferredAi } from './pageSummary';
 import { normalizePinnedTools, type ToolKey } from './tools';
 // Pure browser-settings rules shared by the main process and the renderer.
 // No Electron import: the renderer imports this module too (Vite resolves it), and tests run it directly.
@@ -242,6 +243,12 @@ export interface BrowserSettings {
   settingsSweep: boolean;
   /** Extension ids pinned to the top bar, in their order there. */
   pinnedExtensions: string[];
+  /** Settings › AI: the assistant the AI panel opens and page summaries go to. */
+  preferredAi: PreferredAi;
+  /** The assistant's address when preferredAi is 'custom' (http(s) only). */
+  preferredAiUrl: string;
+  /** Send page summary: never, on Ctrl+Shift+S / the panel's button, or on each page load. */
+  pageSummaryMode: PageSummaryMode;
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
 }
 
@@ -613,6 +620,9 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   uiScale: DEFAULT_UI_SCALE,
   settingsSweep: true,
   pinnedExtensions: [] as string[],
+  preferredAi: 'claude' as PreferredAi,
+  preferredAiUrl: '',
+  pageSummaryMode: 'click' as PageSummaryMode,
 });
 
 /** The setup screen this build shows to anyone who hasn't completed it. */
@@ -861,5 +871,8 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     pinnedExtensions: Array.isArray(source.pinnedExtensions)
       ? [...new Set(source.pinnedExtensions.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64))]
       : [],
+    preferredAi: (PREFERRED_AIS as readonly unknown[]).includes(source.preferredAi) ? (source.preferredAi as PreferredAi) : 'claude',
+    preferredAiUrl: typeof source.preferredAiUrl === 'string' && /^https?:\/\/[^\s]+$/i.test(source.preferredAiUrl.trim()) ? source.preferredAiUrl.trim() : '',
+    pageSummaryMode: source.pageSummaryMode === 'off' || source.pageSummaryMode === 'auto' ? source.pageSummaryMode : 'click',
   };
 }

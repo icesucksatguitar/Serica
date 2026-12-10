@@ -56,6 +56,7 @@ import { PERMISSION_COPY } from '../PermissionPrompt';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { claudeDesktopConfig } from '../McpConnectCard';
+import type { PageSummaryMode, PreferredAi } from '../../shared/pageSummary';
 import { Changed, RowResetContext } from './Changed';
 import { ImportPanel } from './ImportPanel';
 import { PerformanceView } from './PerformanceView';
@@ -236,6 +237,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   // AI MCP status
   const [mcpStatus, setMcpStatus] = useState<{ enabled: boolean; running: boolean; port: number; url: string; token: string; error?: string | null } | null>(null);
   const [mcpCopied, setMcpCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [customAiError, setCustomAiError] = useState<string | null>(null);
+  const saveCustomAiUrl = (raw: string) => {
+    const v = raw.trim();
+    if (v && !/^https?:\/\/[^\s]+$/i.test(v)) {
+      setCustomAiError('Use an address that starts with https://');
+      return;
+    }
+    setCustomAiError(null);
+    if (v !== settings.preferredAiUrl) onUpdateSettings({ preferredAiUrl: v });
+  };
 
   // Shortcuts rebinding
   const [shortcutFilter, setShortcutFilter] = useState('');
@@ -1524,6 +1535,80 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                     <button type="button" className="set-btn" onClick={() => toolActions?.ai?.()}>
                       Open drawer
                     </button>
+                  </div>
+                </div>
+              )}
+
+              {matchesRow('ai.preferred') && (
+                <div className="set-row" data-setting="ai.preferred">
+                  <div className="set-row-text">
+                    <div className="set-row-label">{H('Preferred AI')}<Changed id="ai.preferred" label="Preferred AI" /></div>
+                    <div className="set-row-desc">{H('The assistant the AI panel opens and page summaries go to')}</div>
+                  </div>
+                  <div className="set-row-control">
+                    <select
+                      className="set-select"
+                      aria-label="Preferred AI"
+                      value={settings.preferredAi}
+                      onChange={(e) => onUpdateSettings({ preferredAi: e.target.value as PreferredAi })}
+                    >
+                      <option value="claude">Claude</option>
+                      <option value="chatgpt">ChatGPT</option>
+                      <option value="gemini">Gemini</option>
+                      <option value="deepseek">DeepSeek</option>
+                      <option value="perplexity">Perplexity</option>
+                      <option value="custom">Custom URL</option>
+                      <option value="ollama">Ollama (on this computer)</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+              {matchesRow('ai.preferred') && settings.preferredAi === 'custom' && (
+                <div className="set-row" data-setting="ai.preferredUrl">
+                  <div className="set-row-text">
+                    <div className="set-row-label">Custom assistant address</div>
+                    <div className="set-row-desc">
+                      {customAiError ?? (settings.preferredAiUrl ? 'Opens in the AI panel, signed in as you' : 'An https:// address; until one is set, the panel opens Claude')}
+                    </div>
+                  </div>
+                  <div className="set-row-control">
+                    <input
+                      type="url"
+                      className="set-input"
+                      aria-label="Custom assistant address"
+                      placeholder="https://chat.example.com"
+                      defaultValue={settings.preferredAiUrl}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveCustomAiUrl(e.currentTarget.value);
+                      }}
+                      onBlur={(e) => saveCustomAiUrl(e.currentTarget.value)}
+                    />
+                  </div>
+                </div>
+              )}
+              {matchesRow('ai.summary') && (
+                <div className="set-row" data-setting="ai.summary">
+                  <div className="set-row-text">
+                    <div className="set-row-label">{H('Send page summary')}<Changed id="ai.summary" label="Send page summary" /></div>
+                    <div className="set-row-desc">
+                      {H(
+                        settings.pageSummaryMode === 'auto'
+                          ? 'Each page you load while the AI panel is open; never files, private tabs, banks or pages with a password field'
+                          : 'Puts the page (up to about 6,000 tokens) in the AI\'s message box; nothing is sent until you send it',
+                      )}
+                    </div>
+                  </div>
+                  <div className="set-row-control">
+                    <select
+                      className="set-select"
+                      aria-label="Send page summary"
+                      value={settings.pageSummaryMode}
+                      onChange={(e) => onUpdateSettings({ pageSummaryMode: e.target.value as PageSummaryMode })}
+                    >
+                      <option value="off">Off</option>
+                      <option value="click">On Ctrl+Shift+S</option>
+                      <option value="auto">Automatically on page load</option>
+                    </select>
                   </div>
                 </div>
               )}
