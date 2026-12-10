@@ -55,7 +55,7 @@ Use `127.0.0.1`, not `localhost`: the server listens on IPv4 only, and some clie
 | `get_status` | | Active space and tab, tab count, whether Shields is on |
 | `get_shields_stats` | | What Shields has blocked |
 | `sleep_inactive_tabs` | | Puts background tabs to sleep |
-| `media_control` | `action`, `tabId?`, `value?` | play, pause, toggle, mute, unmute, seek, volume |
+| `media_control` | `action`, `tabId?`, `value?` | play, pause, toggle, next, previous, mute, unmute, seek, volume |
 
 Only `http(s)` URLs can be opened or navigated to: no `file:`, `data:` or Serica's own pages.
 

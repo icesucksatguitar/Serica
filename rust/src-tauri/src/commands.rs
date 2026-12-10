@@ -793,13 +793,8 @@ pub async fn get_media_state(tab_id: String, app: State<'_, Shared>) -> R<Option
 pub async fn media_control(tab_id: String, action: String, value: Option<f64>, app: State<'_, Shared>) -> R<()> {
     let Some(wv) = TabHost::webview(app.inner(), &tab_id) else { return Ok(()) };
     let js = match (action.as_str(), value) {
-        ("play", _) => crate::tabhost::media_action_js("m.play();"),
-        ("pause", _) => crate::tabhost::media_action_js("m.pause();"),
-        ("toggle", _) => crate::tabhost::media_action_js("if (m.paused) m.play(); else m.pause();"),
         ("pip", _) => crate::tabhost::pip_enter_js(),
         ("exit-pip", _) => crate::tabhost::PIP_EXIT_JS.to_string(),
-        ("seek", Some(v)) if v.is_finite() => crate::tabhost::media_action_js(&format!("m.currentTime = {};", v.max(0.0))),
-        ("volume", Some(v)) if v.is_finite() => crate::tabhost::media_action_js(&format!("m.muted = false; m.volume = {};", v.clamp(0.0, 1.0))),
         ("mute", _) => {
             #[cfg(windows)]
             crate::webview_win::set_muted(&wv, true);
@@ -810,7 +805,7 @@ pub async fn media_control(tab_id: String, action: String, value: Option<f64>, a
             crate::webview_win::set_muted(&wv, false);
             return Ok(());
         }
-        _ => return Err("unknown media action".into()),
+        (a, v) => crate::tabhost::media_control_js(a, v).ok_or("unknown media action")?,
     };
     #[cfg(windows)]
     crate::webview_win::media_eval(&wv, tab_id, js, true, |_| {});

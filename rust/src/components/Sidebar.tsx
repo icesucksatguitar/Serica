@@ -1,5 +1,6 @@
 import { SpaceEditor } from './SpaceEditor';
 import { SidebarLibrary } from './SidebarLibrary';
+import { SidebarMedia } from './SidebarMedia';
 import { isFreshTab, noteTabs } from '../utils/freshTabs';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1676,6 +1677,14 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             {renderPane(nextId, 'next', nextView)}
           </div>
         </div>
+        <SidebarMedia
+          tabs={state.tabs}
+          shown={shown}
+          onSelectTab={(id) => {
+            if (autoHide) keptFocusRef.current = true;
+            actions.selectTab(id, autoHide ? { keepUiFocus: true } : undefined);
+          }}
+        />
         {/* The foot: the Library, the space dots, and a new space. */}
         <div className="nsb-foot">
           <button type="button" className={`nsb-foot-btn${libraryOpen ? ' active' : ''}`} title="Open Library" aria-label="Library" aria-pressed={libraryOpen} onClick={() => void openLibrary(!libraryOpen)}>

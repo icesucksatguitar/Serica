@@ -323,7 +323,17 @@ export interface SericaAPI {
   pageMenuSelect?: (id: number, pick: { command?: number; custom?: number; refocus?: boolean }) => Promise<void>;
   onHtmlFullscreen?: (cb: (isFullscreen: boolean) => void) => () => void;
   onPageDialog?: (cb: (d: PageDialogRequest) => void) => () => void;
-  getMediaState?: (tabId: string) => Promise<Omit<ActiveMediaState, 'tabId' | 'url'> | null>;
+  getMediaState?: (tabId: string) => Promise<
+    | (Omit<ActiveMediaState, 'tabId' | 'url'> & {
+        /** The page's Media Session: what it says is playing, and whether it has a next/previous track. */
+        title?: string;
+        artist?: string;
+        artwork?: string;
+        hasNext?: boolean;
+        hasPrevious?: boolean;
+      })
+    | null
+  >;
   openDevtools?: () => Promise<void>;
   historySuggest?: (text: string, limit?: number) => Promise<HistoryEntry[]>;
   getShieldsInfo?: () => Promise<{ engine: string; lists: string[]; lastUpdated: number | null; updating: boolean; lastError: string | null }>;

@@ -18,7 +18,7 @@ fn tools() -> Value {
           "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &[]) },
         { "name": "get_shields_stats", "description": "Serica Shields statistics.", "inputSchema": obj(json!({}), &[]) },
         { "name": "sleep_inactive_tabs", "description": "Put inactive tabs to sleep to free memory.", "inputSchema": obj(json!({}), &[]) },
-        { "name": "media_control", "description": "Control media in a tab: play, pause, toggle, mute, unmute, seek, volume.",
+        { "name": "media_control", "description": "Control media in a tab: play, pause, toggle, next, previous, mute, unmute, seek, volume.",
           "inputSchema": obj(json!({ "action": { "type": "string" }, "tabId": { "type": "string" }, "value": { "type": "number" } }), &["action"]) },
     ])
 }

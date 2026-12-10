@@ -676,3 +676,134 @@
 .lib-rail-menu.add {
   bottom: 56px;
 }
+
+/* §4.4 Media: each playing tab above the foot. */
+.nsb-media {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+  margin-top: auto;
+  padding: 6px 2px 0;
+}
+.nsb-media + .nsb-foot {
+  margin-top: 0;
+}
+.nsb-media-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--bg-hover);
+}
+.nsb-media-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nsb-media-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-selected);
+}
+.nsb-media-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nsb-media-art img.fav {
+  width: 16px;
+  height: 16px;
+}
+.nsb-media-art img.badge {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.nsb-media-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nsb-media-title,
+.nsb-media-by {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nsb-media-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.nsb-media-text:hover .nsb-media-title {
+  text-decoration: underline;
+}
+.nsb-media-by {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.nsb-media-ctl {
+  display: flex;
+  flex: none;
+}
+.nsb-media-ctl button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.nsb-media-ctl button:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-selected);
+}
+.nsb-media-ctl button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nsb-media-ctl button:focus-visible,
+.nsb-media-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.nsb-media-seek {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+.nsb-media-seek input {
+  flex: 1;
+  min-width: 0;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--accent);
+}

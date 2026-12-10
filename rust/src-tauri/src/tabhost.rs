@@ -224,6 +224,44 @@ pub const PIP_EXIT_JS: &str = r#"(() => {
   return true;
 })()"#;
 
+/// Keeps the page's own Media Session handlers (play, pause, next/previous
+/// track) where the sidebar's media controls can call them (`__sericaMS`).
+/// Every frame: players are often embedded from another site.
+pub const MEDIA_SESSION_SCRIPT: &str = r#"(() => {
+  const ms = navigator.mediaSession;
+  if (!ms || window.__sericaMS) return;
+  const handlers = {};
+  Object.defineProperty(window, '__sericaMS', { value: handlers });
+  const set = ms.setActionHandler.bind(ms);
+  ms.setActionHandler = (action, fn) => {
+    handlers[action] = fn || undefined;
+    return set(action, fn);
+  };
+})()"#;
+
+/// Calls the page's Media Session handler for `action` (inside a
+/// `media_action_js` body); `fallback` runs when there is none or it throws.
+fn session_or(action: &str, fallback: &str) -> String {
+    format!("{{ const f = window.__sericaMS && window.__sericaMS['{action}']; let done = false; if (f) {{ try {{ f({{ action: '{action}' }}); done = true; }} catch (e) {{}} }} if (!done) {{ {fallback} }} }}")
+}
+
+/// Script for a media control action, or None for an unknown action.
+/// Play and pause go through the page's Media Session handlers when it set
+/// them (its player then keeps its own state), else the element itself.
+pub fn media_control_js(action: &str, value: Option<f64>) -> Option<String> {
+    Some(match (action, value) {
+        ("play", _) => media_action_js(&session_or("play", "m.play();")),
+        ("pause", _) => media_action_js(&session_or("pause", "m.pause();")),
+        ("toggle", _) => media_action_js(&format!("if (m.paused) {} else {}", session_or("play", "m.play();"), session_or("pause", "m.pause();"))),
+        // No next track without the page's own handler: false lets other frames try.
+        ("next", _) => media_action_js("const f = window.__sericaMS && window.__sericaMS.nexttrack; if (!f) return false; f({ action: 'nexttrack' });"),
+        ("previous", _) => media_action_js(&session_or("previoustrack", "m.currentTime = 0;")),
+        ("seek", Some(v)) if v.is_finite() => media_action_js(&format!("m.currentTime = {};", v.max(0.0))),
+        ("volume", Some(v)) if v.is_finite() => media_action_js(&format!("m.muted = false; m.volume = {};", v.clamp(0.0, 1.0))),
+        _ => return None,
+    })
+}
+
 /// The playing (or last played) media element's state for the mini player
 /// bar, or null when this document has none.
 pub fn media_state_js() -> String {
@@ -233,11 +271,19 @@ pub fn media_state_js() -> String {
   const els = __sericaMedia();
   const m = els.find((e) => !e.paused && !e.ended) || els.find((e) => e.currentTime > 0) || null;
   if (!m) return null;
+  // What the page says is playing (Media Session), for the sidebar's media section.
+  const __sericaMeta = () => {{
+    const md = navigator.mediaSession && navigator.mediaSession.metadata;
+    const art = md && md.artwork && md.artwork.length ? String(md.artwork[md.artwork.length - 1].src || '') : '';
+    const h = window.__sericaMS || {{}};
+    return {{ title: (md && md.title) || '', artist: (md && md.artist) || '', artwork: /^(https?|data):/i.test(art) ? art.slice(0, 4096) : '',
+             hasNext: !!h.nexttrack, hasPrevious: !!h.previoustrack }};
+  }};
   const d = m.duration;
   const live = d === Infinity || isNaN(d);
   return {{ hasVideo: m.tagName === 'VIDEO', isPlaying: !m.paused && !m.ended, currentTime: m.currentTime || 0,
            duration: live ? 0 : (d || 0), volume: m.muted ? 0 : (m.volume ?? 1), tabTitle: (window.top === window ? document.title : '') || 'Media',
-           inPip: !!document.pictureInPictureElement }};
+           inPip: !!document.pictureInPictureElement, ...__sericaMeta() }};
 }})()"#
     )
 }
@@ -720,7 +766,8 @@ impl TabHost {
             .initialization_script(&with_ipc_secret(SWIPE_SCRIPT, &label_for_secret))
             .initialization_script(&with_ipc_secret(PINCH_SCRIPT, &label_for_secret))
             .initialization_script(PDF_DARK_SCRIPT)
-            .initialization_script_for_all_frames(crate::extensions::POPUP_FRAME_SCRIPT);
+            .initialization_script_for_all_frames(crate::extensions::POPUP_FRAME_SCRIPT)
+            .initialization_script_for_all_frames(MEDIA_SESSION_SCRIPT);
         if self.net.1 {
             b = b.initialization_script_for_all_frames(crate::vpn::WEBRTC_GUARD_JS);
         }
@@ -1700,7 +1747,20 @@ impl TabHost {
 
 #[cfg(test)]
 mod tests {
-    use super::is_media_site;
+    use super::{is_media_site, media_control_js};
+
+    #[test]
+    fn media_controls_prefer_the_pages_session_handlers() {
+        let next = media_control_js("next", None).unwrap();
+        assert!(next.contains("nexttrack") && next.contains("return false"), "no fallback for next: other frames try");
+        let prev = media_control_js("previous", None).unwrap();
+        assert!(prev.contains("previoustrack") && prev.contains("m.currentTime = 0"));
+        let toggle = media_control_js("toggle", None).unwrap();
+        assert!(toggle.contains("'play'") && toggle.contains("m.pause();"));
+        assert!(media_control_js("seek", Some(f64::NAN)).is_none());
+        assert!(media_control_js("seek", Some(-3.0)).unwrap().contains("m.currentTime = 0;"));
+        assert!(media_control_js("bogus", None).is_none());
+    }
 
     #[test]
     fn recognizes_media_sites_and_excludes_general_pages() {
