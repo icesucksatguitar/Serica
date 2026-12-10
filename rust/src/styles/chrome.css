@@ -19,8 +19,8 @@
 
 :root {
   --topbar-control-h: 28px;
-  --absorb-in: 320ms cubic-bezier(0.32, 0.72, 0, 1); /* the sidebar's slide in */
-  --absorb-out: 240ms cubic-bezier(0.4, 0, 0.2, 1); /* and out */
+  --absorb-in: 320ms var(--ease-out); /* the sidebar's slide in */
+  --absorb-out: 240ms var(--ease-out); /* and out */
 }
 
 /* ---- Uniform Search-inspired top chrome sizes across New Tab and websites ---- */
@@ -87,7 +87,7 @@
   border-bottom: 0;
   /* Slides aside for the sidebar (transform only, so it stays on the
      compositor); its far end leaves the window. */
-  transition: transform var(--absorb-out), opacity 180ms ease;
+  transition: transform var(--absorb-out), opacity 180ms var(--ease-out);
 }
 
 html.sidebar-covering .floating-top-chrome-capsule {
@@ -98,7 +98,7 @@ html.sidebar-covering .floating-top-chrome-capsule.on-webpage::before {
   /* The sidebar's width is measured from the window's edge; the bar starts
      where the page does. */
   transform: translate3d(max(0px, calc(var(--sidebar-cover, 0px) - var(--bar-inset-l, 0px))), 0, 0);
-  transition: transform var(--absorb-in), opacity 180ms ease;
+  transition: transform var(--absorb-in), opacity 180ms var(--ease-out);
 }
 
 .floating-top-chrome-capsule .macos-window-controls-cluster {

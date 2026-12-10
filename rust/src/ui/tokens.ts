@@ -4,13 +4,21 @@
 
 export const duration = {
   instant: 80,
-  fast: 140,
+  fast: 120,
   base: 200,
   slow: 320,
 } as const;
 
+/** The curves as numbers, for code that drives motion itself (native regions). */
+export const bezier = {
+  out: [0.2, 0.8, 0.2, 1],
+  in: [0.7, 0, 0.84, 0],
+  inout: [0.65, 0, 0.35, 1],
+  spring: [0.34, 1.3, 0.64, 1],
+} as const;
+
 export const easing = {
-  out: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  out: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   in: 'cubic-bezier(0.7, 0, 0.84, 0)',
   inout: 'cubic-bezier(0.65, 0, 0.35, 1)',
   spring: 'cubic-bezier(0.34, 1.3, 0.64, 1)',

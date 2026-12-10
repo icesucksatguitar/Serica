@@ -368,7 +368,7 @@
 
   --letter-spacing: -0.01em;
 
-  --ease-arc: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-arc: var(--ease-out);
   --transition-fast: 0.16s var(--ease-arc);
   --transition-base: 0.24s var(--ease-arc);
 
@@ -772,7 +772,7 @@ button:hover:not(:disabled) .pixel-art-icon,
 }
 
 .arc-tabs-dropdown-trigger .arc-dropdown-chevron {
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.22s var(--ease-out);
 }
 
 .arc-tabs-dropdown-trigger.open .arc-dropdown-chevron {
@@ -817,7 +817,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   cursor: pointer;
   padding: 3px 6px;
   border-radius: var(--radius-xs);
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
 }
 
 .arc-tabs-title-trigger-btn:hover {
@@ -924,7 +924,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   border-radius: 16px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
   cursor: pointer;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, background-color 0.2s ease;
+  transition: transform 0.2s var(--ease-out), border-color 0.2s var(--ease-out), background-color 0.2s var(--ease-out);
   user-select: none;
   opacity: 1;
 }
@@ -1045,7 +1045,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   align-items: center;
   justify-content: center;
   opacity: 0;
-  transition: opacity 0.15s ease, background-color 0.15s ease;
+  transition: opacity 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
 }
 
 .arc-macos-tab-card:hover .arc-macos-tab-close {
@@ -1131,7 +1131,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   cursor: pointer;
   margin: 0 auto;
   width: fit-content;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
 }
 
 .arc-stack-toggle-pill:hover {
@@ -1187,7 +1187,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   gap: 3px;
   padding: 2px 6px;
   border-radius: var(--radius-xs);
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
 }
 
 .arc-group-collapse-btn:hover {
@@ -1254,7 +1254,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   justify-content: center;
   position: relative;
   z-index: 2;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s var(--ease-out);
 }
 
 .arc-slider-tick-dot {
@@ -1262,7 +1262,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   height: 6px;
   border-radius: 50%;
   opacity: 0.6;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .arc-slider-tick:hover .arc-slider-tick-dot,
@@ -1316,7 +1316,7 @@ button:hover:not(:disabled) .pixel-art-icon,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
 }
 
 .arc-add-space-btn:hover {
@@ -1593,7 +1593,7 @@ webview,
 }
 
 .homescreen-center-content.visible {
-  animation: searchPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: searchPopIn 0.22s var(--ease-out);
 }
 
 @keyframes searchPopIn {
@@ -1823,7 +1823,7 @@ webview,
   white-space: nowrap;
   pointer-events: none;
   box-shadow: var(--shadow-md);
-  animation: tooltipIn 0.15s ease-out;
+  animation: tooltipIn 0.15s var(--ease-out);
 }
 
 .workspace-slider-tooltip::after {
@@ -1914,7 +1914,7 @@ webview,
   background-color: rgba(0, 0, 0, 0.25);
   z-index: 10050;
   --app-region: no-drag;
-  animation: backdropFade 0.2s ease-out;
+  animation: backdropFade 0.2s var(--ease-out);
 }
 
 .mcp-drawer-overlay.floating-backdrop {
@@ -1953,7 +1953,7 @@ webview,
   min-width: 360px;
   min-height: 400px;
   opacity: 1;
-  animation: drawerSlideInRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: drawerSlideInRight 0.28s var(--ease-out) forwards;
 }
 
 .mcp-drawer * {
@@ -2149,7 +2149,7 @@ webview,
   align-items: center;
   justify-content: center;
   opacity: 0.5;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.15s var(--ease-out);
   z-index: 10;
 }
 
@@ -2239,7 +2239,7 @@ webview,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
   position: relative;
 }
 
@@ -2289,7 +2289,7 @@ webview,
   background: rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.25s var(--ease-out);
   pointer-events: none;
   z-index: 1;
 }
@@ -2317,7 +2317,7 @@ webview,
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
-  transition: color 0.18s ease;
+  transition: color 0.18s var(--ease-out);
   border-radius: 7px;
 }
 
@@ -2523,7 +2523,7 @@ webview,
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out), opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
   margin-left: auto;
 }
 
@@ -2740,7 +2740,7 @@ webview,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s var(--ease-out);
 }
 
 [data-theme="light"] .local-chat-send-btn {
@@ -3068,7 +3068,7 @@ webview,
   align-items: flex-start;
   justify-content: center;
   padding-top: 15vh;
-  animation: backdropFade 0.15s ease-out;
+  animation: backdropFade 0.15s var(--ease-out);
 }
 
 .command-palette-card {
@@ -3190,7 +3190,7 @@ input:focus-visible {
   color: var(--theme-fg, #F2F2F3);
   letter-spacing: -0.01em;
   cursor: pointer;
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
   user-select: none;
   pointer-events: auto !important;
   --app-region: no-drag !important;
@@ -3217,7 +3217,7 @@ input:focus-visible {
   height: 2px;
   border-radius: 2px;
   background: linear-gradient(90deg, transparent, var(--theme-accent, #60a5fa), transparent);
-  animation: sericaPillLoading 1.15s ease-in-out infinite;
+  animation: sericaPillLoading 1.15s var(--ease-inout) infinite;
   pointer-events: none;
 }
 
@@ -3284,7 +3284,7 @@ input:focus-visible {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s var(--ease-out), color 0.14s var(--ease-out);
 }
 
 .url-pill-action-btn:hover {
@@ -3348,7 +3348,7 @@ input:focus-visible {
   height: 28px;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.28);
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .hairline-marker.active {
@@ -3378,7 +3378,7 @@ input:focus-visible {
   z-index: 110;
   background: rgba(0, 0, 0, 0.35);
   pointer-events: auto;
-  animation: fadeInBackdrop 0.18s ease;
+  animation: fadeInBackdrop 0.18s var(--ease-out);
 }
 
 @keyframes fadeInBackdrop {
@@ -3460,7 +3460,7 @@ input:focus-visible {
   font-weight: 500;
   cursor: pointer;
   outline: none;
-  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out), opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
   box-shadow: var(--shadow-sm);
   user-select: none;
 }
@@ -3468,7 +3468,7 @@ input:focus-visible {
 .deck-new-tab-btn svg {
   flex-shrink: 0;
   stroke: currentColor;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-out);
 }
 
 .deck-new-tab-btn:hover {
@@ -3529,7 +3529,7 @@ input:focus-visible {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
 }
 
 .deck-action-btn:hover {
@@ -3549,7 +3549,7 @@ input:focus-visible {
   justify-content: center;
   cursor: pointer;
   border-radius: 8px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
 }
 
 .deck-close-btn:hover {
@@ -3584,7 +3584,7 @@ input:focus-visible {
   position: relative;
   box-sizing: border-box;
   flex-shrink: 0;
-  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out), opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
 }
 
 .pinned-tab-square:hover,
@@ -3682,8 +3682,8 @@ input:focus-visible {
   cursor: pointer;
   flex-shrink: 0;
   position: relative;
-  animation: cardCascadeSpring 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  animation: cardCascadeSpring 0.35s var(--ease-out) backwards;
+  transition: transform 0.22s var(--ease-out), border-color 0.2s var(--ease-out);
 }
 
 .mini-window-card:hover,
@@ -3834,7 +3834,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
 }
 
 .mini-win-close-btn:hover {
@@ -4192,7 +4192,7 @@ input:focus-visible {
   font-weight: 500;
   cursor: pointer;
   z-index: 2;
-  transition: color 0.2s ease;
+  transition: color 0.2s var(--ease-out);
   user-select: none;
 }
 
@@ -4248,7 +4248,7 @@ input:focus-visible {
   background: none;
   border: none;
   cursor: pointer;
-  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: opacity 0.15s var(--ease-out), background 0.15s var(--ease-out), color 0.15s var(--ease-out);
   flex-shrink: 0;
 }
 
@@ -4313,7 +4313,7 @@ input:focus-visible {
   font-size: 12px;
   color: #F2F2F3;
   z-index: 200;
-  animation: floatIn 0.25s ease-out;
+  animation: floatIn 0.25s var(--ease-out);
 }
 
 .undo-action-btn {
@@ -4353,7 +4353,7 @@ input:focus-visible {
   color: #F2F2F3;
   font-size: 12px;
   z-index: 10400;
-  animation: floatIn 0.25s ease-out;
+  animation: floatIn 0.25s var(--ease-out);
 }
 
 .auth-handoff-body {
@@ -4471,7 +4471,7 @@ input:focus-visible {
   color: #F2F2F3;
   font-size: 12px;
   z-index: 10400;
-  animation: floatIn 0.25s ease-out;
+  animation: floatIn 0.25s var(--ease-out);
 }
 
 .password-prompt-icon {
@@ -4617,7 +4617,7 @@ input:focus-visible {
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
   overflow: hidden;
-  animation: scaleInCmd 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: scaleInCmd 0.16s var(--ease-out);
 }
 
 @keyframes scaleInCmd {
@@ -4727,7 +4727,7 @@ input:focus-visible {
   color: #F2F2F3;
   cursor: pointer;
   position: relative;
-  transition: background 0.12s ease;
+  transition: background 0.12s var(--ease-out);
 }
 
 .cmd-result-item.selected {
@@ -4915,7 +4915,7 @@ input:focus-visible {
   border-radius: 16px 16px 0 0;
   background: linear-gradient(180deg, #1b1b22 0%, #131317 100%);
   transform-origin: bottom;
-  animation: flipTopAnim 0.3s cubic-bezier(0.45, 0, 0.55, 1) forwards;
+  animation: flipTopAnim 0.3s var(--ease-inout) forwards;
   z-index: 5;
 }
 
@@ -4925,7 +4925,7 @@ input:focus-visible {
   border-radius: 0 0 16px 16px;
   background: linear-gradient(180deg, #111115 0%, #17171d 100%);
   transform-origin: top;
-  animation: flipBottomAnim 0.3s 0.25s cubic-bezier(0.45, 0, 0.55, 1) forwards;
+  animation: flipBottomAnim 0.3s 0.25s var(--ease-inout) forwards;
   transform: rotateX(90deg);
   z-index: 5;
 }
@@ -5109,7 +5109,7 @@ input:focus-visible {
   gap: 8px;
   cursor: pointer;
   width: 76px;
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .newtab-shortcut-card:hover {
@@ -5126,7 +5126,7 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .newtab-shortcut-card:hover .shortcut-card-icon-wrap {
@@ -5140,7 +5140,7 @@ input:focus-visible {
   font-weight: 500;
   color: #94a3b8;
   white-space: nowrap;
-  transition: color 0.15s ease;
+  transition: color 0.15s var(--ease-out);
 }
 
 .newtab-shortcut-card:hover .shortcut-card-title {
@@ -5209,7 +5209,7 @@ input:focus-visible {
   font-weight: 500;
   color: var(--theme-fg-muted);
   cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out), opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
 }
 
 .tab-group-card:hover,
@@ -5276,19 +5276,19 @@ input:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   html.space-theme-transitioning {
     transition:
-      --theme-c1 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-c2 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-c3 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-backdrop-c1 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-backdrop-c2 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-backdrop-c3 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --glow-c1 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --glow-c2 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --glow-c3 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --glow-c4 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-bg-canvas 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-fg 480ms cubic-bezier(0.4, 0, 0.2, 1),
-      --theme-surface 480ms cubic-bezier(0.4, 0, 0.2, 1);
+      --theme-c1 480ms var(--ease-out),
+      --theme-c2 480ms var(--ease-out),
+      --theme-c3 480ms var(--ease-out),
+      --theme-backdrop-c1 480ms var(--ease-out),
+      --theme-backdrop-c2 480ms var(--ease-out),
+      --theme-backdrop-c3 480ms var(--ease-out),
+      --glow-c1 480ms var(--ease-out),
+      --glow-c2 480ms var(--ease-out),
+      --glow-c3 480ms var(--ease-out),
+      --glow-c4 480ms var(--ease-out),
+      --theme-bg-canvas 480ms var(--ease-out),
+      --theme-fg 480ms var(--ease-out),
+      --theme-surface 480ms var(--ease-out);
   }
 
   html.space-theme-transitioning .floating-top-chrome-capsule.on-webpage,
@@ -5296,7 +5296,7 @@ html.space-theme-transitioning .minimal-pill-btn,
 html.space-theme-transitioning .minimal-icon-btn,
 html.space-theme-transitioning .top-floating-url-pill,
 html.space-theme-transitioning .macos-tabs-toggle-pill {
-    transition: border-color 480ms ease, opacity 480ms ease;
+    transition: border-color 480ms var(--ease-out), opacity 480ms var(--ease-out);
   }
 }
 
@@ -5358,7 +5358,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   gap: 10px;
   z-index: 10000;
   pointer-events: none;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, background-color 200ms ease;
+  transition: transform 0.22s var(--ease-out), opacity 0.18s var(--ease-out), background-color 200ms var(--ease-out);
 }
 
 .floating-top-chrome-capsule.autohidden {
@@ -5402,11 +5402,11 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
    The background, border and text colors animate over 200 ms (R20.3, decision A5). */
 .floating-top-chrome-capsule.on-webpage {
   transition:
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.18s ease,
-    background-color 200ms ease,
-    border-color 200ms ease,
-    color 200ms ease;
+    transform 0.22s var(--ease-out),
+    opacity 0.18s var(--ease-out),
+    background-color 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    color 200ms var(--ease-out);
 }
 
 .floating-top-chrome-capsule.on-webpage.topbar-tinted,
@@ -5570,7 +5570,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   gap: 4px;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out), opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
   flex-shrink: 0;
 }
 
@@ -5641,7 +5641,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
 }
 
 .assistant-action-chip:hover {
@@ -5696,7 +5696,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   font-weight: 450;
   cursor: pointer;
   margin-top: 14px;
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .homescreen-reveal-affordance:hover {
@@ -5829,7 +5829,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   line-height: 1;
   color: #71717A;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), opacity 0.15s var(--ease-out), transform 0.15s var(--ease-out);
   user-select: none;
   padding: 0 6px;
   border-radius: 6px;
@@ -5886,7 +5886,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
 }
 
 .proper-add-space-btn:hover,
@@ -6032,7 +6032,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
 }
 
 .proper-slider-thumb.dragging {
-  transition: transform 0.1s ease;
+  transition: transform 0.1s var(--ease-out);
 }
 
 .proper-slider-thumb:active {
@@ -6131,11 +6131,11 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
    TAB CONTAINER FADE-OUT EXIT ANIMATION
    ========================================================================== */
 .notification-tabs-deck.deck-anim-open {
-  animation: notificationDeckFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: notificationDeckFadeIn 0.28s var(--ease-out) forwards;
 }
 
 .notification-tabs-deck.deck-anim-closing {
-  animation: notificationDeckFadeOut 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: notificationDeckFadeOut 0.26s var(--ease-out) forwards;
   pointer-events: none;
 }
 
@@ -6220,7 +6220,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+  transition: background 0.14s var(--ease-out), color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), transform 0.1s var(--ease-out);
   --app-region: no-drag !important;
 }
 
@@ -6259,7 +6259,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   justify-content: center;
   padding: 0;
   position: relative;
-  transition: filter 0.15s ease, transform 0.1s ease;
+  transition: filter 0.15s var(--ease-out), transform 0.1s var(--ease-out);
   --app-region: no-drag;
 }
 
@@ -6285,7 +6285,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   color: rgba(0, 0, 0, 0.65);
   line-height: 1;
   pointer-events: none;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.12s var(--ease-out);
 }
 
 .macos-traffic-lights:hover .traffic-glyph {
@@ -6317,7 +6317,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   font-weight: 500;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out), color 0.18s var(--ease-out), opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
   --app-region: no-drag;
 }
 
@@ -6412,9 +6412,9 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   left: var(--app-sidebar-width, 0px);
   width: auto;
   transition:
-    top 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    height 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    left 180ms ease;
+    top 0.18s var(--ease-out),
+    height 0.18s var(--ease-out),
+    left 180ms var(--ease-out);
 }
 
 /* Left edge hover trigger for hairlines on active web pages */
@@ -6439,7 +6439,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   z-index: 136;
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity 0.22s ease, transform 0.22s ease;
+  transition: opacity 0.22s var(--ease-out), transform 0.22s var(--ease-out);
 }
 
 .notification-hairlines-container.on-webpage {
@@ -6460,7 +6460,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   height: 24px;
   border-radius: 0 3px 3px 0;
   background: rgba(255, 255, 255, 0.22);
-  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .tab-hairline-marker.active {
@@ -6494,12 +6494,12 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   inset: 0;
   z-index: 124;
   background: rgba(0, 0, 0, 0.22);
-  animation: fadeInBackdrop 0.2s ease forwards;
+  animation: fadeInBackdrop 0.2s var(--ease-out) forwards;
   pointer-events: auto;
 }
 
 .notification-tabs-backdrop.closing {
-  animation: fadeOutBackdrop 0.22s ease forwards;
+  animation: fadeOutBackdrop 0.22s var(--ease-out) forwards;
   pointer-events: none;
 }
 
@@ -6624,7 +6624,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.14s ease, opacity 0.14s ease;
+  transition: background 0.14s var(--ease-out), opacity 0.14s var(--ease-out);
 }
 
 .find-bar-btn:hover:not(:disabled) {
@@ -6656,7 +6656,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   color: var(--theme-fg, var(--text-primary));
   box-shadow: var(--shadow-popover);
   pointer-events: none;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
 }
 
 .swipe-nav-indicator.back {
@@ -6714,7 +6714,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   align-items: center;
   justify-content: center;
   padding: 32px;
-  animation: settings-overlay-fade 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: settings-overlay-fade 0.2s var(--ease-out);
 }
 
 @keyframes settings-overlay-fade {
@@ -6742,7 +6742,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   border: 1px solid var(--border-strong);
   border-radius: 18px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  animation: settings-card-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: settings-card-pop 0.22s var(--ease-out);
   --app-region: no-drag;
 }
 
@@ -7680,7 +7680,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   cursor: grab;
   padding: 0;
   touch-action: none;
-  transition: transform 0.12s ease;
+  transition: transform 0.12s var(--ease-out);
 }
 
 .theme-wheel-dot:active {
@@ -7945,7 +7945,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--bg-input);
-  transition: border-color 0.14s ease, background 0.14s ease;
+  transition: border-color 0.14s var(--ease-out), background 0.14s var(--ease-out);
 }
 
 .theme-custom-preset-item:hover {
@@ -8025,7 +8025,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   border: 1px solid var(--border-strong);
   cursor: pointer;
   position: relative;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
 }
 
 .theme-preset-swatch:hover {
@@ -8216,7 +8216,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   color: var(--theme-fg, var(--text-main));
   border: 1px solid var(--border-subtle);
   cursor: pointer;
-  transition: opacity 0.14s ease, border-color 0.14s ease;
+  transition: opacity 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
 }
 
 .history-clear-chip:hover:not(:disabled) {
@@ -8280,7 +8280,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out);
 }
 
 .history-row:hover,
@@ -8361,7 +8361,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   display: flex;
   gap: 4px;
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity 0.12s var(--ease-out);
 }
 
 .history-row:hover .history-row-actions,
@@ -8717,7 +8717,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   color: var(--theme-fg, var(--text-main));
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.14s ease, transform 0.14s ease;
+  transition: border-color 0.14s var(--ease-out), transform 0.14s var(--ease-out);
 }
 
 .extensions-store-cta:hover {
@@ -8789,7 +8789,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-input);
-  transition: opacity 0.14s ease;
+  transition: opacity 0.14s var(--ease-out);
 }
 
 .extension-row.disabled .extension-icon-wrap,
@@ -8872,7 +8872,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   inset: 0;
   border-radius: 999px;
   background-color: var(--border-strong, rgba(127, 127, 127, 0.4));
-  transition: background-color 0.16s ease;
+  transition: background-color 0.16s var(--ease-out);
   pointer-events: none;
 }
 
@@ -8886,7 +8886,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  transition: transform 0.16s ease;
+  transition: transform 0.16s var(--ease-out);
 }
 
 /* A fixed "on" color: some themes use a white accent, which would hide the white knob. */
@@ -8968,7 +8968,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   padding: 8px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out);
 }
 
 .download-row:hover,
@@ -9043,7 +9043,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 .download-progress.indeterminate .download-progress-fill {
   width: 35%;
   transition: none;
-  animation: download-indeterminate 1.2s ease-in-out infinite;
+  animation: download-indeterminate 1.2s var(--ease-inout) infinite;
 }
 
 @keyframes download-indeterminate {
@@ -9286,7 +9286,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   font: inherit;
   font-size: 11px;
   cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
 }
 
 .media-popout-target:hover,
@@ -9345,7 +9345,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   font-weight: 600;
   cursor: pointer;
   opacity: 0.6;
-  transition: background-color 0.14s ease, opacity 0.14s ease;
+  transition: background-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out);
 }
 
 .ttab-space:hover {
@@ -9401,7 +9401,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   cursor: pointer;
   outline: none;
   opacity: 0.72;
-  transition: background-color 0.14s ease, opacity 0.14s ease;
+  transition: background-color 0.14s var(--ease-out), opacity 0.14s var(--ease-out);
 }
 
 .ttab:hover,
@@ -9460,7 +9460,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   color: var(--theme-fg);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s ease, background-color 0.12s ease;
+  transition: opacity 0.12s var(--ease-out), background-color 0.12s var(--ease-out);
 }
 
 .ttab:hover .ttab-close,
@@ -9538,10 +9538,10 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   opacity: 0;
   pointer-events: none;
   transition:
-    width 340ms cubic-bezier(0.32, 0.72, 0, 1),
-    margin-right 340ms cubic-bezier(0.32, 0.72, 0, 1),
-    padding 340ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 220ms ease;
+    width 340ms var(--ease-out),
+    margin-right 340ms var(--ease-out),
+    padding 340ms var(--ease-out),
+    opacity 220ms var(--ease-out);
 }
 
 .tools-tray.open .tools-tray-items {
@@ -9559,8 +9559,8 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   opacity: 0;
   transform: translateX(14px) scale(0.86);
   transition:
-    transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 200ms ease,
+    transform 320ms var(--ease-out),
+    opacity 200ms var(--ease-out),
     background var(--transition-fast),
     border-color var(--transition-fast);
   /* Nearest the button first when opening. */
@@ -9591,7 +9591,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 }
 
 .tools-menu-glyph {
-  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 340ms var(--ease-out);
 }
 
 /* The chevron points where the tools come out, then turns to tuck them back. */
@@ -9603,7 +9603,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   .tools-tray-items,
   .tools-tray-btn,
   .tools-menu-glyph {
-    transition: opacity 120ms ease;
+    transition: opacity 120ms var(--ease-out);
     transition-delay: 0ms;
   }
 }
@@ -9642,14 +9642,14 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   gap: 10px;
   font-size: 12.5px;
   z-index: 10050;
-  transition: transform var(--dur-slow, 260ms) var(--spring-snap, cubic-bezier(0.32, 0.72, 0, 1)), opacity var(--dur-base, 180ms) var(--ease-out, ease-out);
+  transition: transform var(--dur-slow, 260ms) var(--spring-snap, var(--ease-out)), opacity var(--dur-base, 180ms) var(--ease-out, var(--ease-out));
 }
 
 .presence[data-state='closed'] > .update-notice {
   /* Scale only: it stays inside the area cut out of the page for it. */
   transform: scale(0.97);
   opacity: 0;
-  transition: transform var(--dur-exit, 140ms) var(--ease-in, ease-in), opacity var(--dur-exit, 140ms) var(--ease-in, ease-in);
+  transition: transform var(--dur-exit, 140ms) var(--ease-in, var(--ease-in)), opacity var(--dur-exit, 140ms) var(--ease-in, var(--ease-in));
 }
 
 .update-notice-head {
@@ -9717,7 +9717,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   font-size: 12.5px;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color var(--dur-fast, 120ms) ease, opacity var(--dur-fast, 120ms) ease;
+  transition: background-color var(--dur-fast, 120ms) var(--ease-out), opacity var(--dur-fast, 120ms) var(--ease-out);
 }
 
 .update-notice-primary {
@@ -9802,7 +9802,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   color: #F2F2F3;
   font-size: 12px;
   z-index: 10401;
-  animation: floatIn 0.25s ease-out;
+  animation: floatIn 0.25s var(--ease-out);
 }
 
 .whats-new-head {
@@ -9856,7 +9856,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   place-items: center;
   padding: 16px;
   background: rgba(0, 0, 0, 0);
-  transition: background 0.18s ease;
+  transition: background 0.18s var(--ease-out);
 }
 .page-dialog-scrim.visible {
   background: rgba(0, 0, 0, 0.32);
@@ -9871,7 +9871,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.2);
   opacity: 0;
   transform: translateY(6px) scale(0.985);
-  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity 0.16s var(--ease-out), transform 0.2s var(--ease-out);
 }
 .page-dialog-scrim.visible .page-dialog {
   opacity: 1;
@@ -9957,7 +9957,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: opacity 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  transition: opacity 0.15s var(--ease-out), background 0.15s var(--ease-out), transform 0.1s var(--ease-out);
 }
 .page-dialog-btn:active {
   transform: scale(0.98);
@@ -10147,7 +10147,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
    (see hooks/useTopBarAutoHide). */
 .floating-top-chrome-capsule.on-webpage.topbar-autohide {
   transform: translate3d(0, calc(-1 * var(--topbar-h, 30px) - 2px), 0) !important;
-  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1), background-color 200ms ease, border-color 200ms ease, color 200ms ease !important;
+  transition: transform 200ms var(--ease-out), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out), color 200ms var(--ease-out) !important;
   will-change: transform;
 }
 
@@ -10285,7 +10285,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   background: transparent;
   color: var(--theme-fg-muted, var(--text-muted));
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
 }
 
 .cookie-site-delete:hover {
@@ -10326,7 +10326,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
 .topbar-style-flat .minimal-top-right-cluster > .minimal-icon-btn {
   color: var(--tb-icon);
   border-radius: 6px;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s var(--ease-out), color 0.14s var(--ease-out);
 }
 
 .topbar-style-flat .site-nav-btn:hover:not(:disabled),
@@ -10421,7 +10421,7 @@ html[data-reduced-effects="on"] .pinned-notification-card {
   height: 18px;
   border-radius: 5px;
   opacity: 0;
-  transition: opacity 0.16s ease, background 0.14s ease, color 0.14s ease;
+  transition: opacity 0.16s var(--ease-out), background 0.14s var(--ease-out), color 0.14s var(--ease-out);
 }
 
 .topbar-style-flat .top-floating-url-pill:hover .url-pill-action-btn,

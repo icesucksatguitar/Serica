@@ -547,7 +547,7 @@
   grid-template-rows: minmax(0, 1fr) 40px;
   column-gap: 8px;
   padding: 4px 8px 8px;
-  animation: lib-open 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: lib-open 360ms var(--ease-out) both;
 }
 @keyframes lib-open {
   from {
@@ -567,7 +567,7 @@
   width: 100%;
   padding: 10px 4px 9px;
   border-radius: 10px;
-  animation: lib-tab-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: lib-tab-in 420ms var(--ease-out) both;
 }
 .lib-tab:nth-child(1) { animation-delay: 40ms; }
 .lib-tab:nth-child(2) { animation-delay: 70ms; }
@@ -582,7 +582,7 @@
   }
 }
 .lib-tab > svg {
-  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 260ms var(--ease-out);
 }
 .lib-tab.on > svg {
   transform: translate3d(0, -1px, 0) scale(1.08);
@@ -592,7 +592,7 @@
   grid-column: 2;
   padding: 0;
   gap: 10px;
-  animation: lib-main-in 420ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+  animation: lib-main-in 420ms var(--ease-out) 60ms both;
 }
 @keyframes lib-main-in {
   from {
@@ -606,7 +606,7 @@
 .lib-list {
   margin: 0 -4px;
   padding: 0 4px;
-  animation: lib-swap 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: lib-swap 240ms var(--ease-out) both;
 }
 @keyframes lib-swap {
   from {

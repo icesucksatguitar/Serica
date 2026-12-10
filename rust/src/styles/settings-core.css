@@ -215,7 +215,7 @@ html[data-reduced-effects='on'] .settings-scrim.settings2-overlay {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
   z-index: 3;
 }
 

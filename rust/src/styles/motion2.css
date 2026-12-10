@@ -97,8 +97,8 @@ textarea {
    blur of the whole window behind it: a full-window backdrop blur has to be
    recomputed every frame of the entrance, which is what made them stutter. */
 :root {
-  --panel-enter: 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  --panel-exit: 140ms cubic-bezier(0.4, 0, 1, 1);
+  --panel-enter: 220ms var(--ease-out);
+  --panel-exit: 140ms var(--ease-in);
 }
 .modal-overlay,
 .settings2-overlay,
@@ -109,7 +109,7 @@ textarea {
   background-color: rgba(20, 20, 26, 0.16);
 }
 .presence :is(.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet) {
-  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform var(--panel-enter);
+  transition: opacity 160ms var(--ease-out), transform var(--panel-enter);
   will-change: auto;
 }
 @starting-style {

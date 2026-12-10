@@ -1,7 +1,7 @@
 // Tests for telling a new trackpad swipe from the inertia of the last one.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { feedTail, startTail } from '../../src/utils/spaceSwipe';
+import { cubicBezier, easeOut, feedTail, startTail } from '../../src/utils/spaceSwipe';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => {
@@ -44,6 +44,17 @@ test('a swipe back is seen, small jitter the other way is not', () => {
   assert.equal(run([...decay(30), -1, -2, -1, 1]), -1);
   const at = run([...decay(30).slice(0, 6), -10, -20, -26]);
   assert.ok(at >= 0, 'reversal restarts');
+});
+
+test('cubicBezier follows CSS curves', () => {
+  const linear = cubicBezier(0, 0, 1, 1);
+  for (const p of [0, 0.25, 0.5, 0.9, 1]) assert.ok(Math.abs(linear(p) - p) < 1e-4);
+  // CSS 'ease' is cubic-bezier(0.25, 0.1, 0.25, 1); halfway it is at 0.8024.
+  assert.ok(Math.abs(cubicBezier(0.25, 0.1, 0.25, 1)(0.5) - 0.8024) < 1e-3);
+  assert.equal(easeOut(0), 0);
+  assert.ok(Math.abs(easeOut(1) - 1) < 1e-9);
+  assert.equal(easeOut(-1), 0);
+  for (let p = 0.1; p < 1; p += 0.1) assert.ok(easeOut(p) >= easeOut(p - 0.1), 'never goes back');
 });
 
 console.log(`\n${passed} passed`);

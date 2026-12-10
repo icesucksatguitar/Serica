@@ -90,7 +90,7 @@
   display: flex;
   gap: 2px;
   opacity: 0;
-  transition: opacity var(--dur-fast) ease;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .nsb:hover .nsb-header-actions,
@@ -110,7 +110,7 @@
   background: transparent;
   color: var(--ui-fg-muted);
   cursor: pointer;
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .nsb-icon-btn:hover {
@@ -132,7 +132,7 @@
   border-radius: calc(9px * var(--sb));
   border: 1px solid var(--ui-line);
   background: transparent;
-  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
 .nsb-fav:hover,
@@ -193,7 +193,7 @@
   color: var(--ui-fg-faint);
   opacity: 0;
   cursor: pointer;
-  transition: opacity var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
 .nsb-pinned-section-header:hover .nsb-folder-add-btn,
@@ -222,7 +222,7 @@
 
 .nsb-tab {
   color: var(--ui-fg-muted);
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .nsb-tab:hover,

@@ -8,13 +8,14 @@
 
 import { useEffect } from 'react';
 import { layoutStore } from './store';
+import { bezier } from '../ui/tokens';
 
 let last = '';
 let covered = '';
 
 /** The closing slide (sidebar.css: .nsb.autohide.hidden). */
 const SLIDE_OUT_MS = 240;
-const SLIDE_OUT_EASE: [number, number, number, number] = [0.4, 0, 0.2, 1];
+const SLIDE_OUT_EASE = [...bezier.out] as [number, number, number, number];
 
 function apply(force = false) {
   const api = window.serica;

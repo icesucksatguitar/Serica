@@ -10,7 +10,7 @@
   overflow: hidden;
   pointer-events: none;
   background: #000000;
-  transition: opacity 900ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 900ms var(--ease-out);
 }
 .glow.dim {
   opacity: 0.5;
@@ -24,7 +24,7 @@
   scale: 0.02;
   opacity: 0;
   will-change: scale, opacity;
-  animation: glow-rise 2600ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: glow-rise 2600ms var(--ease-out) forwards;
 }
 /* Edge: deep cobalt into electric indigo. */
 .glow-a {
@@ -44,7 +44,7 @@
 }
 .glow .glow-b {
   animation:
-    glow-rise 2600ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards,
+    glow-rise 2600ms var(--ease-out) 80ms forwards,
     glow-turn 24s linear infinite;
 }
 /* Core: bright cyan-white. */
@@ -76,7 +76,7 @@
   opacity: 1;
 }
 .glow.retract i {
-  animation: glow-retract 1100ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  animation: glow-retract 1100ms var(--ease-in) forwards;
 }
 @keyframes glow-retract {
   0% {
@@ -100,7 +100,7 @@
   place-items: center;
   overflow: hidden;
   background: transparent;
-  transition: opacity 450ms cubic-bezier(0, 0, 0.2, 1);
+  transition: opacity 450ms var(--ease-out);
 }
 .iv5.leaving {
   opacity: 0;
@@ -132,7 +132,7 @@
   color: transparent;
   opacity: 0;
   transform: translateY(18px);
-  animation: iv5-in 900ms cubic-bezier(0.16, 1, 0.3, 1) var(--in) forwards;
+  animation: iv5-in 900ms var(--ease-out) var(--in) forwards;
 }
 /* No italic file ships for Anthropic Sans: the browser slants the upright. */
 .iv5-title em {
@@ -154,11 +154,11 @@
   cursor: pointer;
   opacity: 0;
   transform: translateY(16px);
-  animation: iv5-in 700ms cubic-bezier(0.3, 1.3, 0.5, 1) var(--in) forwards;
+  animation: iv5-in 700ms var(--ease-spring) var(--in) forwards;
   outline: none;
 }
 .iv5-go svg {
-  transition: transform 200ms cubic-bezier(0.3, 1.3, 0.5, 1);
+  transition: transform 200ms var(--ease-spring);
 }
 .iv5-go:hover svg {
   transform: translateX(3px);

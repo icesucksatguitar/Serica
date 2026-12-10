@@ -5,6 +5,8 @@
 //     except a line marked `allow-glass` (the modal scrim, which the fix pass asks to blur)
 //   - `transition: all`
 //   - setViewport() outside src/layout/applyLayout.ts (one owner of page bounds)
+//   - a hard-coded easing (cubic-bezier(), or ease / ease-in / ease-out /
+//     ease-in-out in CSS) outside src/ui/tokens.*: use --ease-* / easing.*
 //
 // Ratcheted rules (counts per file may only go down; tools/lint/baseline.json
 // records today's counts, `npm run lint -- --update-baseline` lowers them):
@@ -58,6 +60,9 @@ for (const f of files) {
     }
     if (!css && /\bsetViewport\b\s*(\?\.)?\s*\(/.test(line) && !BOUNDS_OWNERS.has(rel(f))) {
       errors.push(`${at}  page bounds are set only by src/layout/applyLayout.ts (brief item 8)`);
+    }
+    if (!/src[\\/]ui[\\/]tokens\.(css|ts)$/.test(f) && (/cubic-bezier\(/.test(line) || (css && /(?<![\w-])(ease|ease-in|ease-out|ease-in-out)(?![\w-])/.test(line)))) {
+      errors.push(`${at}  hard-coded easing — use the motion tokens (--ease-*, easing.*)`);
     }
     if (/transition\s*:\s*all\b/.test(line) || /transition:\s*'all\b/.test(line)) {
       errors.push(`${at}  transition: all — name the properties`);

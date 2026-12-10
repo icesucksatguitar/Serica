@@ -57,7 +57,7 @@ body,
   background: transparent;
   color: var(--dwin-fg);
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out, ease-out);
+  transition: background-color 120ms var(--ease-out, var(--ease-out));
 }
 .dwin-btn:hover:not(:disabled) {
   background: var(--dwin-hover);
@@ -124,7 +124,7 @@ body,
   color: var(--dwin-fg);
   font: inherit;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out, ease-out);
+  transition: background-color 120ms var(--ease-out, var(--ease-out));
 }
 .dwin-back:hover {
   background: var(--dwin-hover);

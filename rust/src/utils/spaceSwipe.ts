@@ -1,4 +1,5 @@
 // Pure gesture math for the swipe between spaces. No DOM, no React.
+import { bezier } from '../ui/tokens';
 //
 // Sign convention: `offset` is the horizontal translation of the pane track in
 // px. Negative moves content left (towards the NEXT space), positive moves it
@@ -110,10 +111,35 @@ export function estimateVelocity(samples: readonly OffsetSample[], now: number):
   return dt > 0 ? (last.x - first.x) / dt : 0;
 }
 
-export function easeOutCubic(p: number): number {
-  const c = Math.max(0, Math.min(1, p));
-  return 1 - Math.pow(1 - c, 3);
+/** A CSS cubic Bézier curve (x1, y1, x2, y2) as a function of progress (0..1), so
+ *  script-driven motion follows the same curve as the motion tokens. */
+export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (p: number) => number {
+  const at = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t * t + t ** 3;
+  const slope = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 + 6 * (b - a) * (1 - t) * t + 3 * (1 - b) * t * t;
+  return (p) => {
+    const x = Math.max(0, Math.min(1, p));
+    // Newton's method on x(t) = x, then bisection if the slope is too flat.
+    let t = x;
+    for (let i = 0; i < 6; i++) {
+      const d = slope(x1, x2, t);
+      if (Math.abs(d) < 1e-6) break;
+      t -= (at(x1, x2, t) - x) / d;
+    }
+    if (!(t >= 0 && t <= 1) || Math.abs(at(x1, x2, t) - x) > 1e-4) {
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 30; i++) {
+        t = (lo + hi) / 2;
+        if (at(x1, x2, t) < x) lo = t;
+        else hi = t;
+      }
+    }
+    return at(y1, y2, t);
+  };
 }
+
+/** The --ease-out token's curve (the swipe's settle animation uses it). */
+export const easeOut = cubicBezier(...bezier.out);
 
 /** Final track offset for a settled target: 0 stays, otherwise one pane over. */
 export function settleOffset(targetIndex: number, index: number, width: number): number {

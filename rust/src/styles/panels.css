@@ -19,7 +19,7 @@
   color: var(--ui-fg);
   box-shadow: var(--ui-shadow-float);
   --app-region: no-drag;
-  animation: ui-fade-in var(--dur-enter) ease both;
+  animation: ui-fade-in var(--dur-enter) var(--ease-out) both;
 }
 
 .panel-head {
@@ -158,7 +158,7 @@ select.field {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .radio-row:hover {
@@ -755,7 +755,7 @@ button.w-title.link:hover {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
 .wgallery-item:hover {
@@ -971,7 +971,7 @@ button.w-title.link:hover {
   padding: 0;
   border-radius: var(--radius-sm);
   color: var(--ui-fg-muted);
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .close-btn:hover {

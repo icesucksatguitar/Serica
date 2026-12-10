@@ -3,12 +3,13 @@
 // the neighbouring space or springs back. External space changes (clicking a
 // space icon, Ctrl+N) play the same slide. Gesture math lives in utils/spaceSwipe.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { easing } from '../ui/tokens';
 import {
   FLICK_VELOCITY,
   GESTURE_END_MS,
   SNAP_MS,
   decideTarget,
-  easeOutCubic,
+  easeOut,
   estimateVelocity,
   feedTail,
   lockAxis,
@@ -162,7 +163,7 @@ export function useSpaceSwipe(opts: SpaceSwipeOptions): OutgoingSpace | null {
     const a = s.anim;
     if (!a) return s.offset;
     const t = Number(a.currentTime ?? 0);
-    return s.animFrom + (s.animTo - s.animFrom) * easeOutCubic(s.animMs > 0 ? t / s.animMs : 1);
+    return s.animFrom + (s.animTo - s.animFrom) * easeOut(s.animMs > 0 ? t / s.animMs : 1);
   };
 
   /** Stops any slide, leaving the track exactly where it is on screen. */
@@ -202,10 +203,9 @@ export function useSpaceSwipe(opts: SpaceSwipeOptions): OutgoingSpace | null {
       s.animFrom = from;
       s.animTo = to;
       s.animMs = duration;
-      // cubic-bezier(0.33, 1, 0.68, 1) is easeOutCubic.
       s.anim = track.animate([{ transform: trackTransform(from) }, { transform: trackTransform(to) }], {
         duration,
-        easing: 'cubic-bezier(0.33, 1, 0.68, 1)',
+        easing: easing.out,
         fill: 'forwards',
       });
     }
@@ -229,7 +229,7 @@ export function useSpaceSwipe(opts: SpaceSwipeOptions): OutgoingSpace | null {
       }
       const p = Math.min(1, (t - t0) / duration);
       if (p >= 1) return finish();
-      apply(from + (to - from) * easeOutCubic(p));
+      apply(from + (to - from) * easeOut(p));
       s.raf = requestAnimationFrame(step);
     };
     s.raf = requestAnimationFrame(step);
