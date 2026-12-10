@@ -160,3 +160,17 @@ Also done:
 **Not met: zero dropped frames.** What remains falls in the first frames after the key press: React rendering App for the layout change, the `setViewport`/region IPC to the native page, and the settings flush. These are main-thread work before the animation starts, not the animation itself (median and p95 frame time are 8.4 ms, one 120 Hz frame). Removing them means restructuring how App renders on layout changes, which is outside this pass.
 
 B7: memory is now the private working set (Task Manager's figure). Renderers are summed into their tabs through `GetProcessExtendedInfos`, sampled every 2 s only while Performance is open. `rust/tools/perf/b7-metrics.mjs` matched Windows' own counter per process to 0.1 MB (total 1508.4 vs 1508.0 MB). Screenshot: `screens/fix-pass/B7-after-performance.png`.
+
+## Phase 4 result (settings)
+
+Probe: `node rust/tools/perf/phase4-settings.mjs` on the test build, 25 checks, all pass. Screens: `screens/fix-pass/P4-*`.
+
+| ID | Result |
+|---|---|
+| §4.1 | The sheet open/close already landed in B3/B4. New: a highlight sweep (1.5 px accent outline, 15 ms stagger, ~400 ms hold, opacity only) starts once the sheet has landed. It plays once per open, any input ends it, it's skipped under reduced motion, and there's a toggle in Appearance > Motion. |
+| §4.2 | New rail order (Search moved into General; the mini player is under Media). Search is focused on open, and Enter jumps to and flashes the first result. `serica://settings/<section>#<row>` deep links work. Changed rows show a dot (click to reset), plus Reset section and a 5 s Undo toast. Arrow keys work in the rail. |
+| §4.3 | Pin per extension in Settings > Extensions. Pinned icons sit in the top bar; drag to reorder; right-click to Move left/right or Unpin. The puzzle menu is the overflow (approved instead of a `⋯`). |
+| B5 | Root cause: every input event saved textScale, which zooms the whole interface, slider included. The value now tracks local state (12–24 px, step 1) with a preview line, and saves on release or each arrow key. Old steps migrate to 14/18/20 px. |
+| B6 | Root cause: the drawer opened under the settings sheet. Opening the drawer, or the extension manager, now closes settings. |
+
+Not verified: drag-to-reorder with two or more pinned extensions (the probe installs one); the Undo toast's final look after its last style change (tinted surface), because the app wasn't relaunched at the user's request.
