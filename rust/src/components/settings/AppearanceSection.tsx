@@ -3,9 +3,7 @@
 // variables as the interface (theme.ts), so it changes the moment a setting does.
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ACCENT_PRESETS,
   TEXT_SIZE_PX,
-  type AccentPreset,
   type InterfaceDensity,
   type SidebarPosition,
   type ThemeMode,
@@ -15,6 +13,8 @@ import type { BrowserSettings } from '../../types';
 import { Segmented } from '../Segmented';
 import { Switch } from '../Switch';
 import { Changed } from './Changed';
+import { AccentControl } from './AccentControl';
+import { resolveDark } from '../../shared/theme';
 
 /**
  * Text size (B5). Saving it zooms the whole interface, this slider included,
@@ -66,8 +66,8 @@ const TextSizeSlider: React.FC<{ textScale: number; onCommit: (textScale: number
 };
 
 /** The browser in miniature: sidebar, tabs, a page, and the settings sheet over it. */
-const AppearancePreview: React.FC = () => (
-  <div className="ap-preview" aria-hidden="true">
+const AppearancePreview: React.FC<{ accent: string | null }> = ({ accent }) => (
+  <div className="ap-preview" aria-hidden="true" style={accent ? ({ '--accent': accent } as React.CSSProperties) : undefined}>
     <div className="ap-pv-window">
       <div className="ap-pv-sidebar">
         <span className="ap-pv-space" />
@@ -116,6 +116,9 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
   isSearching,
 }) => {
   const topTabs = settings.tabLayout === 'top';
+  const dark = resolveDark(mode, settings.themeSchedule, window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true, new Date());
+  // The accent being dragged: the preview shows it before it is saved.
+  const [draftAccent, setDraftAccent] = useState<string | null>(null);
   return (
   <div className={isSearching ? undefined : 'ap-layout'}>
   <div className="ap-controls">
@@ -160,33 +163,12 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
       )}
 
       {matchesRow('appearance.accent') && (
-        <div className="set-row" data-setting="appearance.accent">
+        <div className="set-row ap-row-stack" data-setting="appearance.accent">
           <div className="set-row-text">
             <div className="set-row-label">{H('Accent color')}<Changed id="appearance.accent" label="Accent color" /></div>
-            <div className="set-row-desc">{H('Used for focus rings, active controls, and selected states')}</div>
+            <div className="set-row-desc">{H('The interface palette is generated from it, readable in light and dark')}</div>
           </div>
-          <div className="set-row-control">
-            {(() => {
-              const key: AccentPreset = settings.accentPreset ?? 'cobalt';
-              const custom = key === 'custom' && settings.accentCustom;
-              return (
-                <button
-                  type="button"
-                  className="set-btn set-accent-open"
-                  aria-haspopup="dialog"
-                  onClick={() => void window.serica?.openAccentWindow?.()}
-                >
-                  <span
-                    className="set-accent-dot"
-                    style={{ background: custom || (key === 'custom' ? 'var(--accent)' : `var(--accent-preset-${key})`) }}
-                    aria-hidden="true"
-                  />
-                  <span>{custom ? custom.toUpperCase() : ACCENT_PRESETS[key].label}</span>
-                  <span className="set-accent-more">Change…</span>
-                </button>
-              );
-            })()}
-          </div>
+          <AccentControl settings={settings} onUpdateSettings={onUpdateSettings} dark={dark} onDraft={setDraftAccent} />
         </div>
       )}
 
@@ -333,7 +315,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
   </div>
-  {!isSearching && <AppearancePreview />}
+  {!isSearching && <AppearancePreview accent={draftAccent} />}
   </div>
   );
 };

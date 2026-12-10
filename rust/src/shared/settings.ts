@@ -255,6 +255,8 @@ export interface BrowserSettings {
   themeMode: ThemeMode;
   /** Switch times for themeMode 'scheduled' (fixed times: sunrise/sunset would need a location). */
   themeSchedule: ThemeSchedule;
+  /** Accent colours used lately, newest first (#rrggbb, up to 8). */
+  accentRecent: string[];
   /** Backgrounds that replace `homeBackground` in one space, by space id (§5.3). */
   spaceBackgrounds: Record<string, HomeBackground>;
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
@@ -682,6 +684,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   pageSummaryMode: 'click' as PageSummaryMode,
   themeMode: 'auto' as ThemeMode,
   themeSchedule: DEFAULT_THEME_SCHEDULE,
+  accentRecent: [] as string[],
   spaceBackgrounds: {} as Record<string, HomeBackground>,
 });
 
@@ -918,6 +921,9 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     pageSummaryMode: source.pageSummaryMode === 'off' || source.pageSummaryMode === 'auto' ? source.pageSummaryMode : 'click',
     themeMode: isThemeMode(source.themeMode) ? source.themeMode : DEFAULT_SETTINGS.themeMode,
     themeSchedule: normalizeThemeSchedule(source.themeSchedule),
+    accentRecent: Array.isArray(source.accentRecent)
+      ? [...new Set(source.accentRecent.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()))].slice(0, 8)
+      : [],
     spaceBackgrounds: normalizeSpaceBackgrounds(source.spaceBackgrounds),
   };
 }

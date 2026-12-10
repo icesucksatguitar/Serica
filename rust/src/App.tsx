@@ -39,7 +39,7 @@ import { SHELL_PAD, topBarHeight } from './layout/computeLayout';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
 import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION, type ThemeMode } from './shared/settings';
 import { getOsPrefersDark } from './utils/applySpaceTheme';
-import { ACCENT_PRESET_HEX, applyAppearance, backgroundLayers, msToNextSwitch, scheduledDark } from './shared/theme';
+import { ACCENT_PRESET_HEX, applyAppearance, backgroundLayers, msToNextSwitch, resolveDark } from './shared/theme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Shield, Lock, Download, Plus, PanelLeft, X } from 'lucide-react';
@@ -492,13 +492,7 @@ export function App() {
     const id = window.setTimeout(() => setScheduleTick((t) => t + 1), msToNextSwitch(settings.themeSchedule, new Date()));
     return () => window.clearTimeout(id);
   }, [settings.themeMode, settings.themeSchedule, scheduleTick]);
-  const isDarkMode = !settingsLoaded
-    ? savedDark
-    : settings.themeMode === 'auto'
-      ? osPrefersDark
-      : settings.themeMode === 'scheduled'
-        ? scheduledDark(settings.themeSchedule, new Date())
-        : settings.themeMode === 'dark';
+  const isDarkMode = settingsLoaded ? resolveDark(settings.themeMode, settings.themeSchedule, osPrefersDark, new Date()) : savedDark;
 
   useEffect(() => {
     const root = document.documentElement;

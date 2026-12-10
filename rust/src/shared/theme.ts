@@ -288,3 +288,54 @@ export function msToNextSwitch(schedule: ThemeSchedule, now: Date): number {
     .reduce((a, b) => Math.min(a, b));
   return Math.max(1000, next * 60_000 - now.getSeconds() * 1000 - now.getMilliseconds());
 }
+
+// ---------------------------------------------------------------- §5.2 colour text
+
+export type ColorFormat = 'hex' | 'rgb' | 'oklch';
+
+/** #rgb, #rrggbb, rgb(r g b) / rgb(r, g, b), or oklch(L C H) (L as 0-1 or %): #rrggbb, or null. */
+export function parseColor(text: string): string | null {
+  const t = text.trim().toLowerCase();
+  let m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.exec(t);
+  if (m) {
+    const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+    return `#${h}`;
+  }
+  m = /^rgb\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*\)$/.exec(t);
+  if (m) {
+    const v = m.slice(1, 4).map(Number);
+    return v.every((n) => n <= 255) ? `#${v.map((n) => n.toString(16).padStart(2, '0')).join('')}` : null;
+  }
+  m = /^oklch\(\s*([\d.]+)(%?)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:deg)?\s*\)$/.exec(t);
+  if (m) {
+    const l = Number(m[1]) / (m[2] ? 100 : 1);
+    const c = Number(m[3]);
+    const h = Number(m[4]);
+    if (![l, c, h].every(Number.isFinite) || l > 1 || c > 0.5) return null;
+    return oklchToHex({ l, c, h: h % 360 });
+  }
+  return null;
+}
+
+export function formatColor(hex: string, format: ColorFormat): string {
+  if (format === 'hex') return hex.toUpperCase();
+  if (format === 'rgb') {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255})`;
+  }
+  const o = hexToOklch(hex);
+  return `oklch(${(o.l * 100).toFixed(1)}% ${o.c.toFixed(3)} ${Math.round(o.h)})`;
+}
+
+/** §5.2: twelve curated accents (the five named ones first), none of them a purple-indigo default. */
+export const ACCENT_SWATCHES: readonly string[] = Object.freeze([
+  '#3b6fe0', '#4d5b6f', '#2f7556', '#9a5b13', '#9e4156', '#0f7c86',
+  '#c2410c', '#5b7a1f', '#b3263c', '#a1700d', '#7e4a8c', '#2f3a4a',
+]);
+
+/** Whether a theme mode is dark right now. */
+export function resolveDark(mode: 'auto' | 'light' | 'dark' | 'scheduled', schedule: ThemeSchedule, osDark: boolean, now: Date): boolean {
+  if (mode === 'auto') return osDark;
+  if (mode === 'scheduled') return scheduledDark(schedule, now);
+  return mode === 'dark';
+}

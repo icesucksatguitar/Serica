@@ -1,7 +1,7 @@
 // §5.2: OKLCH conversions and the accent-generated palette.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { buildPalette, hexToOklch, msToNextSwitch, oklchToHex, scheduledDark } from '../../src/shared/theme';
+import { buildPalette, formatColor, hexToOklch, msToNextSwitch, oklchToHex, parseColor, scheduledDark } from '../../src/shared/theme';
 import { contrastRatio, hslToHex } from '../../src/shared/spaceTheme';
 
 let passed = 0;
@@ -82,6 +82,22 @@ test('§5.1 scheduled: dark from the dark time to the light time', () => {
   assert.equal(msToNextSwitch(day, at(18, 30)), 30 * 60_000);
   assert.equal(msToNextSwitch(day, at(19)), 12 * 60 * 60_000);
   assert.equal(msToNextSwitch(day, at(23)), 8 * 60 * 60_000);
+});
+
+test('§5.2 colour text: hex, rgb() and oklch() in, any format out', () => {
+  assert.equal(parseColor('#3B6FE0'), '#3b6fe0');
+  assert.equal(parseColor('3b6fe0'), '#3b6fe0');
+  assert.equal(parseColor('#abc'), '#aabbcc');
+  assert.equal(parseColor('rgb(59, 111, 224)'), '#3b6fe0');
+  assert.equal(parseColor('rgb(59 111 224)'), '#3b6fe0');
+  assert.equal(parseColor('rgb(300 0 0)'), null);
+  assert.equal(parseColor('nonsense'), null);
+  for (const fmt of ['hex', 'rgb', 'oklch'] as const) {
+    const back = parseColor(formatColor('#3b6fe0', fmt))!;
+    assert.ok(near(back, '#3b6fe0', 1), `${fmt}: ${formatColor('#3b6fe0', fmt)} -> ${back}`);
+  }
+  assert.ok(parseColor('oklch(0.6 0.15 260)')!.startsWith('#'));
+  assert.equal(parseColor('oklch(160% 0.1 20)'), null);
 });
 
 console.log(`\n${passed} passed`);

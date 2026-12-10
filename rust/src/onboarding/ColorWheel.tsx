@@ -23,7 +23,9 @@ export const ColorWheel: React.FC<{
   onChange: (index: number, hue: number, saturation: number) => void;
   /** A handle was picked up (pointer down on or nearest it). */
   onActiveChange?: (index: number) => void;
-}> = ({ colors, active = 0, size = 176, lightness = 56, onChange, onActiveChange }) => {
+  /** A drag ended, or a key moved a handle: the moment to save. */
+  onRelease?: () => void;
+}> = ({ colors, active = 0, size = 176, lightness = 56, onChange, onActiveChange, onRelease }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragging = useRef<number | null>(null);
 
@@ -106,6 +108,7 @@ export const ColorWheel: React.FC<{
       }}
       onPointerMove={(e) => dragging.current !== null && move(dragging.current, e)}
       onPointerUp={() => {
+        if (dragging.current !== null) onRelease?.();
         dragging.current = null;
       }}
       onKeyDown={(e) => {
@@ -120,6 +123,7 @@ export const ColorWheel: React.FC<{
         e.preventDefault();
         e.stopPropagation();
         onChange(active, h, s);
+        onRelease?.();
       }}
     >
       <canvas ref={canvasRef} style={{ width: size, height: size }} />

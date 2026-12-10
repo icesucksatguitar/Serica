@@ -1566,3 +1566,124 @@ html[data-density='compact'] .ap-pv-tab {
 .ap-schedule-field .set-input {
   width: auto;
 }
+
+/* §5.2 accent: wheel, lightness, text field, swatches. */
+.set-row.ap-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.ap-accent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ap-accent-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.ap-accent-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 200px;
+}
+
+.ap-accent-light {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-12);
+}
+
+.ap-accent-light input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.ap-accent-text {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.ap-accent-text .set-input {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+
+.ap-accent-text .set-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ap-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-12);
+}
+
+.ap-note.is-error {
+  color: var(--danger);
+}
+
+.ap-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.ap-swatches-label {
+  margin-right: var(--space-1);
+  color: var(--text-tertiary);
+  font-size: var(--text-12);
+}
+
+.ap-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ap-swatch.is-on {
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--text-primary);
+}
+
+.ap-swatch-system {
+  background: conic-gradient(var(--accent-preset-cobalt), var(--accent-preset-sage), var(--accent-preset-amber), var(--accent-preset-rose), var(--accent-preset-cobalt));
+}
+
+/* The wheel (onboarding/ColorWheel), as Settings draws it. */
+.ap-accent .cw {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.ap-accent .cw canvas {
+  display: block;
+  border-radius: 50%;
+}
+
+.ap-accent .cw-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg-elevated);
+  border-radius: 50%;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}
