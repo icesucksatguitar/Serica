@@ -41,8 +41,6 @@ interface BrowserViewportProps {
   /** New tabs are real tabs (Settings › New tab page): the search starts open. */
   homeSearchBox?: boolean;
   searchEngine?: import('../shared/settings').SearchEngineId;
-  /** Trackers blocked, for the new tab. */
-  shieldsBlocked?: number;
   onTopHover?: (isHovering: boolean) => void;
   onFullscreenChange?: (isFullscreen: boolean) => void;
   /** Page color of the active tab for the top bar tint (theme-color meta). */
@@ -59,7 +57,7 @@ interface BrowserViewportProps {
   /** Outer corner radius of the framed webpage card (0 in fullscreen). */
   frameRadius?: number;
   homeGreeting?: boolean;
-  /** Serica Shields' running count, shown on the new tab. */
+  /** Shields' blocks this week, for the new tab (undefined: Shields is off). */
   trackersBlocked?: number;
   searchSuggestions?: boolean;
   searchQol?: SearchQolSettings;
@@ -256,7 +254,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   insetBottom = 0,
   frameRadius = 0,
   homeGreeting = true,
-  trackersBlocked = 0,
+  trackersBlocked,
   searchSuggestions = true,
   searchQol,
   customShortcuts,
@@ -949,6 +947,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
           insetRight={insetRight}
           insetTop={contentTop}
           insetBottom={effectiveBottom}
+          blockedThisWeek={trackersBlocked}
         />
       )}
 

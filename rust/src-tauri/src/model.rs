@@ -271,6 +271,18 @@ pub struct ShieldStats {
     pub fingerprinters_blocked: i64,
     #[serde(default)]
     pub data_saved_kb: i64,
+    /// Blocks per local day (`YYYY-MM-DD`), the last 8 days, for "this week".
+    #[serde(default)]
+    pub blocked_by_day: std::collections::BTreeMap<String, i64>,
+}
+
+impl ShieldStats {
+    pub fn count_day(&mut self, day: String) {
+        *self.blocked_by_day.entry(day).or_insert(0) += 1;
+        while self.blocked_by_day.len() > 8 {
+            self.blocked_by_day.pop_first();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -342,4 +354,22 @@ pub struct BrowserAppState {
     pub closed_tabs: Vec<TabState>,
     /// Tabs shown in windows of their own (see `Store::detached`).
     pub detached_tabs: Vec<String>,
+}
+
+#[cfg(test)]
+mod shield_day_tests {
+    use super::ShieldStats;
+
+    #[test]
+    fn keeps_last_eight_days() {
+        let mut s: ShieldStats = serde_json::from_str(r#"{"totalBlocked":5}"#).unwrap();
+        assert!(s.blocked_by_day.is_empty(), "old saved stats load with no days");
+        for d in 1..=10 {
+            s.count_day(format!("2026-12-{d:02}"));
+        }
+        s.count_day("2026-12-10".into());
+        assert_eq!(s.blocked_by_day.len(), 8);
+        assert!(!s.blocked_by_day.contains_key("2026-12-02"));
+        assert_eq!(s.blocked_by_day["2026-12-10"], 2);
+    }
 }

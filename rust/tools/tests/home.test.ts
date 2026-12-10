@@ -29,3 +29,10 @@ test('extended search engines normalize and build search URLs', () => {
 });
 
 console.log(`\n${passed} passed`);
+
+import { blockedThisWeek } from '../../src/shared/shieldsWeek';
+test('Shields week counts today and the 6 days before, across a month end', () => {
+  const byDay = { '2026-11-27': 100, '2026-11-28': 1, '2026-11-30': 2, '2026-12-04': 4, '2026-12-05': 8 };
+  assert.equal(blockedThisWeek(byDay, new Date(2026, 11, 4, 23, 59)), 7);
+  assert.equal(blockedThisWeek(undefined), 0);
+});

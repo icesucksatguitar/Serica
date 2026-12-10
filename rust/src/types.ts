@@ -137,6 +137,8 @@ export interface ShieldStats {
   analyticsBlocked: number;
   fingerprintersBlocked: number;
   dataSavedKb: number;
+  /** Blocks per local day (YYYY-MM-DD), the last 8 days. */
+  blockedByDay?: Record<string, number>;
 }
 
 export interface ResourceStats {

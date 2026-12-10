@@ -309,6 +309,7 @@ impl Shields {
                 _ => s.trackers_blocked += 1,
             }
             s.data_saved_kb += estimated_kb(request_type);
+            s.count_day(chrono::Local::now().format("%Y-%m-%d").to_string());
         }
         *self.tab_counts.lock().entry(tab_id.to_string()).or_insert(0) += 1;
         crate::model::BlockedTrackerItem {

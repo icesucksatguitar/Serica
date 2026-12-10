@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from 'react';
+import { blockedThisWeek } from './shared/shieldsWeek';
 import { useBrowser } from './hooks/useBrowser';
 import { useProfiles } from './hooks/useProfiles';
 import { Sidebar } from './components/Sidebar';
@@ -1182,8 +1183,7 @@ useEffect(() => {
 }, [state.activeTabId, closeTab, openNewTabCommandBar, toggleSidebar, reopenClosedTab, dispatchSiteAction, settings.customShortcuts, openSettings, toggleSettings]);
 
 
-const shieldsBlockedCount =
-  state.shieldStats.totalBlocked || (state.shieldStats.trackersBlocked + state.shieldStats.adsBlocked);
+const shieldsBlockedWeek = settings.adblockEnabled ? blockedThisWeek(state.shieldStats.blockedByDay) : undefined;
 
 const handleOpenHistoryUrl = useCallback(
   (url: string, options?: { newTab?: boolean }) => {
@@ -1784,7 +1784,7 @@ return (
           userName={userProfile?.name}
           homeSearch={!topTabs}
           homeGreeting={settings.homeGreeting !== false}
-          trackersBlocked={shieldsBlockedCount}
+          trackersBlocked={shieldsBlockedWeek}
           searchSuggestions={settings.searchSuggestions !== false}
           searchEngine={settings.searchEngine}
           searchQol={settings.searchBarQol}
@@ -1978,7 +1978,7 @@ return (
     </Presence>
 
     {/* Shield Modal Flyout */}
-    <Presence open={isShieldModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
+    <Presence open={isShieldModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="sheet">
       <Suspense fallback={null}>
         <ShieldModal
           isOpen
