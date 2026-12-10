@@ -85,8 +85,9 @@
   /* No hairline: the page starts right under the bar, and a line there
      read as a 1px gap between the bar and the site. */
   border-bottom: 0;
-  clip-path: inset(0 0 0 0);
-  transition: clip-path var(--absorb-out), background-color 200ms ease, border-color 200ms ease, opacity 180ms ease;
+  /* Slides aside for the sidebar (transform only, so it stays on the
+     compositor); its far end leaves the window. */
+  transition: transform var(--absorb-out), opacity 180ms ease;
 }
 
 html.sidebar-covering .floating-top-chrome-capsule {
@@ -96,8 +97,8 @@ html.sidebar-covering .floating-top-chrome-capsule {
 html.sidebar-covering .floating-top-chrome-capsule.on-webpage::before {
   /* The sidebar's width is measured from the window's edge; the bar starts
      where the page does. */
-  clip-path: inset(0 0 0 max(0px, calc(var(--sidebar-cover, 0px) - var(--bar-inset-l, 0px))));
-  transition: clip-path var(--absorb-in), background-color 200ms ease, border-color 200ms ease, opacity 180ms ease;
+  transform: translate3d(max(0px, calc(var(--sidebar-cover, 0px) - var(--bar-inset-l, 0px))), 0, 0);
+  transition: transform var(--absorb-in), opacity 180ms ease;
 }
 
 .floating-top-chrome-capsule .macos-window-controls-cluster {
@@ -121,7 +122,10 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
   padding: 0 10px 0 7px;
   border-radius: 8px;
   clip-path: inset(0 0 0 0 round 8px);
-  transition: clip-path var(--absorb-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  /* The fold snaps: animating clip-path or colours repaints the bar on the
+     main thread every frame of the sidebar's slide. Its label fades (below)
+     and the buttons beside it glide (transform). */
+  transition: none;
 }
 
 .floating-top-chrome-capsule .macos-tabs-toggle-pill > :not(svg) {
@@ -135,7 +139,6 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
 html.sidebar-covering .floating-top-chrome-capsule .macos-tabs-toggle-pill {
   /* 28px stays visible: the panel icon */
   clip-path: inset(0 calc(100% - 28px) 0 0 round 8px);
-  transition: clip-path var(--absorb-in), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 html.sidebar-covering .floating-top-chrome-capsule .macos-tabs-toggle-pill > :not(svg) {
