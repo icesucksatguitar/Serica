@@ -7,6 +7,15 @@
 // own text on it at 4.5:1 too; `adjusted` says when that happened.
 import { contrastRatio } from './spaceTheme';
 
+/** The colour each named accent starts from (tokens.css's light values); theme.ts fits it to the mode. */
+export const ACCENT_PRESET_HEX: Readonly<Record<string, string>> = Object.freeze({
+  cobalt: '#3b6fe0',
+  slate: '#4d5b6f',
+  sage: '#2f7556',
+  amber: '#9a5b13',
+  rose: '#9e4156',
+});
+
 export interface Oklch {
   l: number;
   c: number;
@@ -129,4 +138,118 @@ export function buildPalette(accentHex: string, dark: boolean): ThemePaletteVars
     '--focus-ring': `rgb(${rgb} / ${dark ? 0.45 : 0.4})`,
   };
   return { vars, adjusted };
+}
+
+// ---------------------------------------------------------------- :root
+
+/** What the interface needs to paint one look. */
+export interface Appearance {
+  accent: string;
+  dark: boolean;
+  /** CSS background-image layers for the window ('none' for the plain ground). */
+  background: string;
+  /** Background picture blur in px (0 when there is no picture). */
+  backgroundBlur: number;
+  /** Representative colours of the background, for glows and tints. */
+  backgroundColors: string[];
+}
+
+const alpha = (hex: string, a: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255} / ${a})`;
+};
+
+/** Every custom property one look sets on :root (see applyAppearance). */
+export function appearanceVars(a: Appearance): { vars: Record<string, string>; adjusted: boolean } {
+  const { vars: palette, adjusted } = buildPalette(a.accent, a.dark);
+  const d = a.dark;
+  const elevated = palette['--bg-elevated'];
+  const [c1, c2 = c1, c3 = c2] = a.backgroundColors.length ? a.backgroundColors : [palette['--accent']];
+  const vars: Record<string, string> = {
+    ...palette,
+    // The older stylesheets' names, pointed at the same palette.
+    '--bg': 'var(--bg-app)',
+    '--bg-card': 'var(--bg-elevated)',
+    '--bg-sidebar': alpha(elevated, d ? 0.86 : 0.9),
+    '--bg-sidebar-hover': `var(--gray-${d ? 4 : 3})`,
+    '--bg-input': d ? 'rgb(255 255 255 / 0.07)' : 'rgb(29 29 31 / 0.055)',
+    '--surface': alpha(elevated, d ? 0.74 : 0.84),
+    '--surface-solid': 'var(--bg-elevated)',
+    '--surface-hover': `var(--gray-${d ? 4 : 3})`,
+    '--text': 'var(--text-primary)',
+    '--text-main': 'var(--text-primary)',
+    '--text-muted': 'var(--text-secondary)',
+    '--text-faint': 'var(--text-tertiary)',
+    '--border': 'var(--border-subtle)',
+    '--border-focus': 'var(--text-primary)',
+    '--theme-fg': 'var(--text-primary)',
+    '--theme-fg-muted': 'var(--text-secondary)',
+    '--theme-fg-faint': 'var(--text-tertiary)',
+    '--theme-fg-shadow': d ? '0 4px 28px rgba(0, 0, 0, 0.48)' : '0 1px 12px rgba(255, 255, 255, 0.28)',
+    '--theme-surface': alpha(elevated, d ? 0.74 : 0.84),
+    '--theme-surface-solid': 'var(--bg-elevated)',
+    '--theme-surface-hover': `var(--gray-${d ? 4 : 3})`,
+    '--theme-bg-canvas': 'var(--bg-app)',
+    '--theme-border': 'var(--border-subtle)',
+    '--theme-border-strong': 'var(--border-default)',
+    '--theme-border-subtle': 'var(--border-subtle)',
+    '--theme-accent': 'var(--accent)',
+    '--theme-accent-soft': alpha(palette['--accent'], d ? 0.2 : 0.14),
+    '--theme-accent-glow': alpha(palette['--accent'], d ? 0.32 : 0.22),
+    '--workspace-accent': 'var(--accent)',
+    '--theme-c1': c1,
+    '--theme-c2': c2,
+    '--theme-c3': c3,
+    '--theme-backdrop-c1': c1,
+    '--app-bg': a.background,
+    '--app-bg-blur': `${a.backgroundBlur}px`,
+  };
+  return { vars, adjusted };
+}
+
+/** The window's backdrop as CSS image layers, from a background setting. */
+export function backgroundLayers(bg: {
+  mode: string;
+  solid: string;
+  gradient: { type: 'linear' | 'radial'; angle: number; stops: { color: string; at: number }[] };
+  image: { file: string; dim: number; blur: number };
+}): { css: string; blur: number; colors: string[] } {
+  if (bg.mode === 'solid') return { css: `linear-gradient(${bg.solid}, ${bg.solid})`, blur: 0, colors: [bg.solid] };
+  if (bg.mode === 'gradient') {
+    const stops = bg.gradient.stops.map((s) => `${s.color} ${s.at}%`).join(', ');
+    const css = bg.gradient.type === 'radial' ? `radial-gradient(circle at 50% 40%, ${stops})` : `linear-gradient(${bg.gradient.angle}deg, ${stops})`;
+    return { css, blur: 0, colors: bg.gradient.stops.map((s) => s.color) };
+  }
+  if (bg.mode === 'image' && bg.image.file) {
+    const dim = `rgb(0 0 0 / ${bg.image.dim})`;
+    return { css: `linear-gradient(${dim}, ${dim}), url("http://sericabg.localhost/${bg.image.file}")`, blur: bg.image.blur, colors: [] };
+  }
+  return { css: 'none', blur: 0, colors: [] };
+}
+
+let lastVars: Record<string, string> = {};
+
+/**
+ * Writes one look to :root: the palette, the older names, the backdrop and
+ * `data-theme`, and caches them for index.html's first paint of the next
+ * start. Returns whether the accent was adjusted for readability.
+ */
+export function applyAppearance(a: Appearance): boolean {
+  const { vars, adjusted } = appearanceVars(a);
+  const root = document.documentElement;
+  for (const k of Object.keys(lastVars)) if (!(k in vars)) root.style.removeProperty(k);
+  for (const [k, v] of Object.entries(vars)) if (lastVars[k] !== v) root.style.setProperty(k, v);
+  lastVars = vars;
+  const mode = a.dark ? 'dark' : 'light';
+  root.setAttribute('data-theme', mode);
+  root.classList.toggle('dark-mode', a.dark);
+  document.body?.classList.toggle('dark-mode', a.dark);
+  root.style.backgroundColor = vars['--gray-' + (a.dark ? 1 : 2)];
+  try {
+    localStorage.setItem('serica_theme_mode', mode);
+    localStorage.setItem('serica_theme_vars', JSON.stringify(vars));
+  } catch {
+    // Storage unavailable: the next start paints the defaults first.
+  }
+  return adjusted;
 }

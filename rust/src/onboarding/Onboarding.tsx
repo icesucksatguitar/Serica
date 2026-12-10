@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, CornerDownLeft, Feather, HardDrive, Layers, Loader2, Minus, PanelLeft, PanelTop, Pin, ShieldCheck, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
 import type { ImportReport, ImportSource, ImportStage } from '../adapter/tauriBridge';
-import { familyTheme } from '../components/ThemeStudio';
-import { computeThemePalette, hslToHex, mixHex, type SpaceTheme, type SpaceThemeMode, type ThemePalette } from '../shared/spaceTheme';
+import { DEFAULT_SPACE_GLOW, computeThemePalette, hslToHex, mixHex, type SpaceTheme, type SpaceThemeMode, type ThemePalette } from '../shared/spaceTheme';
 import { applySpaceThemeToRoot, getOsPrefersDark } from '../utils/applySpaceTheme';
 import { ColorWheel, type WheelColor } from './ColorWheel';
 import { Glow, Intro } from './Intro';
@@ -10,6 +9,24 @@ import { isMuted, resumeOnInteraction, setMuted } from './sound';
 import { SETUP_VERSION } from '../shared/settings';
 import { notesFor } from '../shared/releaseNotes';
 import './onboarding.css';
+
+/**
+ * The three theme points for a hue. Deep, close colours for dark mode and
+ * soft ones for light mode, so text contrast holds either way (the palette
+ * code then picks the text colour with the best worst-case contrast).
+ */
+function familyTheme(hue: number, sat: number, mode: SpaceThemeMode, intensity: number, dark: boolean): SpaceTheme {
+  const L = dark ? 22 : 86;
+  const step = dark ? 6 : -4;
+  const pt = (h: number, s: number, l: number, x: number, y: number) => ({ color: hslToHex(((h % 360) + 360) % 360, Math.max(0, Math.min(100, s)), l), x, y });
+  return {
+    mode,
+    intensity,
+    grain: 0,
+    points: [pt(hue, sat, L, 0.3, 0.35), pt(hue + 16, sat * 0.9, L + step, 0.7, 0.4), pt(hue - 14, sat * 0.8, L - step, 0.5, 0.75)],
+    glow: { ...DEFAULT_SPACE_GLOW, style: 'off', intensity: 0 },
+  };
+}
 
 // The email step (newsletter) is on hold: it goes between 'theme' and 'keys'.
 type Step = 'name' | 'import' | 'tabs' | 'theme' | 'keys';
@@ -243,7 +260,7 @@ export const Onboarding: React.FC = () => {
         intensity: gradient.reduce((n, g) => n + g.strength, 0) / gradient.length,
         grain: 0,
         points: gradient.map((g, k) => ({ color: mixHex(ground, hslToHex(g.hue, g.saturation, L), g.strength), ...GRADIENT_POS[k] })),
-        glow: { style: 'off', color: '#000000', intensity: 0, speed: 0, size: 0 },
+        glow: { ...DEFAULT_SPACE_GLOW, style: 'off', intensity: 0 },
       };
     }
     const f = PALETTE.find((x) => x.id === family) ?? PALETTE[0];

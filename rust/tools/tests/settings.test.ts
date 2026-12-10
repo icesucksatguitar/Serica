@@ -23,7 +23,8 @@ import {
   matchesShortcut,
   normalizeCombo,
 } from '../../src/shared/shortcuts';
-import { ACCENT_PRESETS, normalizeSettings, textScaleToPx } from '../../src/shared/settings';
+import { ACCENT_PRESETS, migrateSpacePalettes, normalizeSettings, textScaleToPx } from '../../src/shared/settings';
+import { SPACE_THEME_PRESETS } from '../../src/shared/spaceTheme';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => {
@@ -213,6 +214,27 @@ test('§4.5 automatic summaries skip file, private and banking pages', () => {
   for (const h of ['en.wikipedia.org', 'github.com', 'news.ycombinator.com', 'banksy.co.uk']) {
     assert.equal(isBankingHost(h), false, h);
   }
+});
+
+test('§5 migration: space palettes become space backgrounds, light/dark becomes global', () => {
+  const graphite = SPACE_THEME_PRESETS.find((p) => p.id === 'graphite')!.theme;
+  const coloured = { ...graphite, mode: 'light' as const, points: graphite.points.map((p, i) => ({ ...p, color: ['#c0392b', '#e67e22', '#8e44ad'][i] })) };
+  const raw = {
+    spaceThemes: { grey: { ...graphite, mode: 'dark' }, red: coloured, kept: coloured },
+    spaceBackgrounds: { kept: { mode: 'solid', solid: '#123456' } },
+  };
+  const m = migrateSpacePalettes(raw, 'red', true)!;
+  assert.equal(m.themeMode, 'light', 'mode comes from the active space');
+  assert.equal(m.spaceBackgrounds.grey, undefined, 'a grey palette is no override');
+  assert.equal(m.spaceBackgrounds.red.mode, 'gradient');
+  assert.equal(m.spaceBackgrounds.red.gradient.stops.length, 3);
+  assert.equal(m.spaceBackgrounds.kept.solid, '#123456', 'an existing background is kept');
+  assert.equal(migrateSpacePalettes({ spaceThemes: {} }, 'red', true), null);
+  assert.equal(migrateSpacePalettes({ themeMode: 'dark', spaceThemes: { red: coloured } }, 'red', true)!.themeMode, 'dark', 'a saved global mode wins');
+  // Normalising no longer invents palettes for the default spaces (which would re-run the migration).
+  assert.deepEqual(normalizeSettings({}).spaceThemes, {});
+  assert.equal(normalizeSettings({}).themeMode, 'auto');
+  assert.equal(normalizeSettings({ homeBackground: { mode: 'image', image: { file: 'bg-1.png', blur: 99, dim: 2 } } }).homeBackground.image.blur, 40);
 });
 
 console.log(`\n${passed} passed`);

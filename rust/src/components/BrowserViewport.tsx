@@ -68,7 +68,6 @@ interface BrowserViewportProps {
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   themeMode: 'light' | 'dark' | 'auto';
   onSetThemeMode: (mode: 'light' | 'dark' | 'auto') => void;
-  onOpenThemeStudio: () => void;
   onUserNameChange: (name: string) => void;
   onSleepTab: (tabId: string) => void;
   toolActions?: ToolActions;
@@ -264,7 +263,6 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   onUpdateSettings,
   themeMode,
   onSetThemeMode,
-  onOpenThemeStudio,
   onUserNameChange,
   onSleepTab,
   toolActions,
@@ -960,7 +958,6 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
             onUpdateSettings={onUpdateSettings}
             mode={themeMode}
             onSetMode={onSetThemeMode}
-            onOpenThemeStudio={onOpenThemeStudio}
             userName={userName}
             onUserNameChange={onUserNameChange}
             onSleepTab={onSleepTab}

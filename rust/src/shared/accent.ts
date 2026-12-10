@@ -32,3 +32,4 @@ export function customAccentVars(hex: string, dark: boolean): AccentVars {
   const { r, g, b } = hexToRgb(accent);
   return { accent, hover, text, focusRing: `rgb(${r} ${g} ${b} / ${dark ? 0.45 : 0.4})` };
 }
+

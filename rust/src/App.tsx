@@ -11,7 +11,7 @@ import { FloatingUrlPill, type FloatingUrlPillProps } from './components/Floatin
 import { SiteControls, type SiteControlsProps, type SiteControlsVariant } from './components/SiteControls';
 import { BrowserViewport } from './components/BrowserViewport';
 import { useEvent } from './hooks/useEvent';
-import { DEFAULT_CUSTOM_ACCENT, customAccentVars } from './shared/accent';
+import { DEFAULT_CUSTOM_ACCENT } from './shared/accent';
 import { TopTabStrip } from './components/TopTabStrip';
 import { TopBarActions } from './components/TopBarActions';
 import { AuthHandoffNotice } from './components/AuthHandoffNotice';
@@ -37,9 +37,9 @@ import { useApplyLayout } from './layout/applyLayout';
 import { isOpenish } from './layout/machine';
 import { SHELL_PAD, topBarHeight } from './layout/computeLayout';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
-import { isMediaSiteUrl, resolveSpaceTheme, resolveReducedEffectsActive, SETUP_VERSION } from './shared/settings';
-import { type SpaceTheme, getDefaultSpaceTheme } from './shared/spaceTheme';
-import { applySpaceThemeToRoot, getOsPrefersDark } from './utils/applySpaceTheme';
+import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION } from './shared/settings';
+import { getOsPrefersDark } from './utils/applySpaceTheme';
+import { ACCENT_PRESET_HEX, applyAppearance, backgroundLayers } from './shared/theme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Shield, Lock, Download, Plus, PanelLeft, X } from 'lucide-react';
@@ -111,9 +111,6 @@ const ShieldModal = lazy(panel(() =>
 const McpModal = lazy(panel(() =>
   import('./components/McpModal').then((m) => ({ default: m.McpModal }))
 ));
-const ThemeStudio = lazy(panel(() =>
-  import('./components/ThemeStudio').then((m) => ({ default: m.ThemeStudio }))
-));
 const DownloadsPanel = lazy(panel(() =>
   import('./components/DownloadsPanel').then((m) => ({ default: m.DownloadsPanel }))
 ));
@@ -176,7 +173,6 @@ export function App() {
       setIsExtensionsOpen(false);
       setIsVpnModalOpen(false);
       setIsShieldModalOpen(false);
-      setIsThemeModalOpen(false);
       setSettingsSection(typeof section === 'string' ? (section as SettingsSectionId) : 'general');
     },
     [setIsCommandBarOpen]
@@ -229,7 +225,6 @@ export function App() {
   const [isCheckingVpnIp, setIsCheckingVpnIp] = useState(false);
   const [vpnIpError, setVpnIpError] = useState<string | null>(null);
 
-  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
 
   // Layout: one store (src/layout) for the sidebar, the top bar and the page
@@ -317,7 +312,6 @@ export function App() {
     setIsExtensionsOpen(false);
     setIsShieldModalOpen(false);
     setIsVpnModalOpen(false);
-    setIsThemeModalOpen(false);
     setIsArchiveOpen(false);
     setIsMcpModalOpen(false);
     if (newTabAsPage) {
@@ -461,13 +455,6 @@ export function App() {
   }, []);
 
   const activeSpace = state.spaces.find((s) => s.id === state.activeSpaceId) || state.spaces[0];
-  const resolvedSpaceTheme = resolveSpaceTheme(settings, state.activeSpaceId);
-  const spaceThemeKey = JSON.stringify(resolvedSpaceTheme);
-  // resolveSpaceTheme returns a new object every render; keyed by content, the
-  // theme is written to :root (a whole-document style recalc) only when it
-  // changes, not on every render (a sidebar toggle renders twice).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const activeSpaceTheme = useMemo(() => resolvedSpaceTheme, [spaceThemeKey]);
 
   const themeTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerThemeCrossFade = useCallback(() => {
@@ -489,15 +476,16 @@ export function App() {
     };
   }, []);
 
-  // Persistent Dark Theme state (kept in sync with active Space theme effective mode)
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+  // Light or dark for the whole browser (§5.1); until settings load, the last start's.
+  const [savedDark] = useState<boolean>(() => {
     try {
-      const saved = (localStorage.getItem('serica_dark_theme') || localStorage.getItem('neutrino_dark_theme'));
+      const saved = localStorage.getItem('serica_dark_theme') || localStorage.getItem('neutrino_dark_theme');
       return saved === null ? true : saved === 'true';
     } catch {
       return true;
     }
   });
+  const isDarkMode = !settingsLoaded ? savedDark : settings.themeMode === 'auto' ? osPrefersDark : settings.themeMode === 'dark';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -514,152 +502,63 @@ export function App() {
     } catch {}
   }, [settings.accentPreset, settings.interfaceDensity, settings.sidebarPosition]);
 
+  // 'system' accent: Windows' accent colour, fetched once per change of preset.
+  const [systemAccent, setSystemAccent] = useState<string | null>(null);
   useEffect(() => {
-    const root = document.documentElement;
-    const clearInlineAccent = () => {
-      root.style.removeProperty('--accent');
-      root.style.removeProperty('--accent-hover');
-      root.style.removeProperty('--accent-text');
-      root.style.removeProperty('--focus-ring');
-    };
-    if (settings.accentPreset === 'custom') {
-      // A colour from the accent window, fitted to the light or dark theme.
-      const hex = settings.accentCustom ?? DEFAULT_CUSTOM_ACCENT;
-      const v = customAccentVars(hex, isDarkMode);
-      // For the first paint of the next launch (index.html).
-      try {
-        localStorage.setItem('serica_accent_custom', JSON.stringify({ light: customAccentVars(hex, false), dark: customAccentVars(hex, true) }));
-      } catch {}
-      root.style.setProperty('--accent', v.accent);
-      root.style.setProperty('--accent-hover', v.hover);
-      root.style.setProperty('--accent-text', v.text);
-      root.style.setProperty('--focus-ring', v.focusRing);
-      return;
-    }
-    if (settings.accentPreset !== 'system') {
-      clearInlineAccent();
-      return;
-    }
+    if (settings.accentPreset !== 'system') return;
     let alive = true;
-    void window.serica?.getSystemAccent?.().then((pal) => {
-      if (!alive || !pal) {
-        clearInlineAccent();
-        return;
-      }
-      root.style.setProperty('--accent', isDarkMode ? pal.dark : pal.light);
-      root.style.setProperty('--accent-hover', isDarkMode ? pal.darkHover : pal.lightHover);
-      root.style.setProperty('--accent-text', isDarkMode ? pal.darkText : pal.lightText);
-      root.style.setProperty('--focus-ring', isDarkMode ? pal.focusRingDark : pal.focusRingLight);
-    }).catch(() => clearInlineAccent());
+    void window.serica?.getSystemAccent?.().then((pal) => alive && setSystemAccent(pal?.light ?? null)).catch(() => alive && setSystemAccent(null));
     return () => {
       alive = false;
     };
-  }, [settings.accentPreset, settings.accentCustom, isDarkMode]);
-
+  }, [settings.accentPreset]);
+  const accentHex =
+    settings.accentPreset === 'custom'
+      ? settings.accentCustom ?? DEFAULT_CUSTOM_ACCENT
+      : settings.accentPreset === 'system'
+        ? systemAccent ?? ACCENT_PRESET_HEX.cobalt
+        : ACCENT_PRESET_HEX[settings.accentPreset ?? 'cobalt'] ?? ACCENT_PRESET_HEX.cobalt;
+  const spaceBackground = settings.spaceBackgrounds[state.activeSpaceId] ?? settings.homeBackground;
+  const bgLayers = useMemo(() => backgroundLayers(spaceBackground), [JSON.stringify(spaceBackground)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [accentAdjusted, setAccentAdjusted] = useState(false);
+  // One place writes the look to :root (§5): palette, backdrop, data-theme.
+  useEffect(() => {
+    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: bgLayers.blur, backgroundColors: bgLayers.colors }));
+    try {
+      localStorage.setItem('serica_dark_theme', isDarkMode ? 'true' : 'false');
+    } catch {}
+  }, [accentHex, isDarkMode, bgLayers]);
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
-    const palette = applySpaceThemeToRoot(activeSpaceTheme, osPrefersDark);
-    const nextDark = palette.effectiveMode === 'dark';
-    setIsDarkMode((prev) => (prev === nextDark ? prev : nextDark));
-    try {
-      localStorage.setItem('serica_dark_theme', nextDark ? 'true' : 'false');
-    } catch { }
+    if (!settingsLoaded) return;
+    const ipc = settings.themeMode === 'auto' ? 'system' : isDarkMode ? 'dark' : 'light';
+    if (lastIpcThemeModeRef.current === ipc) return;
+    lastIpcThemeModeRef.current = ipc;
+    void window.serica?.setThemeMode?.(ipc);
+  }, [settingsLoaded, settings.themeMode, isDarkMode]);
 
-    const desiredIpcMode: 'dark' | 'light' | 'system' =
-      activeSpaceTheme.mode === 'auto' ? 'system' : nextDark ? 'dark' : 'light';
-    if (lastIpcThemeModeRef.current !== desiredIpcMode) {
-      lastIpcThemeModeRef.current = desiredIpcMode;
-      void window.serica?.setThemeMode?.(desiredIpcMode);
-    }
-  }, [activeSpaceTheme, osPrefersDark]);
-
-  const handleChangeSpaceTheme = useCallback(
-    (nextTheme: SpaceTheme, options?: { immediateSave?: boolean; animateTransition?: boolean }) => {
-      if (options?.animateTransition) {
-        triggerThemeCrossFade();
-      }
-      const palette = applySpaceThemeToRoot(nextTheme, osPrefersDark);
-      if (options?.immediateSave !== false) {
-        void updateSettings({
-          theme: palette.effectiveMode,
-          spaceThemes: {
-            ...(settings.spaceThemes || {}),
-            [state.activeSpaceId]: nextTheme,
-          },
-        });
-      }
-    },
-    [osPrefersDark, settings.spaceThemes, state.activeSpaceId, triggerThemeCrossFade, updateSettings]
-  );
-
-  const handleResetSpaceTheme = useCallback(() => {
-    triggerThemeCrossFade();
-    const fallbackTheme = getDefaultSpaceTheme(state.activeSpaceId);
-    const palette = applySpaceThemeToRoot(fallbackTheme, osPrefersDark);
-    void updateSettings({
-      theme: palette.effectiveMode,
-      spaceThemes: {
-        ...(settings.spaceThemes || {}),
-        [state.activeSpaceId]: fallbackTheme,
-      },
-    });
-  }, [osPrefersDark, settings.spaceThemes, state.activeSpaceId, triggerThemeCrossFade, updateSettings]);
-
-  // Persist and apply a theme mode for the active Space; shared by top-bar toggle & Settings panel.
-  const setDarkMode = useCallback(
-    (next: boolean) => {
-      triggerThemeCrossFade();
-      const updatedTheme: SpaceTheme = {
-        ...activeSpaceTheme,
-        mode: next ? 'dark' : 'light',
-      };
-      applySpaceThemeToRoot(updatedTheme, osPrefersDark);
-      setIsDarkMode(next);
-      void window.serica?.setThemeMode?.(next ? 'dark' : 'light');
-      void updateSettings({
-        theme: next ? 'dark' : 'light',
-        spaceThemes: {
-          ...(settings.spaceThemes || {}),
-          [state.activeSpaceId]: updatedTheme,
-        },
-      });
-    },
-    [activeSpaceTheme, osPrefersDark, settings.spaceThemes, state.activeSpaceId, triggerThemeCrossFade, updateSettings]
-  );
-
-  const toggleDarkMode = () => {
-    setDarkMode(!isDarkMode);
-  };
+  // §5 migration: space palettes (also what setup still writes) become space backgrounds.
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const m = migrateSpacePalettes(settings, state.activeSpaceId, osPrefersDark);
+    if (m) void updateSettings({ ...m, spaceThemes: {}, customThemePresets: [] });
+  }, [settingsLoaded, settings.spaceThemes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setSpaceMode = useCallback(
-    (mode: 'light' | 'dark' | 'auto') => {
-      if (mode !== 'auto') return setDarkMode(mode === 'dark');
+    (themeMode: 'light' | 'dark' | 'auto') => {
       triggerThemeCrossFade();
-      const updatedTheme: SpaceTheme = { ...activeSpaceTheme, mode: 'auto' };
-      const palette = applySpaceThemeToRoot(updatedTheme, osPrefersDark);
-      void window.serica?.setThemeMode?.('system');
-      void updateSettings({
-        theme: palette.effectiveMode,
-        spaceThemes: { ...(settings.spaceThemes || {}), [state.activeSpaceId]: updatedTheme },
-      });
+      void updateSettings({ themeMode });
     },
-    [activeSpaceTheme, osPrefersDark, setDarkMode, settings.spaceThemes, state.activeSpaceId, triggerThemeCrossFade, updateSettings],
+    [triggerThemeCrossFade, updateSettings],
   );
+  const toggleDarkMode = () => setSpaceMode(isDarkMode ? 'light' : 'dark');
 
-  const applyThemeToAllSpaces = useCallback(
-    (theme: SpaceTheme) => {
-      const all = Object.fromEntries(state.spaces.map((sp) => [sp.id, { ...theme, points: theme.points.map((pt) => ({ ...pt })) }]));
-      void updateSettings({ spaceThemes: { ...(settings.spaceThemes || {}), ...all } });
-    },
-    [settings.spaceThemes, state.spaces, updateSettings],
-  );
-
-  // The space editor (and others) can ask for Theme Studio.
+  // The space editor, the library and menus ask for the look: Settings › Appearance.
   useEffect(() => {
-    const open = () => setIsThemeModalOpen(true);
+    const open = () => openSettings('appearance');
     window.addEventListener('serica:open-theme-studio', open);
     return () => window.removeEventListener('serica:open-theme-studio', open);
-  }, []);
+  }, [openSettings]);
 
 
   // Reconcile cached main-process settings (`browser-state.json`) once loaded on startup
@@ -794,7 +693,6 @@ export function App() {
     extensions: isExtensionsOpen,
     shields: isShieldModalOpen,
     vpn: isVpnModalOpen,
-    theme: isThemeModalOpen,
     archive: isArchiveOpen,
     ai: isMcpModalOpen,
   };
@@ -804,7 +702,6 @@ export function App() {
     extensions: setIsExtensionsOpen,
     shields: setIsShieldModalOpen,
     vpn: setIsVpnModalOpen,
-    theme: setIsThemeModalOpen,
     archive: setIsArchiveOpen,
     ai: setIsMcpModalOpen,
   };
@@ -818,7 +715,7 @@ export function App() {
     const keep = opened[opened.length - 1];
     for (const k of keys) if (k !== keep && openPanels[k]) panelClosers[k](false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDownloadsOpen, isHistoryModalOpen, isExtensionsOpen, isShieldModalOpen, isVpnModalOpen, isThemeModalOpen, isArchiveOpen, isMcpModalOpen]);
+  }, [isDownloadsOpen, isHistoryModalOpen, isExtensionsOpen, isShieldModalOpen, isVpnModalOpen, isArchiveOpen, isMcpModalOpen]);
 
   // A new tab (Ctrl+T, the +, the sidebar, a shortcut) closes every panel.
   const seenTabIds = useRef<Set<string> | null>(null);
@@ -894,7 +791,6 @@ export function App() {
     const unsubIpcEsc = window.serica?.onEscapePressed?.(() => {
       setIsCommandBarOpen(false);
       setIsArchiveOpen(false);
-      setIsThemeModalOpen(false);
       setIsHistoryModalOpen(false);
       setIsExtensionsOpen(false);
       setIsDownloadsOpen(false);
@@ -1105,7 +1001,6 @@ useEffect(() => {
     if (e.key === 'Escape' && !e.defaultPrevented) {
       // Close the topmost panel; the command bar handles its own Escape.
       setIsArchiveOpen(false);
-      setIsThemeModalOpen(false);
       setIsHistoryModalOpen(false);
       setIsExtensionsOpen(false);
       setIsDownloadsOpen(false);
@@ -1526,14 +1421,13 @@ const toolActions = useMemo<ToolActions>(() => ({
     setVpnDocked(false);
     setIsVpnModalOpen(true);
   },
-  theme: () => setIsThemeModalOpen(true),
+  theme: () => window.dispatchEvent(new CustomEvent('serica:open-theme-studio')),
 }), []);
 
 // Handlers for BrowserViewport (memoized): stable identities, latest logic.
 const vpUpdateTab = useEvent(handleUpdateTab);
 const vpNavigate = useEvent(navigate);
 const vpOpenCommandBar = useEvent(() => setIsCommandBarOpen(true));
-const vpOpenThemeStudio = useEvent(() => setIsThemeModalOpen(true));
 const vpOpenNewTab = useEvent((url: string) => void createTab(url, state.activeSpaceId));
 const vpSelectTab = useEvent((tabId: string) => selectTab(tabId));
 const vpReopenClosed = useEvent((tabId: string) => void reopenClosedEntry(tabId));
@@ -1833,9 +1727,8 @@ return (
           detachedTabs={state.detachedTabs}
           settings={settings}
           onUpdateSettings={updateSettings}
-          themeMode={activeSpaceTheme.mode}
+          themeMode={settings.themeMode}
           onSetThemeMode={setSpaceMode}
-          onOpenThemeStudio={vpOpenThemeStudio}
           onUserNameChange={handleUserNameChange}
           onSleepTab={toggleSleepTab}
           toolActions={toolActions}
@@ -1899,9 +1792,8 @@ return (
             onNavigateSection={setSettingsSection}
             settings={settings}
             onUpdateSettings={updateSettings}
-            mode={activeSpaceTheme.mode}
+            mode={settings.themeMode}
             onSetMode={setSpaceMode}
-            onOpenThemeStudio={vpOpenThemeStudio}
             userName={userProfile?.name}
             onUserNameChange={handleUserNameChange}
             onSleepTab={toggleSleepTab}
@@ -1934,7 +1826,7 @@ return (
           onSelectSpace={handleSelectSpace}
           onToggleTheme={toggleDarkMode}
           onOpenMcp={() => setIsMcpModalOpen(true)}
-          onOpenTheme={() => setIsThemeModalOpen(true)}
+          onOpenTheme={() => openSettings('appearance')}
           onOpenShields={() => setIsShieldModalOpen(true)}
           searchEngine={settings.searchEngine}
           searchSuggestions={settings.searchSuggestions !== false}
@@ -2056,20 +1948,6 @@ return (
       </Suspense>
     </Presence>
 
-    {/* Theme Studio Popover */}
-    <Presence open={isThemeModalOpen} exitMs={PANEL_EXIT_MS} coversPage variant="panel">
-      <Suspense fallback={null}>
-        <ThemeStudio
-          isOpen
-          onClose={() => setIsThemeModalOpen(false)}
-          activeSpace={activeSpace}
-          spaceTheme={activeSpaceTheme}
-          onChangeSpaceTheme={handleChangeSpaceTheme}
-          onApplyToAllSpaces={applyThemeToAllSpaces}
-          sidebarLayout={!topTabs}
-        />
-      </Suspense>
-    </Presence>
 
 
     {/* The first-run tour (after setup) */}

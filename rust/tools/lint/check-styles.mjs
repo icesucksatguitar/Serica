@@ -10,7 +10,7 @@
 //
 // Ratcheted rules (counts per file may only go down; tools/lint/baseline.json
 // records today's counts, `npm run lint -- --update-baseline` lowers them):
-//   - raw colours (#hex, rgb(), rgba(), hsl()) outside src/ui/tokens.css
+//   - raw colours (#hex, rgb(), rgba(), hsl()) outside src/ui/tokens.css and src/shared/theme.ts
 //   - transitions on layout properties (width, height, top, left, right,
 //     bottom, margin, padding) or on box-shadow / filter without a `layout-anim-ok: <reason>` comment
 //     on the same line
@@ -31,7 +31,8 @@ const walk = (dir) =>
 const files = walk(src).filter((f) => /\.(css|tsx?)$/.test(f));
 const rel = (f) => relative(root, f).split(sep).join('/');
 const isOnboarding = (f) => rel(f).startsWith('src/onboarding/');
-const isTokens = (f) => rel(f) === 'src/ui/tokens.css' || rel(f) === 'src/ui/tokens.ts';
+// shared/theme.ts generates the palette from the accent (§5): it is where colours come from.
+const isTokens = (f) => rel(f) === 'src/ui/tokens.css' || rel(f) === 'src/ui/tokens.ts' || rel(f) === 'src/shared/theme.ts';
 
 const stripComments = (text, css) =>
   css ? text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')) : text;

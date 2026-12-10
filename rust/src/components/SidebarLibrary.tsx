@@ -55,7 +55,7 @@ export const RAIL_SHORTCUTS: { id: string; label: string; icon: LucideIcon; run:
   // Opens in the sidebar panel's place (B10), not as a page popover.
   { id: 'vpn', label: 'VPN', icon: Network, run: () => emit('serica:open-vpn', { docked: true }) },
   { id: 'shields', label: 'Shields', icon: Shield, run: () => emit('serica:open-shields') },
-  { id: 'theme', label: 'Theme Studio', icon: Palette, run: () => emit('serica:open-theme-studio') },
+  { id: 'theme', label: 'Appearance', icon: Palette, run: () => emit('serica:open-theme-studio') },
   { id: 'passwords', label: 'Passwords', icon: KeyRound, run: () => emit('serica:open-settings', 'passwords') },
   { id: 'privacy', label: 'Privacy', icon: Lock, run: () => emit('serica:open-settings', 'privacy') },
   { id: 'appearance', label: 'Appearance', icon: Paintbrush, run: () => emit('serica:open-settings', 'appearance') },
@@ -102,7 +102,7 @@ interface HistoryRow {
  * The Library, inside the sidebar: a rail of sections beside a searchable
  * list. Downloads (open a file, or drag it out to a folder or a page),
  * History, what is playing, Spaces, AI and Extensions. The row at the foot
- * goes back to the tabs, or opens Theme Studio, Shields and Settings.
+ * goes back to the tabs, or opens Appearance, Shields and Settings.
  */
 export const SidebarLibrary: React.FC<{
   spaces: Space[];
@@ -417,8 +417,8 @@ export const SidebarLibrary: React.FC<{
         <button
           type="button"
           className="lib-foot-btn"
-          title="Theme Studio"
-          aria-label="Theme Studio"
+          title="Appearance"
+          aria-label="Appearance"
           onClick={() => {
             emit('serica:open-theme-studio');
             onClose();

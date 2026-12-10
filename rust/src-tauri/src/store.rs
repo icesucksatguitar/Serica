@@ -1246,7 +1246,7 @@ impl Store {
         self.tabs.retain(|t| t.space_id != space_id);
         self.folders.retain(|f| f.space_id != space_id);
         self.closed.retain(|t| t.space_id != space_id);
-        self.settings.space_themes.remove(space_id);
+        self.settings.forget_space(space_id);
         self.renumber_spaces();
         if self.active_space_id == space_id {
             let next = self
@@ -1335,7 +1335,7 @@ impl Store {
         self.favorites.retain(|f| f.profile_id != id);
         self.archive.retain(|a| a.profile_id != id);
         for s in &spaces {
-            self.settings.space_themes.remove(s);
+            self.settings.forget_space(s);
         }
         if spaces.contains(&self.active_space_id) {
             let first = self.switcher_order().first().cloned().unwrap_or_default();

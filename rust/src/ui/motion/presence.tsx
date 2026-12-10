@@ -12,7 +12,7 @@ export type PresenceVariant = 'panel' | 'drawer' | 'command' | 'fade' | 'sheet';
 const BACKDROP_SEL =
   '.modal-overlay, .settings2-overlay, .history-modal-overlay, .command-bar-modal-backdrop, .mcp-drawer-overlay, .theme-popover-backdrop, .shield-modal-backdrop';
 const SURFACE_SEL =
-  '.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet, .studio, .command-bar-card-wrapper, .mcp-drawer, .page-dialog, .wgallery, .perm-card, .setup-card';
+  '.modal-content-card, .settings-panel-card, .settings2, .panel, .sheet, .command-bar-card-wrapper, .mcp-drawer, .page-dialog, .wgallery, .perm-card, .setup-card';
 
 function findParts(root: HTMLElement): { backdrops: HTMLElement[]; surfaces: HTMLElement[] } {
   const backdrops = Array.from(root.querySelectorAll<HTMLElement>(BACKDROP_SEL));

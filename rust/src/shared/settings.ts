@@ -7,11 +7,13 @@ import {
   type CustomSpaceThemePreset,
   type SpaceTheme,
   type SpaceThemesMap,
+  computeThemePalette,
   getDefaultSpaceTheme,
   normalizeCustomThemePresets,
   normalizeSpaceThemesMap,
   validateAndClampSpaceTheme,
 } from './spaceTheme';
+import { hexToOklch } from './theme';
 
 export type { CustomSpaceThemePreset, SpaceTheme, SpaceThemesMap };
 
@@ -249,6 +251,10 @@ export interface BrowserSettings {
   preferredAiUrl: string;
   /** Send page summary: never, on Ctrl+Shift+S / the panel's button, or on each page load. */
   pageSummaryMode: PageSummaryMode;
+  /** Light / dark for the whole browser (§5.1). */
+  themeMode: ThemeMode;
+  /** Backgrounds that replace `homeBackground` in one space, by space id (§5.3). */
+  spaceBackgrounds: Record<string, HomeBackground>;
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
 }
 
@@ -457,7 +463,8 @@ export interface HomeBackground {
   mode: HomeBackgroundMode;
   solid: string;
   gradient: { type: 'linear' | 'radial'; angle: number; stops: GradientStop[] };
-  image: { file: string; fit: 'cover' | 'contain' | 'center'; dim: number };
+  /** blur: px (0-40), dim: 0-0.6 of black over it. */
+  image: { file: string; fit: 'cover' | 'contain' | 'center'; dim: number; blur: number };
   /** Serica Special: seconds each artwork stays before cross-fading to the next. */
   special: { seconds: number };
 }
@@ -474,7 +481,7 @@ export const DEFAULT_HOME_BACKGROUND: Readonly<HomeBackground> = Object.freeze({
       { color: '#F0B27A', at: 100 },
     ],
   },
-  image: { file: '', fit: 'cover' as const, dim: 0.15 },
+  image: { file: '', fit: 'cover' as const, dim: 0.15, blur: 0 },
   special: { seconds: 45 },
 });
 
@@ -506,7 +513,8 @@ function normalizeHomeBackground(raw: unknown): HomeBackground {
     image: {
       file,
       fit: img.fit === 'contain' || img.fit === 'center' ? img.fit : 'cover',
-      dim: Math.max(0, Math.min(0.7, Number.isFinite(Number(img.dim)) && img.dim !== undefined ? Number(img.dim) : d.image.dim)),
+      dim: Math.max(0, Math.min(0.6, Number.isFinite(Number(img.dim)) && img.dim !== undefined ? Number(img.dim) : d.image.dim)),
+      blur: Math.max(0, Math.min(40, Math.round(Number(img.blur)) || 0)),
     },
     special: { seconds: Number.isFinite(seconds) && sp.seconds !== undefined ? Math.max(15, Math.min(600, Math.round(seconds))) : d.special.seconds },
   };
@@ -520,6 +528,45 @@ export function homeBackgroundCss(bg: HomeBackground): string | null {
     return bg.gradient.type === 'radial' ? `radial-gradient(circle at 50% 40%, ${stops})` : `linear-gradient(${bg.gradient.angle}deg, ${stops})`;
   }
   return null;
+}
+
+export type ThemeMode = 'auto' | 'light' | 'dark';
+const isThemeMode = (v: unknown): v is ThemeMode => v === 'auto' || v === 'light' || v === 'dark';
+
+function normalizeSpaceBackgrounds(raw: unknown): Record<string, HomeBackground> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(([id]) => id.length > 0 && id.length < 100).map(([id, bg]) => [id, normalizeHomeBackground(bg)]));
+}
+
+/**
+ * §5 migration. Space palettes (each space colouring the whole interface,
+ * with its own light/dark) become per-space backgrounds: the gradient the
+ * space shows now. Grey (Graphite-like) palettes become no override. Light
+ * and dark becomes one setting, taken from the active space. Null when
+ * there is nothing to migrate.
+ */
+export function migrateSpacePalettes(
+  raw: Record<string, unknown>,
+  activeSpaceId: string,
+  osDark: boolean,
+): { spaceBackgrounds: Record<string, HomeBackground>; themeMode: ThemeMode } | null {
+  const themes = normalizeSpaceThemesMap(raw.spaceThemes);
+  const ids = Object.keys(themes);
+  if (ids.length === 0) return null;
+  const spaceBackgrounds = normalizeSpaceBackgrounds(raw.spaceBackgrounds);
+  for (const id of ids) {
+    if (spaceBackgrounds[id]) continue;
+    const p = computeThemePalette(themes[id], osDark);
+    const colors = p.hasThirdPoint ? [p.backdropC1, p.backdropC3, p.backdropC2] : [p.backdropC1, p.backdropC2];
+    // Graphite tops out at 0.008 chroma, the faintest coloured preset reaches 0.012.
+    if (Math.max(...colors.map((c) => hexToOklch(c).c)) < 0.01) continue;
+    spaceBackgrounds[id] = normalizeHomeBackground({
+      mode: 'gradient',
+      gradient: { type: 'linear', angle: 135, stops: colors.map((color, i) => ({ color, at: Math.round((i / (colors.length - 1)) * 100) })) },
+    });
+  }
+  const themeMode = isThemeMode(raw.themeMode) ? raw.themeMode : (themes[activeSpaceId] ?? themes[ids[0]]).mode;
+  return { spaceBackgrounds, themeMode };
 }
 
 /** Sizes of separate parts of the interface, relative to their default (1). */
@@ -623,6 +670,8 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   preferredAi: 'claude' as PreferredAi,
   preferredAiUrl: '',
   pageSummaryMode: 'click' as PageSummaryMode,
+  themeMode: 'auto' as ThemeMode,
+  spaceBackgrounds: {} as Record<string, HomeBackground>,
 });
 
 /** The setup screen this build shows to anyone who hasn't completed it. */
@@ -729,24 +778,6 @@ function normalizeSearchEngine(value: unknown): SearchEngineId {
   return DEFAULT_SETTINGS.searchEngine;
 }
 
-const DEFAULT_SPACE_IDS = ['space-study', 'space-work', 'space-leisure'] as const;
-
-function buildSpaceThemes(rawMap: unknown, source: Record<string, unknown>): SpaceThemesMap {
-  const hasExplicitLegacyOverride =
-    source.theme === 'light' ||
-    (source.customTheme !== null && typeof source.customTheme === 'object' && !Array.isArray(source.customTheme));
-
-  const legacyContext = hasExplicitLegacyOverride ? source : undefined;
-  const normalized = normalizeSpaceThemesMap(rawMap, legacyContext);
-
-  if (Object.keys(normalized).length === 0) {
-    for (const spaceId of DEFAULT_SPACE_IDS) {
-      normalized[spaceId] = getDefaultSpaceTheme(spaceId, legacyContext);
-    }
-  }
-  return normalized;
-}
-
 export function resolveSpaceTheme(settings: BrowserSettings | Record<string, unknown>, spaceId: string): SpaceTheme {
   const src = settings as Record<string, unknown>;
   const hasExplicitLegacyOverride =
@@ -820,7 +851,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     pinnedTools: normalizePinnedTools(source.pinnedTools),
     searchEngine: normalizeSearchEngine(source.searchEngine),
     reducedEffectsMode: normalizeReducedEffectsMode(source.reducedEffectsMode),
-    spaceThemes: buildSpaceThemes(source.spaceThemes, source),
+    spaceThemes: normalizeSpaceThemesMap(source.spaceThemes),
     customThemePresets: normalizeCustomThemePresets(source.customThemePresets),
     shieldWhitelist: normalizeShieldWhitelist(source.shieldWhitelist),
     archiveIntervalHours: isArchiveIntervalHours(source.archiveIntervalHours)
@@ -874,5 +905,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     preferredAi: (PREFERRED_AIS as readonly unknown[]).includes(source.preferredAi) ? (source.preferredAi as PreferredAi) : 'claude',
     preferredAiUrl: typeof source.preferredAiUrl === 'string' && /^https?:\/\/[^\s]+$/i.test(source.preferredAiUrl.trim()) ? source.preferredAiUrl.trim() : '',
     pageSummaryMode: source.pageSummaryMode === 'off' || source.pageSummaryMode === 'auto' ? source.pageSummaryMode : 'click',
+    themeMode: isThemeMode(source.themeMode) ? source.themeMode : DEFAULT_SETTINGS.themeMode,
+    spaceBackgrounds: normalizeSpaceBackgrounds(source.spaceBackgrounds),
   };
 }

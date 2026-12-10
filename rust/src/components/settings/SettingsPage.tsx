@@ -82,7 +82,6 @@ export interface SettingsPageProps {
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   mode: 'light' | 'dark' | 'auto';
   onSetMode: (mode: 'light' | 'dark' | 'auto') => void;
-  onOpenThemeStudio: () => void;
   userName?: string | null;
   onUserNameChange: (name: string) => void;
   onSleepTab: (tabId: string) => void;
@@ -196,7 +195,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   onUpdateSettings,
   mode,
   onSetMode,
-  onOpenThemeStudio,
   userName,
   onUserNameChange,
   onSleepTab,
@@ -920,9 +918,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                       ]}
                       onChange={(m) => onSetMode(m)}
                     />
-                    <button type="button" className="set-btn" onClick={onOpenThemeStudio}>
-                      Space palette…
-                    </button>
                   </div>
                 </div>
               )}

@@ -5260,12 +5260,24 @@ input:focus-visible {
   height: 100vh;
   position: relative;
   overflow: hidden;
-  color: var(--theme-fg, #F8FAF9);
-  background-color: var(--theme-bg-canvas, #070908);
-  background-image:
-    radial-gradient(circle at var(--theme-p1-x, 24%) var(--theme-p1-y, 26%), var(--theme-backdrop-c1, #0E4B35) 0%, transparent 74%),
-    radial-gradient(circle at var(--theme-p2-x, 76%) var(--theme-p2-y, 70%), var(--theme-backdrop-c2, #186E4A) 0%, transparent 76%),
-    radial-gradient(circle at var(--theme-p3-x, 50%) var(--theme-p3-y, 48%), var(--theme-backdrop-c3, transparent) 0%, transparent 72%);
+  color: var(--theme-fg);
+  background-color: var(--theme-bg-canvas);
+  isolation: isolate;
+}
+
+/* The window's background (§5.3, theme.ts): solid, gradient or picture, under
+   everything in the shell. A picture can be blurred: one fixed filter on a
+   still image behind the chrome, not glass over pages, and 0 on the low tier. */
+.radical-minimalism-shell::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--app-bg-blur, 0px) * -2);
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--app-bg, none);
+  background-size: cover;
+  background-position: center;
+  filter: blur(var(--app-bg-blur, 0px)); /* allow-glass: background picture, see above */
 }
 
 [data-theme="light"] .radical-minimalism-shell {

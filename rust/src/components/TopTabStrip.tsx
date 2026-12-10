@@ -606,7 +606,7 @@ export const TopTabStrip: React.FC<TopTabStripProps> = React.memo(({
               null,
               ['ai', Bot, 'AI assistants', 'Ctrl Shift A', () => emit('serica:open-mcp', 'assistants')],
               ['shields', Shield, 'Serica Shields', '', () => emit('serica:open-shields')],
-              ['theme', Palette, 'Theme Studio', '', () => emit('serica:open-theme-studio')],
+              ['theme', Palette, 'Appearance', '', () => emit('serica:open-theme-studio')],
               ['appearance', Paintbrush, 'Appearance', '', () => emit('serica:open-settings', 'appearance')],
               ['settings', Settings, 'Settings', 'Ctrl ,', () => emit('serica:open-settings')],
             ] as const

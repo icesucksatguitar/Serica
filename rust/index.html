@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Serica Browser</title>
     <!-- Theme before first paint: the mode the interface last used (written
-         by applySpaceTheme), else the system's. Nothing flashes the other theme. -->
+         by theme.ts), else the system's. Nothing flashes the other theme. -->
     <script>
       (function () {
         var mode = null;
@@ -27,16 +27,9 @@
           if (side === 'left' || side === 'right') root.setAttribute('data-sidebar-side', side);
           var acc = localStorage.getItem('serica_accent_preset');
           if (acc) root.setAttribute('data-accent', acc);
-          if (acc === 'custom') {
-            var cv = JSON.parse(localStorage.getItem('serica_accent_custom') || 'null');
-            var v = cv && cv[mode];
-            if (v) {
-              root.style.setProperty('--accent', v.accent);
-              root.style.setProperty('--accent-hover', v.hover);
-              root.style.setProperty('--accent-text', v.text);
-              root.style.setProperty('--focus-ring', v.focusRing);
-            }
-          }
+          // The look the interface last painted (theme.ts applyAppearance).
+          var tv = JSON.parse(localStorage.getItem('serica_theme_vars') || 'null');
+          if (tv && typeof tv === 'object') for (var k in tv) root.style.setProperty(k, tv[k]);
         } catch (e) {}
       })();
     </script>

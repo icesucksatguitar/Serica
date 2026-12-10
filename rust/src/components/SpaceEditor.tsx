@@ -7,7 +7,7 @@ import { useViewportOverlay } from '../hooks/useViewportOverlay';
 
 /**
  * A space's editing window (double-click the space's name): its name, icon
- * and color, and a way into Theme Studio for its colors. Icon and color
+ * and color, and a way into Settings › Appearance for its background. Icon and color
  * apply as they are picked; the name when you press Enter, click Done, or
  * close the window.
  */
@@ -136,7 +136,7 @@ export const SpaceEditor: React.FC<{
                 onOpenTheme();
               }}
             >
-              <Palette size={13} aria-hidden="true" /> Theme Studio…
+              <Palette size={13} aria-hidden="true" /> Background…
             </button>
           </div>
         </div>

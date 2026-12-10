@@ -231,8 +231,8 @@ export const CommandBar: React.FC<CommandBarProps> = ({
     },
     {
       id: 'cmd-theme-studio',
-      title: '> Open Theme Studio',
-      hint: 'Studio',
+      title: '> Open Appearance settings',
+      hint: 'Appearance',
       action: () => {
         onOpenTheme?.();
         onClose();

@@ -407,6 +407,14 @@ impl BrowserSettings {
         *self = Self::from_value(current);
     }
 
+    /// Drops a deleted space's saved look: its legacy palette and its background (§5.3).
+    pub fn forget_space(&mut self, space_id: &str) {
+        self.space_themes.remove(space_id);
+        if let Some(Value::Object(m)) = self.extra.get_mut("spaceBackgrounds") {
+            m.remove(space_id);
+        }
+    }
+
     pub fn search_prefix(&self) -> &'static str {
         SEARCH_ENGINES
             .iter()
@@ -478,6 +486,17 @@ impl BrowserSettings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn forgetting_a_space_drops_its_background() {
+        let mut s = BrowserSettings::from_value(serde_json::json!({
+            "spaceBackgrounds": { "a": { "mode": "solid" }, "b": { "mode": "solid" } },
+            "spaceThemes": { "a": {} }
+        }));
+        s.forget_space("a");
+        assert!(s.space_themes.is_empty());
+        assert_eq!(s.extra["spaceBackgrounds"], serde_json::json!({ "b": { "mode": "solid" } }));
+    }
+
     use super::*;
 
     #[test]
