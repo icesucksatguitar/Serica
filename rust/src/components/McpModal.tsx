@@ -4,6 +4,7 @@ import type { LocalAiChunk, LocalAiScan, LocalAiStart, LocalRuntimeStart, PageTe
 import { appIcon } from '../shared/appIcons';
 import { McpConnectCard } from './McpConnectCard';
 import { TabState } from '../types';
+import { layoutStore } from '../layout/store';
 import '../styles/ai.css';
 
 type McpTab = 'assistants' | 'local' | 'tools';
@@ -84,19 +85,22 @@ const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, l
       return;
     }
     let alive = true;
-    // Wait only the drawer's 140ms enter transition on initial open, then hand
-    // bounds to the already-prewarmed assistant webview.
-    const t = window.setTimeout(() => {
+    // Hands the prewarmed assistant webview its rectangle once the drawer has
+    // finished coming in (after the page freeze and the slide), never during it.
+    const open = () => {
       const el = ref.current;
       if (!el || !alive) return;
       const r = el.getBoundingClientRect();
       void window.serica?.assistantOpen?.(url, r.left, r.top, r.width, r.height).then(() => {
         if (alive) opened.current = true;
       });
-    }, opened.current ? 0 : 150);
+    };
+    const host = ref.current?.closest('.presence');
+    if (!host || host.hasAttribute('data-entered')) open();
+    else host.addEventListener('presence-entered', open, { once: true });
     return () => {
       alive = false;
-      window.clearTimeout(t);
+      host?.removeEventListener('presence-entered', open);
     };
   }, [url, live]);
 
@@ -109,23 +113,35 @@ const NativeAssistantFrame: React.FC<{ url: string; live: boolean }> = ({ url, l
   }, [live]);
 
   useEffect(() => {
-    // Follows the element (the panel resizes) once a frame; only real changes reach the backend.
+    // Follows the element when it changes size (the panel is resized, the
+    // window too) or the layout moves it (top bar, a right-hand sidebar).
+    // Not once a frame: a per-frame rect read kept the main thread busy and
+    // sent bounds every frame of the drawer's motion.
+    const el = ref.current;
+    if (!el) return;
     let last = '';
     let raf = 0;
-    const track = () => {
-      const el = ref.current;
-      if (el && opened.current) {
-        const r = el.getBoundingClientRect();
-        const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
-        if (key !== last) {
-          last = key;
-          void window.serica?.assistantBounds?.(r.left, r.top, r.width, r.height);
-        }
-      }
-      raf = requestAnimationFrame(track);
+    const sync = () => {
+      raf = 0;
+      if (!opened.current) return;
+      const r = el.getBoundingClientRect();
+      const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
+      if (key === last) return;
+      last = key;
+      void window.serica?.assistantBounds?.(r.left, r.top, r.width, r.height);
     };
-    raf = requestAnimationFrame(track);
+    // After the render a change causes (CSS variables are set in layout effects).
+    const later = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(el);
+    window.addEventListener('resize', later);
+    const off = layoutStore.subscribe(later);
     return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', later);
+      off();
       cancelAnimationFrame(raf);
       opened.current = false;
       void window.serica?.assistantClose?.();

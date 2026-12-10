@@ -204,7 +204,11 @@ export const Presence: React.FC<{
         phaseRef.current = 'entering';
         const handles = playTransition(wrapRef.current, 'enter', variant, enterDuration, exitDuration);
         void Promise.all(handles.map((h) => h.finished)).then(() => {
-          if (phaseRef.current === 'entering') phaseRef.current = 'open';
+          if (phaseRef.current !== 'entering') return;
+          phaseRef.current = 'open';
+          // Content that must not ride the motion (a native view) waits for this.
+          wrapRef.current?.setAttribute('data-entered', '');
+          wrapRef.current?.dispatchEvent(new Event('presence-entered'));
         });
         return true;
       };
@@ -226,6 +230,7 @@ export const Presence: React.FC<{
       return;
     }
     phaseRef.current = 'exiting';
+    root.removeAttribute('data-entered');
     const handles = playTransition(root, 'exit', variant, enterDuration, exitDuration);
     if (handles.length === 0) {
       phaseRef.current = 'idle';
