@@ -137,17 +137,16 @@ export function normalizeCustomSearchShortcuts(raw: unknown): CustomSearchShortc
 /** Ctrl+T: the floating address bar, or a real tab at once showing the new tab page. */
 export type NewTabStyle = 'floating' | 'page';
 
-/** Text size: scales the interface and is the default zoom for new pages. */
-export const TEXT_SCALE_OPTIONS: readonly { value: number; label: string }[] = Object.freeze([
-  { value: 0.9, label: 'Small' },
-  { value: 1, label: 'Default' },
-  { value: 1.1, label: 'Large' },
-  { value: 1.25, label: 'Larger' },
-]);
+/** Text size in CSS px (12–24, default 16). Saved as `textScale` = px / 16: it scales the interface and is the default zoom for new pages. */
+export const TEXT_SIZE_PX = Object.freeze({ min: 12, max: 24, default: 16 });
+
+export function textScaleToPx(scale: unknown): number {
+  const v = typeof scale === 'number' && Number.isFinite(scale) ? scale : 1;
+  return Math.min(TEXT_SIZE_PX.max, Math.max(TEXT_SIZE_PX.min, Math.round(v * 16)));
+}
 
 function normalizeTextScale(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 1;
-  return TEXT_SCALE_OPTIONS.reduce((best, o) => (Math.abs(o.value - value) < Math.abs(best - value) ? o.value : best), 1);
+  return textScaleToPx(value) / 16;
 }
 
 export interface BrowserSettings {

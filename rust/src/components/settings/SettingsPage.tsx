@@ -25,7 +25,7 @@ import {
   ARCHIVE_INTERVAL_OPTIONS,
   DEFAULT_SEARCH_QOL,
   SEARCH_ENGINES,
-  TEXT_SCALE_OPTIONS,
+  TEXT_SIZE_PX,
   type AccentPreset,
   type ArchiveIntervalHours,
   type CloseTabFocus,
@@ -34,6 +34,7 @@ import {
   type SearchQolSettings,
   type SidebarPosition,
   type StartupBehavior,
+  textScaleToPx,
 } from '../../shared/settings';
 import { animate } from '../../ui/motion';
 import {
@@ -109,6 +110,55 @@ function siteFromInput(input: string): string | null {
     return null;
   }
 }
+
+/**
+ * Text size (B5). Saving it zooms the whole interface, this slider included,
+ * so it is saved on release (the input's `change`), not on every move: the
+ * value and the preview follow the pointer from local state meanwhile.
+ */
+const TextSizeSlider: React.FC<{ textScale: number; onCommit: (textScale: number) => void }> = ({ textScale, onCommit }) => {
+  const savedPx = textScaleToPx(textScale);
+  const [px, setPx] = useState(savedPx);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commitRef = useRef(onCommit);
+  commitRef.current = onCommit;
+  useEffect(() => setPx(savedPx), [savedPx]);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onChange = () => commitRef.current(Number(el.value) / 16);
+    el.addEventListener('change', onChange);
+    return () => el.removeEventListener('change', onChange);
+  }, []);
+  const { min, max } = TEXT_SIZE_PX;
+  return (
+    <div className="set-scale-wrap">
+      <div className="set-scale" style={{ '--pct': `${((px - min) / (max - min)) * 100}%` } as React.CSSProperties}>
+        <span className="set-scale-a small" aria-hidden="true">A</span>
+        <div className="set-scale-track">
+          <input
+            ref={inputRef}
+            type="range"
+            className="set-scale-input"
+            min={min}
+            max={max}
+            step={1}
+            aria-label="Text size"
+            aria-valuetext={`${px} pixels`}
+            value={px}
+            onChange={(e) => setPx(Number(e.target.value))}
+          />
+        </div>
+        <span className="set-scale-a large" aria-hidden="true">A</span>
+        <output className="set-scale-value">{px} px</output>
+      </div>
+      {/* The interface is zoomed by the saved size, so scale against it to show the new size. */}
+      <div className="set-scale-preview" aria-hidden="true" style={{ fontSize: `${(13 * px) / savedPx}px` }}>
+        The quick brown fox
+      </div>
+    </div>
+  );
+};
 
 /** One icon per category, so every button in the rail reads the same. */
 const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
@@ -678,41 +728,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                     </div>
                   </div>
                   <div className="set-row-control">
-                    {(() => {
-                      const idx = Math.max(
-                        0,
-                        TEXT_SCALE_OPTIONS.findIndex((o) => Math.abs((settings.textScale ?? 1) - o.value) < 0.01)
-                      );
-                      const last = TEXT_SCALE_OPTIONS.length - 1;
-                      return (
-                        <div className="set-scale" style={{ '--pct': `${(idx / last) * 100}%` } as React.CSSProperties}>
-                          <span className="set-scale-a small" aria-hidden="true">A</span>
-                          <div className="set-scale-track">
-                            <input
-                              type="range"
-                              className="set-scale-input"
-                              min={0}
-                              max={last}
-                              step={1}
-                              aria-label="Text size"
-                              aria-valuetext={`${Math.round(TEXT_SCALE_OPTIONS[idx].value * 100)}%`}
-                              value={idx}
-                              onChange={(e) => {
-                                const opt = TEXT_SCALE_OPTIONS[Number(e.target.value)];
-                                if (opt) onUpdateSettings({ textScale: opt.value });
-                              }}
-                            />
-                            <div className="set-scale-ticks" aria-hidden="true">
-                              {TEXT_SCALE_OPTIONS.map((o, i) => (
-                                <i key={o.value} className={i <= idx ? 'on' : ''} />
-                              ))}
-                            </div>
-                          </div>
-                          <span className="set-scale-a large" aria-hidden="true">A</span>
-                          <output className="set-scale-value">{Math.round(TEXT_SCALE_OPTIONS[idx].value * 100)}%</output>
-                        </div>
-                      );
-                    })()}
+                    <TextSizeSlider textScale={settings.textScale} onCommit={(textScale) => onUpdateSettings({ textScale })} />
                   </div>
                 </div>
               )}

@@ -15,7 +15,7 @@ import {
   matchesShortcut,
   normalizeCombo,
 } from '../../src/shared/shortcuts';
-import { ACCENT_PRESETS, normalizeSettings } from '../../src/shared/settings';
+import { ACCENT_PRESETS, normalizeSettings, textScaleToPx } from '../../src/shared/settings';
 
 let passed = 0;
 const test = (name: string, fn: () => void) => {
@@ -102,6 +102,19 @@ test('Phase 6 settings keys normalize and preserve safe defaults', () => {
   assert.equal(s.searchSuggestions, false);
   assert.equal(s.closeTabFocus, 'recent');
   assert.ok(ACCENT_PRESETS.sage.label === 'Sage');
+});
+
+test('B5: text size is whole px 12–24, saved as px / 16, old steps migrate', () => {
+  assert.equal(textScaleToPx(1), 16);
+  assert.equal(textScaleToPx(0.9), 14);
+  assert.equal(textScaleToPx(1.1), 18);
+  assert.equal(textScaleToPx(1.25), 20);
+  assert.equal(textScaleToPx(5), 24);
+  assert.equal(textScaleToPx(0.2), 12);
+  assert.equal(textScaleToPx('big'), 16);
+  assert.equal(normalizeSettings({ textScale: 0.9 }).textScale, 14 / 16);
+  assert.equal(normalizeSettings({ textScale: 13 / 16 }).textScale, 13 / 16);
+  assert.equal(normalizeSettings({}).textScale, 1);
 });
 
 console.log(`\n${passed} passed`);

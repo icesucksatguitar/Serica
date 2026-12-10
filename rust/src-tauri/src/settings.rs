@@ -154,7 +154,8 @@ pub const PERMISSION_KINDS: &[&str] = &[
     "windows",
 ];
 
-pub const TEXT_SCALES: [f64; 4] = [0.9, 1.0, 1.1, 1.25];
+/// Text size in CSS px at the default 16 px; `text_scale` is px / 16.
+pub const TEXT_SIZE_PX: (f64, f64) = (12.0, 24.0);
 fn default_text_scale() -> f64 {
     1.0
 }
@@ -327,13 +328,10 @@ impl BrowserSettings {
             self.sidebar_width = default_sidebar_width();
         }
         self.sidebar_width = self.sidebar_width.clamp(160.0, 520.0);
-        // Snap to the offered sizes (also replaces NaN/inf with the default).
+        // Snap to whole px in 12..=24 (also replaces NaN/inf with the default).
+        // Migrates the old 0.9 / 1.1 / 1.25 steps to 14 / 18 / 20 px.
         let requested = if self.text_scale.is_finite() { self.text_scale } else { default_text_scale() };
-        self.text_scale = TEXT_SCALES
-            .iter()
-            .copied()
-            .min_by(|a, b| (a - requested).abs().total_cmp(&(b - requested).abs()))
-            .unwrap_or(1.0);
+        self.text_scale = (requested * 16.0).round().clamp(TEXT_SIZE_PX.0, TEXT_SIZE_PX.1) / 16.0;
         let mut seen = std::collections::HashSet::new();
         self.shield_whitelist = self
             .shield_whitelist
@@ -514,14 +512,18 @@ mod tests {
     }
 
     #[test]
-    fn text_scale_snaps_to_offered_sizes() {
+    fn text_scale_snaps_to_whole_px() {
+        let px = |v: Value| BrowserSettings::from_value(json!({ "textScale": v })).text_scale * 16.0;
         assert_eq!(BrowserSettings::from_value(json!({})).text_scale, 1.0);
-        assert_eq!(BrowserSettings::from_value(json!({ "textScale": 1.12 })).text_scale, 1.1);
-        assert_eq!(BrowserSettings::from_value(json!({ "textScale": 9 })).text_scale, 1.25);
-        assert_eq!(BrowserSettings::from_value(json!({ "textScale": "big" })).text_scale, 1.0);
+        assert_eq!(px(json!(0.9)), 14.0);
+        assert_eq!(px(json!(1.1)), 18.0);
+        assert_eq!(px(json!(1.25)), 20.0);
+        assert_eq!(px(json!(9)), 24.0);
+        assert_eq!(px(json!(0.1)), 12.0);
+        assert_eq!(px(json!("big")), 16.0);
         let mut s = BrowserSettings::default();
-        s.apply_patch(&json!({ "textScale": 0.9 }));
-        assert_eq!(s.text_scale, 0.9);
+        s.apply_patch(&json!({ "textScale": 13.0 / 16.0 }));
+        assert_eq!(s.text_scale * 16.0, 13.0);
         assert!(s.extra.get("textScale").is_none());
     }
 
