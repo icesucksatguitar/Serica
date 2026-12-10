@@ -34,6 +34,7 @@ import {
   type SearchEngineId,
   type SearchQolSettings,
   type StartupBehavior,
+  type ThemeMode,
 } from '../../shared/settings';
 import { animate } from '../../ui/motion';
 import { reduceMotion } from '../../ui/tokens';
@@ -75,8 +76,8 @@ export interface SettingsPageProps {
   onNavigateSection: (section: SettingsSectionId) => void;
   settings: BrowserSettings;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
-  mode: 'light' | 'dark' | 'auto';
-  onSetMode: (mode: 'light' | 'dark' | 'auto') => void;
+  mode: ThemeMode;
+  onSetMode: (mode: ThemeMode) => void;
   userName?: string | null;
   onUserNameChange: (name: string) => void;
   onSleepTab: (tabId: string) => void;

@@ -1546,3 +1546,23 @@ html[data-density='compact'] .ap-pv-tab {
   border-radius: var(--radius-sm);
   background: var(--accent);
 }
+
+/* §5.1 Scheduled: the two switch times under the mode picker. */
+.ap-schedule {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.ap-schedule-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--text-secondary);
+  font-size: var(--text-12);
+}
+
+.ap-schedule-field .set-input {
+  width: auto;
+}

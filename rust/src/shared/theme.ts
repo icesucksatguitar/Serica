@@ -253,3 +253,38 @@ export function applyAppearance(a: Appearance): boolean {
   }
   return adjusted;
 }
+
+// ---------------------------------------------------------------- §5.1 schedule
+
+/** Fixed switch times, "HH:MM" local time. */
+export interface ThemeSchedule {
+  light: string;
+  dark: string;
+}
+
+export const DEFAULT_THEME_SCHEDULE: Readonly<ThemeSchedule> = Object.freeze({ light: '07:00', dark: '19:00' });
+
+const minutes = (hhmm: string) => {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+export const isScheduleTime = (v: unknown): v is string => typeof v === 'string' && minutes(v) !== null;
+
+/** Dark between the dark time and the light time (across midnight when needed). */
+export function scheduledDark(schedule: ThemeSchedule, now: Date): boolean {
+  const light = minutes(schedule.light) ?? 420;
+  const dark = minutes(schedule.dark) ?? 1140;
+  const t = now.getHours() * 60 + now.getMinutes();
+  if (light === dark) return false;
+  return dark > light ? t >= dark || t < light : t >= dark && t < light;
+}
+
+/** Milliseconds until the next switch time (at least a second). */
+export function msToNextSwitch(schedule: ThemeSchedule, now: Date): number {
+  const t = now.getHours() * 60 + now.getMinutes();
+  const next = [minutes(schedule.light) ?? 420, minutes(schedule.dark) ?? 1140]
+    .map((m) => (m > t ? m - t : m - t + 1440))
+    .reduce((a, b) => Math.min(a, b));
+  return Math.max(1000, next * 60_000 - now.getSeconds() * 1000 - now.getMilliseconds());
+}

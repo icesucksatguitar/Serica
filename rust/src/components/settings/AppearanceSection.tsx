@@ -8,6 +8,7 @@ import {
   type AccentPreset,
   type InterfaceDensity,
   type SidebarPosition,
+  type ThemeMode,
   textScaleToPx,
 } from '../../shared/settings';
 import type { BrowserSettings } from '../../types';
@@ -95,8 +96,8 @@ const AppearancePreview: React.FC = () => (
 export interface AppearanceSectionProps {
   settings: BrowserSettings;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
-  mode: 'light' | 'dark' | 'auto';
-  onSetMode: (mode: 'light' | 'dark' | 'auto') => void;
+  mode: ThemeMode;
+  onSetMode: (mode: ThemeMode) => void;
   /** Highlights search hits in a label. */
   H: (text: string) => React.ReactNode;
   matchesRow: (id: string) => boolean;
@@ -124,8 +125,8 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
       {matchesRow('appearance.theme') && (
         <div className="set-row" data-setting="appearance.theme">
           <div className="set-row-text">
-            <div className="set-row-label">{H('Theme')}</div>
-            <div className="set-row-desc">{H('Follows OS light/dark automatically or locks to a mode')}</div>
+            <div className="set-row-label">{H('Theme')}<Changed id="appearance.theme" label="Theme" /></div>
+            <div className="set-row-desc">{H('Follow the system, lock to Light or Dark, or switch at set times')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -135,9 +136,25 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
                 { value: 'auto', label: 'System' },
                 { value: 'light', label: 'Light' },
                 { value: 'dark', label: 'Dark' },
+                { value: 'scheduled', label: 'Scheduled' },
               ]}
               onChange={(m) => onSetMode(m)}
             />
+            {mode === 'scheduled' && (
+              <div className="ap-schedule">
+                {(['light', 'dark'] as const).map((k) => (
+                  <label key={k} className="ap-schedule-field">
+                    <span>{k === 'light' ? 'Light from' : 'Dark from'}</span>
+                    <input
+                      type="time"
+                      className="set-input"
+                      value={settings.themeSchedule[k]}
+                      onChange={(e) => e.target.value && onUpdateSettings({ themeSchedule: { ...settings.themeSchedule, [k]: e.target.value } })}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

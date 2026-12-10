@@ -44,7 +44,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
   { id: 'general.displayName', section: 'general', sectionLabel: 'General', title: 'Your name', description: 'Used in the new-tab greeting', keywords: 'name profile greeting' },
   { id: 'general.import', section: 'general', sectionLabel: 'General', title: 'Import browser data', description: 'Bring bookmarks, history, and passwords from another browser', keywords: 'import chrome edge brave firefox' },
 
-  { id: 'appearance.theme', section: 'appearance', sectionLabel: 'Appearance', title: 'Theme', description: 'Follow system appearance or lock to Light or Dark', keywords: 'theme light dark auto mode' },
+  { id: 'appearance.theme', section: 'appearance', sectionLabel: 'Appearance', title: 'Theme', description: 'Follow the system, lock to Light or Dark, or switch at set times', keywords: 'theme light dark auto mode scheduled schedule time night day' },
   { id: 'appearance.accent', section: 'appearance', sectionLabel: 'Appearance', title: 'Accent color', description: 'Highlight tint for focus rings, active controls, and links', keywords: 'accent color cobalt slate sage amber rose custom picker' },
   { id: 'appearance.topbar', section: 'appearance', sectionLabel: 'Appearance', title: 'Top bar mode', description: 'Full, Slim (32px), or Hidden (Ctrl+Shift+B)', keywords: 'topbar full slim hidden navigation bar' },
   { id: 'appearance.tabLayout', section: 'appearance', sectionLabel: 'Appearance', title: 'Tab layout', description: 'Vertical docked sidebar or horizontal tab strip across the top', keywords: 'sidebar top tabs layout docked' },
@@ -183,6 +183,7 @@ export const ROW_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
   'search.qol.siteShortcuts': ['searchBarQol.siteShortcuts'],
   'search.qol.typoFix': ['searchBarQol.typoFix'],
   'search.qol.scratchNotes': ['searchBarQol.scratchNotes'],
+  'appearance.theme': ['themeMode', 'themeSchedule'],
   'appearance.accent': ['accentPreset', 'accentCustom'],
   'appearance.topbar': ['topBarMode'],
   'appearance.tabLayout': ['tabLayout'],

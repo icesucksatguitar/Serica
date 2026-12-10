@@ -13,7 +13,7 @@ import {
   normalizeSpaceThemesMap,
   validateAndClampSpaceTheme,
 } from './spaceTheme';
-import { hexToOklch } from './theme';
+import { DEFAULT_THEME_SCHEDULE, hexToOklch, isScheduleTime, type ThemeSchedule } from './theme';
 
 export type { CustomSpaceThemePreset, SpaceTheme, SpaceThemesMap };
 
@@ -253,6 +253,8 @@ export interface BrowserSettings {
   pageSummaryMode: PageSummaryMode;
   /** Light / dark for the whole browser (§5.1). */
   themeMode: ThemeMode;
+  /** Switch times for themeMode 'scheduled' (fixed times: sunrise/sunset would need a location). */
+  themeSchedule: ThemeSchedule;
   /** Backgrounds that replace `homeBackground` in one space, by space id (§5.3). */
   spaceBackgrounds: Record<string, HomeBackground>;
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
@@ -530,8 +532,16 @@ export function homeBackgroundCss(bg: HomeBackground): string | null {
   return null;
 }
 
-export type ThemeMode = 'auto' | 'light' | 'dark';
-const isThemeMode = (v: unknown): v is ThemeMode => v === 'auto' || v === 'light' || v === 'dark';
+export type ThemeMode = 'auto' | 'light' | 'dark' | 'scheduled';
+const isThemeMode = (v: unknown): v is ThemeMode => v === 'auto' || v === 'light' || v === 'dark' || v === 'scheduled';
+
+function normalizeThemeSchedule(raw: unknown): ThemeSchedule {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    light: isScheduleTime(o.light) ? o.light : DEFAULT_THEME_SCHEDULE.light,
+    dark: isScheduleTime(o.dark) ? o.dark : DEFAULT_THEME_SCHEDULE.dark,
+  };
+}
 
 function normalizeSpaceBackgrounds(raw: unknown): Record<string, HomeBackground> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -671,6 +681,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   preferredAiUrl: '',
   pageSummaryMode: 'click' as PageSummaryMode,
   themeMode: 'auto' as ThemeMode,
+  themeSchedule: DEFAULT_THEME_SCHEDULE,
   spaceBackgrounds: {} as Record<string, HomeBackground>,
 });
 
@@ -906,6 +917,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     preferredAiUrl: typeof source.preferredAiUrl === 'string' && /^https?:\/\/[^\s]+$/i.test(source.preferredAiUrl.trim()) ? source.preferredAiUrl.trim() : '',
     pageSummaryMode: source.pageSummaryMode === 'off' || source.pageSummaryMode === 'auto' ? source.pageSummaryMode : 'click',
     themeMode: isThemeMode(source.themeMode) ? source.themeMode : DEFAULT_SETTINGS.themeMode,
+    themeSchedule: normalizeThemeSchedule(source.themeSchedule),
     spaceBackgrounds: normalizeSpaceBackgrounds(source.spaceBackgrounds),
   };
 }

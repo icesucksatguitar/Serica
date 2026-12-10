@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Space, TabState, ActiveMediaState, SiteAction, type SearchQolSettings, type CustomSearchShortcut, type BrowserSettings, type SplitView } from '../types';
+import type { ThemeMode } from '../shared/settings';
 import { Homescreen } from './Homescreen';
 import { buildSettingsUrl, isSettingsUrl, type SettingsSectionId } from './settings/settingsData';
 import { useSplitDropHint } from '../hooks/splitDrop';
@@ -66,8 +67,8 @@ interface BrowserViewportProps {
   detachedTabs?: string[];
   settings: BrowserSettings;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
-  themeMode: 'light' | 'dark' | 'auto';
-  onSetThemeMode: (mode: 'light' | 'dark' | 'auto') => void;
+  themeMode: ThemeMode;
+  onSetThemeMode: (mode: ThemeMode) => void;
   onUserNameChange: (name: string) => void;
   onSleepTab: (tabId: string) => void;
   toolActions?: ToolActions;

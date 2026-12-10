@@ -1,7 +1,7 @@
 // §5.2: OKLCH conversions and the accent-generated palette.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { buildPalette, hexToOklch, oklchToHex } from '../../src/shared/theme';
+import { buildPalette, hexToOklch, msToNextSwitch, oklchToHex, scheduledDark } from '../../src/shared/theme';
 import { contrastRatio, hslToHex } from '../../src/shared/spaceTheme';
 
 let passed = 0;
@@ -65,6 +65,23 @@ test('hover and pressed step away from the ground', () => {
   assert.ok(hexToOklch(l['--accent-pressed']).l < hexToOklch(l['--accent-hover']).l);
   const d = buildPalette('#2456c8', true).vars;
   assert.ok(hexToOklch(d['--accent-hover']).l > hexToOklch(d['--accent']).l);
+});
+
+test('§5.1 scheduled: dark from the dark time to the light time', () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 10, h, m, 0, 0);
+  const day = { light: '07:00', dark: '19:00' };
+  assert.equal(scheduledDark(day, at(6, 59)), true);
+  assert.equal(scheduledDark(day, at(7)), false);
+  assert.equal(scheduledDark(day, at(18, 59)), false);
+  assert.equal(scheduledDark(day, at(19)), true);
+  assert.equal(scheduledDark(day, at(23, 30)), true);
+  // A dark stretch inside one day (light at night): 09:00-17:00 dark.
+  const inverted = { light: '17:00', dark: '09:00' };
+  assert.equal(scheduledDark(inverted, at(12)), true);
+  assert.equal(scheduledDark(inverted, at(20)), false);
+  assert.equal(msToNextSwitch(day, at(18, 30)), 30 * 60_000);
+  assert.equal(msToNextSwitch(day, at(19)), 12 * 60 * 60_000);
+  assert.equal(msToNextSwitch(day, at(23)), 8 * 60 * 60_000);
 });
 
 console.log(`\n${passed} passed`);

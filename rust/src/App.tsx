@@ -37,9 +37,9 @@ import { useApplyLayout } from './layout/applyLayout';
 import { isOpenish } from './layout/machine';
 import { SHELL_PAD, topBarHeight } from './layout/computeLayout';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
-import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION } from './shared/settings';
+import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION, type ThemeMode } from './shared/settings';
 import { getOsPrefersDark } from './utils/applySpaceTheme';
-import { ACCENT_PRESET_HEX, applyAppearance, backgroundLayers } from './shared/theme';
+import { ACCENT_PRESET_HEX, applyAppearance, backgroundLayers, msToNextSwitch, scheduledDark } from './shared/theme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Shield, Lock, Download, Plus, PanelLeft, X } from 'lucide-react';
@@ -485,7 +485,20 @@ export function App() {
       return true;
     }
   });
-  const isDarkMode = !settingsLoaded ? savedDark : settings.themeMode === 'auto' ? osPrefersDark : settings.themeMode === 'dark';
+  // Scheduled: re-render at each switch time.
+  const [scheduleTick, setScheduleTick] = useState(0);
+  useEffect(() => {
+    if (settings.themeMode !== 'scheduled') return;
+    const id = window.setTimeout(() => setScheduleTick((t) => t + 1), msToNextSwitch(settings.themeSchedule, new Date()));
+    return () => window.clearTimeout(id);
+  }, [settings.themeMode, settings.themeSchedule, scheduleTick]);
+  const isDarkMode = !settingsLoaded
+    ? savedDark
+    : settings.themeMode === 'auto'
+      ? osPrefersDark
+      : settings.themeMode === 'scheduled'
+        ? scheduledDark(settings.themeSchedule, new Date())
+        : settings.themeMode === 'dark';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -545,7 +558,7 @@ export function App() {
   }, [settingsLoaded, settings.spaceThemes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setSpaceMode = useCallback(
-    (themeMode: 'light' | 'dark' | 'auto') => {
+    (themeMode: ThemeMode) => {
       triggerThemeCrossFade();
       void updateSettings({ themeMode });
     },
