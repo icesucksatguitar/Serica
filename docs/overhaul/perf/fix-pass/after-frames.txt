@@ -1,0 +1,3 @@
+after-sidebar.json.gz: shown 491 (partial 60), dropped 16; frame time median 8.4 ms, p95 8.4 ms, max 41.9 ms
+after-settings.json.gz: shown 338 (partial 8), dropped 10; frame time median 8.4 ms, p95 8.4 ms, max 33.5 ms
+after-ai.json.gz: shown 201 (partial 33), dropped 8; frame time median 8.4 ms, p95 8.5 ms, max 75.3 ms

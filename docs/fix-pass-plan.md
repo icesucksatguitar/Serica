@@ -132,3 +132,31 @@ A self-contained `components/home/sandroom.js` (vanilla, one canvas) mounted fro
 | B10 | Fixed: a VPN pinned to the Library opens in the sidebar panel's rectangle. | `screens/fix-pass/B10-after-vpn-in-sidebar-panel.png` |
 | B11 | Not reproduced: audible video, then AI panel, VPN (top bar and Library pin), Settings; none starts PiP; leaving the tab does (control). | `rust/tools/perf/b11-panel-pip.mjs` PASS |
 | B12 | Fixed: overlay removed, saved key dropped by a settings migration. | |
+
+## Phase 3 result (performance and B7)
+
+Traces: `node rust/tools/perf/anim-trace.mjs --label <name>` on the test build, 6× CPU throttle on the interface, 5 open/close cycles per surface, no rAF probe in the page. Frame outcomes are Chromium's own (PipelineReporter). "Before" was recorded on the pre-Phase-3 code with the same probe. Files: `docs/overhaul/perf/fix-pass/`.
+
+| Surface | Dropped before | Dropped after | Partial before → after | Max frame before → after |
+|---|---|---|---|---|
+| Sidebar (Ctrl+S) | 50 | 16 | 216 → 60 | 41.9 → 41.9 ms |
+| Settings (Ctrl+, / Esc) | 16 | 10 | 9 → 8 | 58.6 → 33.5 ms |
+| AI panel (Ctrl+Shift+A) | 37 | 8 | 23 → 33 | 75.3 → 75.3 ms |
+
+Root causes fixed, one commit each:
+- The top bar's capsule animated `clip-path` and colours with the sidebar slide. It now slides with `transform`.
+- The space theme was re-applied to `:root` on every render, restyling the whole document mid-animation. It now runs only when the theme changes.
+- The layout was saved mid-slide. The save waits for the slide to end.
+- The AI panel's native page opened during the drawer's entrance and synced its bounds every frame. It now opens when the drawer is in, and follows resize and layout changes instead.
+- The flow pill measured itself (forced layout) on every sidebar render.
+
+Also done:
+- Motion tokens: four easings and five durations, used everywhere, with a lint rule against hard-coded easings.
+- Reduced motion: crossfades only, 150 ms.
+- Performance tiers (low: ≤ 4 cores, ≤ 8 GB RAM or a software GPU). Settings → Performance → Reduce effects (Auto/On/Off).
+- `will-change` only while something moves.
+- No timer-driven animation; no `box-shadow` or `filter` transitions (both linted).
+
+**Not met: zero dropped frames.** What remains falls in the first frames after the key press: React rendering App for the layout change, the `setViewport`/region IPC to the native page, and the settings flush. These are main-thread work before the animation starts, not the animation itself (median and p95 frame time are 8.4 ms, one 120 Hz frame). Removing them means restructuring how App renders on layout changes, which is outside this pass.
+
+B7: memory is now the private working set (Task Manager's figure). Renderers are summed into their tabs through `GetProcessExtendedInfos`, sampled every 2 s only while Performance is open. `rust/tools/perf/b7-metrics.mjs` matched Windows' own counter per process to 0.1 MB (total 1508.4 vs 1508.0 MB). Screenshot: `screens/fix-pass/B7-after-performance.png`.
