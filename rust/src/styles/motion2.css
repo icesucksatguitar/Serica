@@ -16,9 +16,6 @@
   contain: layout style paint;
   backface-visibility: hidden;
 }
-.nsb-track {
-  will-change: transform;
-}
 
 /* ---- Press and hover, everywhere ---------------------------------------
    Every clickable surface presses in slightly, and answers hover with a

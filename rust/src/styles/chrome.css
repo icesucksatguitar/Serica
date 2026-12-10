@@ -359,7 +359,6 @@ body.split-resizing * {
   background: color-mix(in srgb, var(--theme-bg-canvas, var(--bg-app)) 92%, transparent);
   box-shadow: var(--shadow-popover);
   transition: transform 180ms var(--ease-out);
-  will-change: transform;
 }
 
 .split-drop-target.right {

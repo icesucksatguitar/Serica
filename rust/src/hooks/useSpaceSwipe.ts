@@ -154,7 +154,11 @@ export function useSpaceSwipe(opts: SpaceSwipeOptions): OutgoingSpace | null {
   const apply = (offset: number) => {
     s.offset = offset;
     const track = optsRef.current.trackRef.current;
-    if (track) track.style.transform = trackTransform(offset);
+    if (track) {
+      // Its own layer only while it moves (rest() clears it).
+      track.style.willChange = 'transform';
+      track.style.transform = trackTransform(offset);
+    }
     setTint(offset);
   };
 
@@ -239,7 +243,10 @@ export function useSpaceSwipe(opts: SpaceSwipeOptions): OutgoingSpace | null {
   const rest = () => {
     stopAnim();
     const { trackRef, activeId } = optsRef.current;
-    if (trackRef.current) trackRef.current.style.transform = '';
+    if (trackRef.current) {
+      trackRef.current.style.transform = '';
+      trackRef.current.style.willChange = '';
+    }
     s.offset = 0;
     s.raw = 0;
     s.accX = 0;

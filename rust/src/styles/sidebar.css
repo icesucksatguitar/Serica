@@ -103,7 +103,6 @@ body.sidebar-resizing-active .arc-viewport-container {
   border-right: 1px solid var(--nsb-border);
   box-shadow: 18px 0 48px rgba(0, 0, 0, 0.32), 1px 0 0 rgba(255, 255, 255, 0.02);
   z-index: 10100;
-  will-change: transform;
   transform: translate3d(0, 0, 0);
   visibility: visible;
   transition: transform 320ms var(--ease-out), visibility 0s linear 0s;
@@ -273,7 +272,6 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
   height: 100%;
   width: 100%;
   transform: translateX(-100%); /* current pane; useSpaceSwipe overrides it while sliding */
-  will-change: transform;
   transition: none !important;
 }
 .nsb-pane {
@@ -408,7 +406,6 @@ html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluste
   transition:
     transform 260ms var(--spring-snap, var(--ease-out)),
     opacity 140ms var(--ease-out);
-  will-change: transform;
 }
 
 .nsb-pane.current .nsb-tab.active {
