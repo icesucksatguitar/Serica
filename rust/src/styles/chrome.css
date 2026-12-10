@@ -553,3 +553,18 @@ body.split-dropping .nsb-drag-ghost {
   font-size: var(--text-12);
   border-radius: var(--radius-md);
 }
+
+/* Extensions pinned to the top bar (Settings > Extensions): drag to reorder. */
+.ext-pin-btn {
+  touch-action: none;
+}
+
+.ext-pin-btn img {
+  display: block;
+  pointer-events: none;
+}
+
+.ext-pin-btn.dragging {
+  opacity: 0.6;
+  cursor: grabbing;
+}
