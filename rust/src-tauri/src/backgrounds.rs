@@ -119,6 +119,60 @@ pub async fn pick_background_image(app: tauri::AppHandle) -> Result<Option<Picke
     }
 }
 
+/// The largest theme file read (§5.9); a real one is about 1 KB.
+const THEME_MAX_BYTES: u64 = 256 * 1024;
+const THEME_FILTER: (&str, &str) = ("Serica theme", "*.serica-theme.json;*.json");
+
+/// Saves a theme (JSON text from the Appearance page) where the user picks. `false` when cancelled.
+#[tauri::command]
+pub async fn save_theme_file(app: tauri::AppHandle, name: String, json: String) -> Result<bool, String> {
+    if json.len() as u64 > THEME_MAX_BYTES || serde_json::from_str::<serde_json::Value>(&json).is_err() {
+        return Err("not-a-theme".into());
+    }
+    #[cfg(windows)]
+    {
+        let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+        // Only letters, digits, space and dashes reach the file name.
+        let stem: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').take(60).collect();
+        let default_name = format!("{}.serica-theme.json", if stem.trim().is_empty() { "theme" } else { stem.trim() });
+        let path = tauri::async_runtime::spawn_blocking(move || unsafe {
+            crate::files::pick_save_path(owner, THEME_FILTER, "json", &default_name, "Export theme")
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        let Some(path) = path else { return Ok(false) };
+        std::fs::write(&path, json).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, name);
+        Err("unsupported".into())
+    }
+}
+
+/// Reads a theme file the user picks; the page checks what is in it. `None` when cancelled.
+#[tauri::command]
+pub async fn open_theme_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+        let path = tauri::async_runtime::spawn_blocking(move || unsafe { crate::files::pick_one_file(owner, &[THEME_FILTER], "Import theme") })
+            .await
+            .map_err(|e| e.to_string())?;
+        let Some(path) = path else { return Ok(None) };
+        if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > THEME_MAX_BYTES {
+            return Err("too-large".into());
+        }
+        std::fs::read_to_string(&path).map(Some).map_err(|_| "not-a-theme".into())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("unsupported".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

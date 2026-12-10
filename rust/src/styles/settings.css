@@ -1708,3 +1708,54 @@ html[data-density='compact'] .ap-pv-tab {
   align-items: flex-end;
   gap: var(--space-2);
 }
+
+/* §5.9 themes. */
+.ap-themes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ap-theme-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ap-theme {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-12);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.ap-theme:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.ap-theme-swatch {
+  position: relative;
+  width: 64px;
+  height: 40px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.ap-theme-swatch i {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}

@@ -32,7 +32,7 @@ const files = walk(src).filter((f) => /\.(css|tsx?)$/.test(f));
 const rel = (f) => relative(root, f).split(sep).join('/');
 const isOnboarding = (f) => rel(f).startsWith('src/onboarding/');
 // shared/theme.ts generates the palette from the accent (§5): it is where colours come from.
-const isTokens = (f) => rel(f) === 'src/ui/tokens.css' || rel(f) === 'src/ui/tokens.ts' || rel(f) === 'src/shared/theme.ts';
+const isTokens = (f) => rel(f) === 'src/ui/tokens.css' || rel(f) === 'src/ui/tokens.ts' || rel(f) === 'src/shared/theme.ts' || rel(f) === 'src/shared/themeFile.ts';
 
 const stripComments = (text, css) =>
   css ? text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')) : text;

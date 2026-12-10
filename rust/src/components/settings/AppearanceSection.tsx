@@ -16,6 +16,7 @@ import { Changed } from './Changed';
 import { AccentControl } from './AccentControl';
 import { motionPatch } from '../../shared/settings';
 import { BackgroundControl } from './BackgroundControl';
+import { ThemeFiles } from './ThemeFiles';
 import { resolveDark } from '../../shared/theme';
 
 /**
@@ -192,6 +193,21 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         </div>
       )}
 
+    </div>
+    )}
+
+    {hasGroupMatch('appearance.themes') && (
+    <div className="set-group">
+      <h2 className="set-group-title">Themes</h2>
+      {matchesRow('appearance.themes') && (
+        <div className="set-row ap-row-stack" data-setting="appearance.themes">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Themes')}</div>
+            <div className="set-row-desc">{H('Start from a built-in look, or share yours as a .serica-theme.json file')}</div>
+          </div>
+          <ThemeFiles settings={settings} onUpdateSettings={onUpdateSettings} />
+        </div>
+      )}
     </div>
     )}
 

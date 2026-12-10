@@ -85,6 +85,41 @@ pub unsafe fn pick_one_file(owner: isize, filters: &[(&str, &str)], title: &str)
     pick_with(owner, filters, false, title).into_iter().next()
 }
 
+/// The system "Save" dialog for one file of the given kind, modal to `owner`; asks before overwriting.
+#[cfg(windows)]
+pub unsafe fn pick_save_path(owner: isize, filter: (&str, &str), default_ext: &str, default_name: &str, title: &str) -> Option<String> {
+    use windows::core::{HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{FileSaveDialog, IFileSaveDialog, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, SIGDN_FILESYSPATH};
+
+    let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    let mut out = None;
+    if let Ok(dialog) = CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) {
+        let (name, spec) = (HSTRING::from(filter.0), HSTRING::from(filter.1));
+        let _ = dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(spec.as_ptr()) }]);
+        let _ = dialog.SetDefaultExtension(&HSTRING::from(default_ext));
+        let _ = dialog.SetFileName(&HSTRING::from(default_name));
+        let _ = dialog.SetTitle(&HSTRING::from(title));
+        if let Ok(opts) = dialog.GetOptions() {
+            let _ = dialog.SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
+        }
+        let owner = (owner != 0).then_some(HWND(owner as _));
+        if dialog.Show(owner).is_ok() {
+            if let Ok(item) = dialog.GetResult() {
+                if let Ok(p) = item.GetDisplayName(SIGDN_FILESYSPATH) {
+                    let p: PWSTR = p;
+                    out = p.to_string().ok().filter(|s| !s.is_empty());
+                    CoTaskMemFree(Some(p.0 as _));
+                }
+            }
+        }
+    }
+    CoUninitialize();
+    out
+}
+
 /// The system "Open" dialog, modal to `owner`.
 #[cfg(windows)]
 unsafe fn pick_with(owner: isize, filters: &[(&str, &str)], multi: bool, title: &str) -> Vec<String> {

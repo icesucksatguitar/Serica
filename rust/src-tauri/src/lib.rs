@@ -327,6 +327,8 @@ pub fn run() {
             local_ai::local_ai_chat,
             local_ai::local_ai_stop,
             backgrounds::pick_background_image,
+            backgrounds::save_theme_file,
+            backgrounds::open_theme_file,
             default_browser::default_browser_status,
             default_browser::make_default_browser,
             browser_import::import_sources,

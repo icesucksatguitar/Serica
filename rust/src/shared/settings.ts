@@ -503,7 +503,7 @@ export const DEFAULT_HOME_BACKGROUND: Readonly<HomeBackground> = Object.freeze({
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
-function normalizeHomeBackground(raw: unknown): HomeBackground {
+export function normalizeHomeBackground(raw: unknown): HomeBackground {
   const o = raw !== null && typeof raw === 'object' ? (raw as Record<string, any>) : {};
   const d = DEFAULT_HOME_BACKGROUND;
   const mode: HomeBackgroundMode = ['theme', 'solid', 'gradient', 'image', 'special'].includes(o.mode) ? o.mode : d.mode;

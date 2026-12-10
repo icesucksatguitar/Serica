@@ -353,6 +353,8 @@ export const tauriBridge = {
 
   // New-tab background picture, default browser, importing
   pickBackgroundImage: () => invoke<{ file: string; url: string } | null>('pick_background_image'),
+  saveThemeFile: (name: string, json: string) => invoke<boolean>('save_theme_file', { name, json }),
+  openThemeFile: () => invoke<string | null>('open_theme_file'),
   defaultBrowserStatus: () => invoke<{ isDefault: boolean; supported: boolean }>('default_browser_status'),
   makeDefaultBrowser: () => invoke<{ isDefault: boolean; supported: boolean }>('make_default_browser'),
   importSources: () => invoke<ImportSource[]>('import_sources'),

@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { normalizeSettings } from '../../src/shared/settings';
+import { hexToOklch } from '../../src/shared/theme';
+import { parseThemeFile, THEME_PRESETS, themeFromSettings } from '../../src/shared/themeFile';
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`ok - ${name}`);
+}
+
+test('§5.9 every preset survives its own round trip, and none is purple or indigo', () => {
+  for (const p of THEME_PRESETS) {
+    assert.deepEqual(parseThemeFile(JSON.stringify(p)), p, p.name);
+    const colors = [p.accent, p.background.solid, ...p.background.gradient.stops.map((s) => s.color)];
+    for (const c of colors) {
+      const o = hexToOklch(c);
+      // OKLCH: pure blue #0000ff is hue 264; indigo and purple run from about 270 to 330.
+      assert.ok(o.c < 0.03 || o.h < 270 || o.h > 330, `${p.name} ${c} hue ${o.h.toFixed(0)}`);
+    }
+  }
+});
+
+test('§5.9 a theme file is checked: wrong version, bad accent and junk are refused; pictures are dropped', () => {
+  assert.equal(parseThemeFile('not json'), null);
+  assert.equal(parseThemeFile(JSON.stringify({ 'serica-theme': 2, accent: '#3b6fe0' })), null);
+  assert.equal(parseThemeFile(JSON.stringify({ 'serica-theme': 1, accent: 'red' })), null);
+  const t = parseThemeFile(JSON.stringify({ 'serica-theme': 1, accent: 'rgb(59 111 224)', glass: 900, radius: -1, uiFont: 'Comic Sans', background: { mode: 'image', image: { file: 'bg-1.png' } }, extra: 1 }))!;
+  assert.equal(t.accent, '#3b6fe0');
+  assert.equal(t.glass, 100);
+  assert.equal(t.radius, 0);
+  assert.equal(t.uiFont, 'geist');
+  assert.equal(t.background.mode, 'theme');
+  assert.ok(!('extra' in t));
+});
+
+test('§5.9 exporting the current look gives a valid version-1 file', () => {
+  const s = normalizeSettings({ themeMode: 'dark', glassIntensity: 30, cornerRadius: 14, uiFont: 'outfit' });
+  const t = themeFromSettings(s, '#2f7556', 'Mine');
+  assert.equal(t['serica-theme'], 1);
+  assert.deepEqual([t.mode, t.accent, t.glass, t.radius, t.uiFont], ['dark', '#2f7556', 30, 14, 'outfit']);
+});
+
+console.log(`\n${passed} passed`);
