@@ -1886,7 +1886,73 @@ pub struct BrowserMetrics {
     pub total_memory_mb: f64,
     pub total_cpu_pct: f64,
     pub logical_cores: usize,
+    /// Processes sampled (rows fold page renderers into their tabs).
+    pub process_count: usize,
     pub processes: Vec<ProcessMetric>,
+}
+
+/// One process of a WebView2 environment, for Settings > Performance.
+pub struct EnvProcess {
+    pub pid: u32,
+    /// browser, gpu, renderer, utility, sandbox or plugin.
+    pub kind: &'static str,
+    /// Main frames (browser pid, frame id) of the pages it runs frames of:
+    /// its own page, and pages whose iframes it hosts.
+    pub serves: Vec<(u32, u32)>,
+    /// Main frames it runs itself (the page's own renderer).
+    pub runs_main: Vec<(u32, u32)>,
+}
+
+/// Which tabs each process serves (pid -> tab ids), and the process that
+/// runs each tab's own page (tab id -> pid). `tab_frames` maps a main frame
+/// (browser pid, frame id) to its tab.
+fn tabs_of_processes(
+    procs: &[EnvProcess],
+    tab_frames: &HashMap<(u32, u32), String>,
+) -> (HashMap<u32, Vec<String>>, HashMap<String, u32>) {
+    let mut serves: HashMap<u32, Vec<String>> = HashMap::new();
+    let mut runs: HashMap<String, u32> = HashMap::new();
+    for p in procs {
+        let mut tabs: Vec<String> = p.serves.iter().filter_map(|f| tab_frames.get(f).cloned()).collect();
+        tabs.sort();
+        tabs.dedup();
+        if !tabs.is_empty() {
+            serves.entry(p.pid).or_default().extend(tabs);
+        }
+        for f in &p.runs_main {
+            if let Some(t) = tab_frames.get(f) {
+                runs.insert(t.clone(), p.pid);
+            }
+        }
+    }
+    (serves, runs)
+}
+
+#[cfg(test)]
+mod tabs_of_processes_tests {
+    use super::*;
+
+    #[test]
+    fn renderers_are_split_between_the_tabs_they_serve() {
+        let frames: HashMap<(u32, u32), String> =
+            [((10, 1), "a".to_string()), ((10, 2), "b".to_string()), ((20, 1), "c".to_string())].into();
+        let procs = vec![
+            // a's renderer, also hosting an iframe of b.
+            EnvProcess { pid: 100, kind: "renderer", serves: vec![(10, 1), (10, 2)], runs_main: vec![(10, 1)] },
+            EnvProcess { pid: 101, kind: "renderer", serves: vec![(10, 2)], runs_main: vec![(10, 2)] },
+            // Frame 1 of another profile's environment is a different tab.
+            EnvProcess { pid: 200, kind: "renderer", serves: vec![(20, 1)], runs_main: vec![(20, 1)] },
+            EnvProcess { pid: 300, kind: "gpu", serves: vec![], runs_main: vec![] },
+            // A frame no tab has (a closed tab) claims nothing.
+            EnvProcess { pid: 400, kind: "renderer", serves: vec![(10, 9)], runs_main: vec![(10, 9)] },
+        ];
+        let (serves, runs) = tabs_of_processes(&procs, &frames);
+        assert_eq!(serves[&100], vec!["a", "b"]);
+        assert_eq!(serves[&101], vec!["b"]);
+        assert_eq!(serves[&200], vec!["c"]);
+        assert!(!serves.contains_key(&300) && !serves.contains_key(&400));
+        assert_eq!((runs["a"], runs["b"], runs["c"]), (100, 101, 200));
+    }
 }
 
 static PROC_CPU_SAMPLES: once_cell::sync::Lazy<parking_lot::Mutex<HashMap<u32, (u64, std::time::Instant)>>> =
@@ -1899,7 +1965,7 @@ fn sample_windows_process_tree() -> (Vec<(u32, String, f64, f64)>, usize) {
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
-    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2};
     use windows::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
     };
@@ -1958,12 +2024,16 @@ fn sample_windows_process_tree() -> (Vec<(u32, String, f64, f64)>, usize) {
             let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, pid) else {
                 continue;
             };
-            let mut pmc = PROCESS_MEMORY_COUNTERS_EX {
-                cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+            // The private working set: memory in RAM that only this process
+            // uses (Task Manager's Memory column). The full working set
+            // counts shared pages once per process, so summing it over the
+            // tree overstated memory about threefold (B7).
+            let mut pmc = PROCESS_MEMORY_COUNTERS_EX2 {
+                cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32,
                 ..Default::default()
             };
             let mem_bytes = if GetProcessMemoryInfo(handle, &mut pmc as *mut _ as *mut _, pmc.cb).is_ok() {
-                pmc.PrivateUsage.max(pmc.WorkingSetSize)
+                pmc.PrivateWorkingSetSize
             } else {
                 0
             };
@@ -2003,10 +2073,11 @@ pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
     let (procs, cores) = (Vec::<(u32, String, f64, f64)>::new(), 1usize);
 
     let root_pid = std::process::id();
-    // What each WebView2 process is: asked of the interface's environment and
-    // of one page per profile (each profile is its own environment).
+    // What each WebView2 process is and which pages it serves: asked of the
+    // interface's environment and of one page per profile (each profile is
+    // its own environment).
     #[cfg(windows)]
-    let kinds: HashMap<u32, &'static str> = {
+    let env_procs: Vec<EnvProcess> = {
         let mut wvs: Vec<tauri::Webview> = app.handle.get_webview("main").into_iter().collect();
         {
             let host = app.host.lock();
@@ -2021,107 +2092,103 @@ pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
         let n = wvs.len();
         for wv in &wvs {
             let tx = tx.clone();
-            crate::webview_win::process_kinds(wv, move |list| {
+            crate::webview_win::env_processes(wv, move |list| {
                 let _ = tx.send(list);
             });
         }
         tauri::async_runtime::spawn_blocking(move || {
-            let mut map = HashMap::new();
+            let mut all = Vec::new();
             for _ in 0..n {
                 match rx.recv_timeout(std::time::Duration::from_millis(400)) {
-                    Ok(list) => map.extend(list),
+                    Ok(list) => all.extend(list),
                     Err(_) => break,
                 }
             }
-            map
+            all
         })
         .await
         .unwrap_or_default()
     };
     #[cfg(not(windows))]
-    let kinds: HashMap<u32, &'static str> = HashMap::new();
-    let mut tab_pid_map: HashMap<u32, &TabState> = HashMap::new();
-    let mut rows: Vec<ProcessMetric> = Vec::new();
-
+    let env_procs: Vec<EnvProcess> = Vec::new();
     #[cfg(windows)]
-    for t in &tabs_snapshot {
-        if !t.is_sleeping && !t.unloaded && !is_internal_url(&t.url) {
-            if let Some(pid) = crate::webview_win::tab_browser_pid(&t.id) {
-                tab_pid_map.entry(pid).or_insert(t);
-            }
-        }
-    }
+    let tab_frames = crate::webview_win::tab_main_frames();
+    #[cfg(not(windows))]
+    let tab_frames: HashMap<(u32, u32), String> = HashMap::new();
 
+    let kind_of: HashMap<u32, &'static str> = env_procs.iter().map(|p| (p.pid, p.kind)).collect();
+    let (serves, tab_pid) = tabs_of_processes(&env_procs, &tab_frames);
+
+    // Per tab: memory and CPU summed over the processes that serve it (a
+    // process serving several tabs is split evenly between them), and the
+    // process running its own main frame (for End process).
+    let mut tab_mem: HashMap<String, f64> = HashMap::new();
+    let mut tab_cpu: HashMap<String, f64> = HashMap::new();
+
+    let mut rows: Vec<ProcessMetric> = Vec::new();
     let mut total_mem = 0.0;
     let mut total_cpu = 0.0;
+    let process_count = procs.len();
     for (pid, exe, mem_mb, cpu_pct) in procs {
         total_mem += mem_mb;
         total_cpu += cpu_pct;
+        if let Some(tabs) = serves.get(&pid) {
+            let n = tabs.len() as f64;
+            for t in tabs {
+                *tab_mem.entry(t.clone()).or_default() += mem_mb / n;
+                *tab_cpu.entry(t.clone()).or_default() += cpu_pct / n;
+            }
+            continue;
+        }
         let is_main = pid == root_pid;
-        // A process WebView2 named is shown as what it is; the tabs get rows
-        // of their own below.
-        let mapped_tab = if kinds.contains_key(&pid) { None } else { tab_pid_map.get(&pid).copied() };
         rows.push(ProcessMetric {
             id: format!("proc-{pid}"),
             pid,
             name: if is_main {
                 "Browser core".to_string()
             } else {
-                match kinds.get(&pid).copied() {
+                match kind_of.get(&pid).copied() {
                     Some("browser") => "Web engine".to_string(),
                     Some("gpu") => "Graphics (GPU)".to_string(),
                     Some("renderer") => "Page renderer".to_string(),
                     Some("utility") => "Utility (network, audio, storage)".to_string(),
                     Some("sandbox") => "Sandbox helper".to_string(),
                     Some(_) => "Plug-in".to_string(),
-                    None => mapped_tab.map(|t| t.title.clone()).unwrap_or_else(|| exe.clone()),
+                    None => exe.clone(),
                 }
             },
-            kind: if is_main {
-                "browser".into()
-            } else if mapped_tab.is_some() {
-                "webview".into()
-            } else {
-                "helper".into()
-            },
+            kind: if is_main { "browser".into() } else { "helper".into() },
             memory_mb: mem_mb,
             cpu_pct,
-            tab_id: mapped_tab.map(|t| t.id.clone()),
-            tab_title: mapped_tab.map(|t| t.title.clone()),
-            tab_url: mapped_tab.map(|t| t.url.clone()),
+            tab_id: None,
+            tab_title: None,
+            tab_url: None,
             is_sleeping: false,
-            can_sleep: mapped_tab.is_some(),
+            can_sleep: false,
             can_end: !is_main,
         });
     }
 
-    // Also include awake web tabs so individual tabs can be inspected/slept even when WebView2 shares a process.
+    // One row per web tab: awake tabs carry their processes' memory and CPU.
     for t in &tabs_snapshot {
         if is_internal_url(&t.url) || t.unloaded {
             continue;
         }
-        let assigned_pid = {
-            #[cfg(windows)]
-            { crate::webview_win::tab_browser_pid(&t.id).unwrap_or(0) }
-            #[cfg(not(windows))]
-            { 0u32 }
-        };
-        if rows.iter().any(|r| r.tab_id.as_deref() == Some(t.id.as_str())) {
-            continue;
-        }
+        let pid = tab_pid.get(&t.id).copied().unwrap_or(0);
+        let round = |v: f64| (v * 10.0).round() / 10.0;
         rows.push(ProcessMetric {
             id: format!("tab-{}", t.id),
-            pid: assigned_pid,
+            pid,
             name: t.title.clone(),
             kind: "tab".into(),
-            memory_mb: 0.0,
-            cpu_pct: 0.0,
+            memory_mb: round(tab_mem.get(&t.id).copied().unwrap_or(0.0)),
+            cpu_pct: round(tab_cpu.get(&t.id).copied().unwrap_or(0.0)),
             tab_id: Some(t.id.clone()),
             tab_title: Some(t.title.clone()),
             tab_url: Some(t.url.clone()),
             is_sleeping: t.is_sleeping,
             can_sleep: !t.is_sleeping,
-            can_end: !t.is_sleeping && assigned_pid > 0 && assigned_pid != root_pid,
+            can_end: !t.is_sleeping && pid > 0 && pid != root_pid,
         });
     }
 
@@ -2129,6 +2196,7 @@ pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
         total_memory_mb: (total_mem * 10.0).round() / 10.0,
         total_cpu_pct: (total_cpu * 10.0).round() / 10.0,
         logical_cores: cores,
+        process_count,
         processes: rows,
     })
 }

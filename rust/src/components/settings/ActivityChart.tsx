@@ -28,10 +28,11 @@ const WINDOW_MS = 120_000;
 /** Samples further apart than this (the section was closed) break the line. */
 const GAP_MS = 4_500;
 
-function groupOf(p: ProcessMetric): GroupId | null {
-  if (p.kind === 'tab') return null; // a tab's row repeats its process
+function groupOf(p: ProcessMetric): GroupId {
   if (p.kind === 'browser') return 'core';
-  if (p.kind === 'webview' || p.name === 'Page renderer') return 'pages';
+  // A tab's row carries its renderer processes; a renderer no tab claims
+  // (a closing tab, a worker) is still page work.
+  if (p.kind === 'tab' || p.name === 'Page renderer') return 'pages';
   if (p.name === 'Graphics (GPU)') return 'gpu';
   return 'engine';
 }
@@ -42,15 +43,12 @@ const sum = (s: Split) => s.pages + s.engine + s.gpu + s.core;
 export function toSample(m: BrowserMetrics, t: number): ActivitySample {
   const mem = zero();
   const cpu = zero();
-  let processes = 0;
   for (const p of m.processes) {
     const g = groupOf(p);
-    if (!g || p.pid <= 0) continue;
-    processes++;
     mem[g] += p.memoryMb;
     cpu[g] += p.cpuPct;
   }
-  return { t, mem, cpu, processes };
+  return { t, mem, cpu, processes: m.processCount };
 }
 
 /** Kept between visits to the section, so the chart does not start empty. */
@@ -216,19 +214,19 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ samples }) => {
     <div className="act">
       <div className="act-stats">
         <div className="act-stat">
-          <span className="act-stat-k">Memory</span>
+          <span className="act-stat-k">Memory in RAM</span>
           <span className="act-stat-v">{latest ? fmtMb(sum(latest.mem)) : '—'}</span>
           <span className="act-stat-s">peak {visible.length ? fmtMb(peakMem) : '—'}</span>
         </div>
         <div className="act-stat">
-          <span className="act-stat-k">CPU</span>
+          <span className="act-stat-k">CPU, % of all cores</span>
           <span className="act-stat-v">{latest ? fmtPct(sum(latest.cpu)) : '—'}</span>
           <span className="act-stat-s">average {visible.length ? fmtPct(avgCpu) : '—'}</span>
         </div>
         <div className="act-stat">
           <span className="act-stat-k">Processes</span>
           <span className="act-stat-v">{latest ? latest.processes : '—'}</span>
-          <span className="act-stat-s">sampled every second</span>
+          <span className="act-stat-s">sampled every 2 seconds</span>
         </div>
       </div>
 
@@ -259,7 +257,7 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ samples }) => {
           } else if (e.key === 'Escape') setHover(null);
         }}
       >
-        <div className="act-chart-title">Memory</div>
+        <div className="act-chart-title">Memory in RAM, not shared with other processes</div>
         <Plot title="Memory" samples={visible} pick={(s) => s.mem} fmt={fmtMb} floorMax={256} width={width} height={170} now={now} hover={hover} />
         <div className="act-chart-title">CPU, share of all cores</div>
         <Plot title="CPU" samples={visible} pick={(s) => s.cpu} fmt={fmtPct} floorMax={4} width={width} height={110} now={now} hover={hover} />

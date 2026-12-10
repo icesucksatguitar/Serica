@@ -102,7 +102,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
       if (visibleRef.current && document.visibilityState !== 'hidden') {
         void pollMetrics();
       }
-    }, 1000);
+    }, 2000);
 
     const onVis = () => {
       visibleRef.current = document.visibilityState !== 'hidden';

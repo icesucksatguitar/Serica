@@ -280,6 +280,8 @@ export interface BrowserMetrics {
   totalMemoryMb: number;
   totalCpuPct: number;
   logicalCores: number;
+  /** Processes sampled; renderers are folded into their tabs' rows. */
+  processCount: number;
   processes: ProcessMetric[];
 }
 

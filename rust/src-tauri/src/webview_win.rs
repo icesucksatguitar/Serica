@@ -15,18 +15,37 @@ use std::sync::OnceLock;
 use parking_lot::Mutex;
 use tauri::Webview;
 
-static TAB_PIDS: OnceLock<Mutex<HashMap<String, u32>>> = OnceLock::new();
+/// Each tab's main frame: (its environment's browser pid, frame id). A
+/// renderer process lists the frames it runs, so this ties renderers to tabs.
+static TAB_FRAMES: OnceLock<Mutex<HashMap<String, (u32, u32)>>> = OnceLock::new();
 
-fn tab_pids() -> &'static Mutex<HashMap<String, u32>> {
-    TAB_PIDS.get_or_init(|| Mutex::new(HashMap::new()))
+fn tab_frames() -> &'static Mutex<HashMap<String, (u32, u32)>> {
+    TAB_FRAMES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn tab_browser_pid(tab_id: &str) -> Option<u32> {
-    tab_pids().lock().get(tab_id).copied()
+/// Every tab's main frame, keyed by (browser pid, frame id).
+pub fn tab_main_frames() -> HashMap<(u32, u32), String> {
+    tab_frames().lock().iter().map(|(tab, key)| (*key, tab.clone())).collect()
+}
+
+/// Notes `tab_id`'s main frame. Its id is valid from the first
+/// ContentLoading on (WebView2 docs), so it is read there.
+unsafe fn record_main_frame(tab_id: &str, core: &ICoreWebView2) {
+    let (mut browser, mut frame) = (0u32, 0u32);
+    let read = core
+        .BrowserProcessId(&mut browser)
+        .and_then(|_| core.cast::<ICoreWebView2_20>())
+        .and_then(|c| c.FrameId(&mut frame));
+    match read {
+        Ok(()) => {
+            tab_frames().lock().insert(tab_id.to_string(), (browser, frame));
+        }
+        Err(e) => tracing::warn!("tab {tab_id}: no main frame id, its processes show unassigned: {e}"),
+    }
 }
 
 pub fn remove_tab_pid(tab_id: &str) {
-    tab_pids().lock().remove(tab_id);
+    tab_frames().lock().remove(tab_id);
 }
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
@@ -210,10 +229,6 @@ unsafe fn install(
         }
     }
 
-    let mut browser_pid = 0u32;
-    if core.BrowserProcessId(&mut browser_pid).is_ok() && browser_pid != 0 {
-        tab_pids().lock().insert(tab_id.clone(), browser_pid);
-    }
 
     if let Err(e) = install_context_menu(&app, &tab_id, &core, &controller) {
         tracing::warn!("context menu hook install failed: {e}");
@@ -287,6 +302,7 @@ unsafe fn install(
             &ContentLoadingEventHandler::create(Box::new(move |sender, args| {
                 let _perf = crate::perf::span("wv.ContentLoading");
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                record_main_frame(&id, &sender);
                 let mut error_page = Default::default();
                 args.IsErrorPage(&mut error_page)?;
                 if !error_page.as_bool() {
@@ -919,39 +935,114 @@ unsafe fn read_stream(stream: &IStream) -> Vec<u8> {
 }
 
 /// Captures the webview's current frame as JPEG bytes.
-/// What each process of `wv`'s WebView2 environment is (browser, GPU,
-/// renderer, utility...), by pid, for Settings > Performance.
-pub fn process_kinds(wv: &Webview, done: impl FnOnce(Vec<(u32, &'static str)>) + Send + 'static) {
-    let done = std::sync::Mutex::new(Some(done));
+use crate::commands::EnvProcess;
+
+/// Every process of `wv`'s WebView2 environment: what it is and which pages
+/// it serves. `done` gets an empty list if the runtime cannot say (older
+/// than WebView2 1.0.2210, logged).
+pub fn env_processes(wv: &Webview, done: impl FnOnce(Vec<EnvProcess>) + Send + 'static) {
+    let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+    let finish = move |list: Vec<EnvProcess>| {
+        if let Some(f) = done.lock().ok().and_then(|mut d| d.take()) {
+            f(list);
+        }
+    };
+    let f2 = finish.clone();
     let r = wv.with_webview(move |pw| unsafe {
-        let mut out = Vec::new();
-        if let Ok(env8) = pw.environment().cast::<ICoreWebView2Environment8>() {
-            if let Ok(list) = env8.GetProcessInfos() {
-                let mut n = 0u32;
-                let _ = list.Count(&mut n);
-                for i in 0..n {
-                    let Ok(info) = list.GetValueAtIndex(i) else { continue };
-                    let (mut pid, mut kind) = (0i32, COREWEBVIEW2_PROCESS_KIND::default());
-                    if info.ProcessId(&mut pid).is_err() || info.Kind(&mut kind).is_err() {
-                        continue;
+        let Ok(env13) = pw.environment().cast::<ICoreWebView2Environment13>() else {
+            tracing::warn!("WebView2 runtime has no GetProcessExtendedInfos: processes are not tied to tabs");
+            return f2(Vec::new());
+        };
+        let f3 = f2.clone();
+        let started = env13.GetProcessExtendedInfos(&GetProcessExtendedInfosCompletedHandler::create(Box::new(move |hr, list| {
+            let out = match (hr.is_ok(), list) {
+                (true, Some(list)) => read_extended_infos(&list),
+                _ => {
+                    tracing::warn!("GetProcessExtendedInfos failed: {hr:?}");
+                    Vec::new()
+                }
+            };
+            f3(out);
+            Ok(())
+        })));
+        if let Err(e) = started {
+            tracing::warn!("GetProcessExtendedInfos did not start: {e}");
+            f2(Vec::new());
+        }
+    });
+    if let Err(e) = r {
+        tracing::warn!("env_processes: webview unavailable: {e}");
+        finish(Vec::new());
+    }
+}
+
+unsafe fn read_extended_infos(list: &ICoreWebView2ProcessExtendedInfoCollection) -> Vec<EnvProcess> {
+    let mut procs = Vec::new();
+    let mut n = 0u32;
+    let _ = list.Count(&mut n);
+    for i in 0..n {
+        let Ok(ext) = list.GetValueAtIndex(i) else { continue };
+        let Ok(info) = ext.ProcessInfo() else { continue };
+        let (mut pid, mut kind) = (0i32, COREWEBVIEW2_PROCESS_KIND::default());
+        if info.ProcessId(&mut pid).is_err() || info.Kind(&mut kind).is_err() {
+            continue;
+        }
+        let kind = match kind {
+            COREWEBVIEW2_PROCESS_KIND_BROWSER => "browser",
+            COREWEBVIEW2_PROCESS_KIND_GPU => "gpu",
+            COREWEBVIEW2_PROCESS_KIND_RENDERER => "renderer",
+            COREWEBVIEW2_PROCESS_KIND_UTILITY => "utility",
+            COREWEBVIEW2_PROCESS_KIND_SANDBOX_HELPER => "sandbox",
+            _ => "plugin",
+        };
+        let (mut serves, mut runs_main) = (Vec::new(), Vec::new());
+        // The iterator does not hold its collection: dropping the collection
+        // first frees the frames under it (GetCurrent then crashes).
+        let frames = ext.AssociatedFrameInfos();
+        if let Some(it) = frames.as_ref().ok().and_then(|c| c.GetIterator().ok()) {
+            let mut has = windows::core::BOOL::default();
+            while it.HasCurrent(&mut has).is_ok() && has.as_bool() {
+                if let Ok(frame) = it.GetCurrent() {
+                    if let Some((id, own)) = main_frame_of(frame) {
+                        if !serves.contains(&id) {
+                            serves.push(id);
+                        }
+                        if own && !runs_main.contains(&id) {
+                            runs_main.push(id);
+                        }
                     }
-                    let label = match kind {
-                        COREWEBVIEW2_PROCESS_KIND_BROWSER => "browser",
-                        COREWEBVIEW2_PROCESS_KIND_GPU => "gpu",
-                        COREWEBVIEW2_PROCESS_KIND_RENDERER => "renderer",
-                        COREWEBVIEW2_PROCESS_KIND_UTILITY => "utility",
-                        COREWEBVIEW2_PROCESS_KIND_SANDBOX_HELPER => "sandbox",
-                        _ => "plugin",
-                    };
-                    out.push((pid as u32, label));
+                }
+                if it.MoveNext(&mut has).is_err() {
+                    break;
                 }
             }
         }
-        if let Some(f) = done.lock().ok().and_then(|mut d| d.take()) {
-            f(out);
+        procs.push((pid as u32, kind, serves, runs_main));
+    }
+    // Frame ids are per environment: key them by its browser process.
+    let browser = procs.iter().find(|p| p.1 == "browser").map(|p| p.0).unwrap_or(0);
+    let key = |ids: Vec<u32>| ids.into_iter().map(|f| (browser, f)).collect();
+    procs
+        .into_iter()
+        .map(|(pid, kind, serves, runs_main)| EnvProcess { pid, kind, serves: key(serves), runs_main: key(runs_main) })
+        .collect()
+}
+
+/// The id of the main frame `frame` belongs to, and whether `frame` is
+/// that main frame itself (not one of its iframes).
+unsafe fn main_frame_of(frame: ICoreWebView2FrameInfo) -> Option<(u32, bool)> {
+    let mut cur = frame.cast::<ICoreWebView2FrameInfo2>().ok()?;
+    for depth in 0..64 {
+        let mut kind = COREWEBVIEW2_FRAME_KIND::default();
+        cur.FrameKind(&mut kind).ok()?;
+        if kind == COREWEBVIEW2_FRAME_KIND_MAIN_FRAME {
+            let mut id = 0u32;
+            cur.FrameId(&mut id).ok()?;
+            return Some((id, depth == 0));
         }
-    });
-    let _ = r;
+        cur = cur.ParentFrameInfo().ok()?.cast::<ICoreWebView2FrameInfo2>().ok()?;
+    }
+    None
 }
 
 pub fn capture(wv: &Webview, done: impl FnOnce(Option<Vec<u8>>) + Send + 'static) {
