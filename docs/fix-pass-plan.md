@@ -174,3 +174,17 @@ Probe: `node rust/tools/perf/phase4-settings.mjs` on the test build, 25 checks, 
 | B6 | Root cause: the drawer opened under the settings sheet. Opening the drawer, or the extension manager, now closes settings. |
 
 Not verified: drag-to-reorder with two or more pinned extensions (the probe installs one); the Undo toast's final look after its last style change (tinted surface), because the app wasn't relaunched at the user's request.
+
+## Phase 5 result (features)
+
+Built and unit-tested only. The app was not launched (at the user's request), so nothing here is verified in the running app yet. The test build compiles (`py build.py --test --no-launch`).
+
+| ID | Result |
+|---|---|
+| B9 | Tools renamed as agreed, with no aliases: `list_tabs`, `open_url`, `get_page_text`, `close_tab` (plus `navigate`, `get_status`, `get_shields_stats`, `sleep_inactive_tabs`, `media_control`). Settings > AI shows the server's error and, while it runs, Copy config (Claude Desktop). Setup is in `docs/mcp.md`. **Still to do:** the end-to-end check with MCP Inspector against the test build. |
+| §4.6 | Shields opens with the sheet entrance, centred. A `blockedByDay` counter (last 8 days, approved) feeds "Serica Shields · N trackers blocked this week" at the foot of the new tab. It is live and opens Shields. |
+| §4.5 | Settings > AI has Preferred AI (Claude, ChatGPT, Gemini, DeepSeek, Perplexity, a custom URL, Ollama) and Send page summary (Off / On Ctrl+Shift+S, the default / Automatic). The page is read locally (24k chars, about 6k tokens) and the prompt is put in the AI's box; nothing is sent. Automatic mode runs only while the panel is open, and never for file:, private tabs, banking hosts, or pages with a password field. The panel's old localStorage choice moves into the setting once. |
+| §4.4 | Sidebar media section: each tab that has played sound, with artwork, favicon, title and artist (Media Session), previous / play-pause / next and a seek bar. The title goes to the tab. The page's Media Session handlers are called when it set them; otherwise the media element is used. It polls only while the sidebar is on screen. |
+| Tab groups | These are the pinned folders: drag and hold 400 ms on a tab to group, rename inline, automatic colour (changeable in the header menu), Ungroup, drag the header to move the group with its tabs. Saving needs no schema change. Grouping a Today tab pins it. |
+
+Needs the running app: the media section's look and its next/previous on Spotify, YouTube Music and an embedded player; the hold-to-group feel; the Shields line on the new tab; and the summary landing in each assistant's message box.
