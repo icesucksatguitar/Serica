@@ -240,6 +240,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   activeTab,
   tabs = [],
   spaces = [],
+  activeSpaceId,
   isDarkMode = false,
   onNavigate,
   onMediaStateChange,
@@ -942,6 +943,8 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
 
       {isNewTab && (
         <Homescreen
+          spaces={spaces}
+          activeSpaceId={activeSpaceId}
           insetLeft={insetLeft}
           insetRight={insetRight}
           insetTop={contentTop}
