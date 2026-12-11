@@ -51,3 +51,16 @@ rust/scratch/
 rust/src-tauri/.tools/*.exe
 rust/src-tauri/.tools/*.dll
 
+# Root-level prompts, screenshots, and recordings
+/*.png
+/*.jpg
+/*.jpeg
+/*.mp4
+/prompts/
+/prompt.md
+/*-prompt.md
+/*_PROMPT.md
+/FOLLOWUP.md
+/god.md
+
+
