@@ -2,7 +2,11 @@
 // version's notes after the opening on the first launch after an update.
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
-  '0.6.0': [
+  '0.6.1': [
+    {
+      title: 'Every space keeps its own look',
+      text: 'A theme or accent you pick in one space stays there. Switch to another space and its sidebar and colours come back.',
+    },
     {
       title: 'A new look',
       text: 'Setup, the new tab, Settings and the Ask panel are redesigned around one silk thread, and all of them follow your theme in light and dark.',

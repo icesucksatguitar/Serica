@@ -184,7 +184,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row ap-row-stack" data-setting="appearance.accent">
           <div className="set-row-text">
             <div className="set-row-label">{H('Accent colour')}<Changed id="appearance.accent" label="Accent colour" /></div>
-            <div className="set-row-desc">{H('The whole interface is coloured from it')}</div>
+            <div className="set-row-desc">{H('The whole interface is coloured from it; each space keeps its own')}</div>
           </div>
           <AccentControl settings={settings} onUpdateSettings={onUpdateSettings} dark={dark} onDraft={setDraftAccent} />
         </div>
@@ -200,7 +200,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row ap-row-stack" data-setting="appearance.themes">
           <div className="set-row-text">
             <div className="set-row-label">{H('Themes')}</div>
-            <div className="set-row-desc">{H('Start from a built-in look, or share yours as a file')}</div>
+            <div className="set-row-desc">{H('A built-in look for this space, or share yours as a file')}</div>
           </div>
           <ThemeFiles settings={settings} onUpdateSettings={onUpdateSettings} spaceId={activeSpaceId} />
         </div>

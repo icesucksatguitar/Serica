@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { normalizeSettings } from '../../src/shared/settings';
+import { normalizeSettings, spaceLookPatch, withSpaceLook } from '../../src/shared/settings';
+import type { BrowserSettings } from '../../src/types';
 import { hexToOklch } from '../../src/shared/theme';
 import { parseThemeFile, THEME_PRESETS, themeFromSettings, themePatch } from '../../src/shared/themeFile';
 
@@ -39,6 +40,21 @@ test('§5.9 a theme reaches the open space even when that space has its own back
   const p = themePatch(ember, [], { a: paper.background, b: paper.background }, 'a');
   assert.deepEqual(p.spaceBackgrounds, { a: ember.background, b: paper.background });
   assert.equal(themePatch(ember, [], { b: paper.background }, 'a').spaceBackgrounds, undefined);
+});
+
+test('a theme or accent stays with the space it was picked in', () => {
+  const [ember, paper] = THEME_PRESETS;
+  const pick = (s: BrowserSettings, id: string, patch: Partial<BrowserSettings>, several = true) => normalizeSettings({ ...s, ...spaceLookPatch(withSpaceLook(s, id), id, several, patch) });
+  const start = normalizeSettings({ themeMode: 'dark', accentPreset: 'sage' });
+  const s = pick(start, 'a', themePatch(paper, [], {}, 'a'));
+  assert.deepEqual([withSpaceLook(s, 'a').themeMode, withSpaceLook(s, 'a').accentCustom, s.spaceBackgrounds.a], ['light', paper.accent, paper.background]);
+  const b = withSpaceLook(s, 'b');
+  assert.deepEqual([b.themeMode, b.accentPreset, b.cornerRadius, b.homeBackground], ['dark', 'sage', start.cornerRadius, start.homeBackground], 'the other space is untouched');
+  assert.equal(withSpaceLook(pick(s, 'b', { themeMode: 'auto' }), 'a').themeMode, 'light', 'light/dark alone is shared, but not over a space with its own');
+  assert.equal(withSpaceLook(pick(s, 'a', { themeMode: 'dark' }), 'a').themeMode, 'dark', 'and can still be changed there');
+  const one = pick(start, 'a', themePatch(ember, [], {}, 'a'), false);
+  assert.deepEqual([one.accentCustom, one.spaceLooks], [ember.accent, {}], 'a single space sets the shared look');
+  assert.deepEqual(normalizeSettings({ spaceLooks: { a: { accentPreset: 'nope', junk: 1 }, b: 3 } }).spaceLooks, { a: { accentPreset: 'cobalt' } });
 });
 
 test('§5.9 exporting the current look gives a valid version-1 file', () => {

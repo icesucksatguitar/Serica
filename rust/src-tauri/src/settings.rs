@@ -409,11 +409,13 @@ impl BrowserSettings {
         *self = Self::from_value(current);
     }
 
-    /// Drops a deleted space's saved look: its legacy palette and its background (§5.3).
+    /// Drops a deleted space's saved look: its legacy palette, its background (§5.3) and its own accent and mode.
     pub fn forget_space(&mut self, space_id: &str) {
         self.space_themes.remove(space_id);
-        if let Some(Value::Object(m)) = self.extra.get_mut("spaceBackgrounds") {
-            m.remove(space_id);
+        for key in ["spaceBackgrounds", "spaceLooks"] {
+            if let Some(Value::Object(m)) = self.extra.get_mut(key) {
+                m.remove(space_id);
+            }
         }
     }
 
@@ -496,12 +498,14 @@ mod tests {
     }
 
     #[test]
-    fn forgetting_a_space_drops_its_background() {
+    fn forgetting_a_space_drops_its_look() {
         let mut s = BrowserSettings::from_value(serde_json::json!({
             "spaceBackgrounds": { "a": { "mode": "solid" }, "b": { "mode": "solid" } },
+            "spaceLooks": { "a": { "accentPreset": "sage" }, "b": {} },
             "spaceThemes": { "a": {} }
         }));
         s.forget_space("a");
+        assert_eq!(s.extra["spaceLooks"], serde_json::json!({ "b": {} }));
         assert!(s.space_themes.is_empty());
         assert_eq!(s.extra["spaceBackgrounds"], serde_json::json!({ "b": { "mode": "solid" } }));
     }

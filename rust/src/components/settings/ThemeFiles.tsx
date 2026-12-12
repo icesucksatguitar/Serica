@@ -18,11 +18,12 @@ export const ThemeFiles: React.FC<{
   const exportTheme = () => {
     // The accent as drawn (it may be the Windows accent), not just the saved choice.
     const accent = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--accent')) ?? ACCENT_PRESET_HEX.cobalt;
-    const t = themeFromSettings(settings, accent, 'My theme');
+    const background = settings.spaceBackgrounds[spaceId ?? ''] ?? settings.homeBackground;
+    const t = themeFromSettings({ ...settings, homeBackground: background }, accent, 'My theme');
     setNote(null);
     tauriBridge
       .saveThemeFile(t.name, JSON.stringify(t, null, 2))
-      .then((saved) => saved && setNote({ text: settings.homeBackground.mode === 'image' ? 'Exported. Pictures stay on this PC, so the file has a plain background.' : 'Exported.' }))
+      .then((saved) => saved && setNote({ text: background.mode === 'image' ? 'Exported. Pictures stay on this PC, so the file has a plain background.' : 'Exported.' }))
       .catch(fail);
   };
   const importTheme = () => {

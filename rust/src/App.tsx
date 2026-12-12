@@ -38,7 +38,7 @@ import { useApplyLayout } from './layout/applyLayout';
 import { isOpenish } from './layout/machine';
 import { homeInsets, SHELL_PAD, topBarHeight } from './layout/computeLayout';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
-import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION, type ThemeMode } from './shared/settings';
+import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION, spaceLookPatch, withSpaceLook, type ThemeMode } from './shared/settings';
 import { getOsPrefersDark } from './utils/applySpaceTheme';
 import { ACCENT_PRESET_HEX, applyAppearance, backgroundLayers, msToNextSwitch, resolveDark } from './shared/theme';
 import { computeTopBarTint, type PageColorReport, type TabPageColor } from './utils/topBarTint';
@@ -165,7 +165,15 @@ export function App() {
   } = browser;
   const { activeProfile } = useProfiles();
 
-  const { settings, updateSettings, isLoaded: settingsLoaded } = useSettings();
+  const { settings: savedSettings, updateSettings: saveSettings, isLoaded: settingsLoaded } = useSettings();
+  // Everything below sees the open space's own accent and mode, and changes to them are saved to that space.
+  const settings = useMemo(() => withSpaceLook(savedSettings, state.activeSpaceId), [savedSettings, state.activeSpaceId]);
+  const lookRef = useRef({ savedSettings, spaceId: state.activeSpaceId, several: state.spaces.length > 1 });
+  lookRef.current = { savedSettings, spaceId: state.activeSpaceId, several: state.spaces.length > 1 };
+  const updateSettings = useCallback(
+    (patch: Partial<typeof savedSettings>) => saveSettings(spaceLookPatch(lookRef.current.savedSettings, lookRef.current.spaceId, lookRef.current.several, patch)),
+    [saveSettings],
+  );
   const openSettings = useCallback(
     (section?: SettingsSectionId | string) => {
       setIsCommandBarOpen(false);

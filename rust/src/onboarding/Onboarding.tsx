@@ -204,6 +204,7 @@ export const Onboarding: React.FC = () => {
       themeMode: appearance,
       accentPreset: 'custom' as const,
       accentCustom: accent,
+      spaceLooks: {}, // the colour picked here is for every space
       spaceThemes: Object.fromEntries(spaceIds.map((id) => [id, spaceTheme(accent, appearance, dark)])),
     };
   };
@@ -301,7 +302,7 @@ export const Onboarding: React.FC = () => {
   }, [screen, i, mode]);
 
   const source = sources?.find((x) => x.id === sourceId);
-  const notes = notesFor(version || '0.6.0');
+  const notes = notesFor(version);
   const previewGreeting = PREVIEW_GREETING[time] + (cap ? `, ${cap}` : '');
 
   const title = (words: string, italic: string) => (

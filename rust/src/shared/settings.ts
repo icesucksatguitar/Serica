@@ -269,6 +269,8 @@ export interface BrowserSettings {
   accentRecent: string[];
   /** Backgrounds that replace `homeBackground` in one space, by space id (§5.3). */
   spaceBackgrounds: Record<string, HomeBackground>;
+  /** Accent, mode, corners and fonts a space has of its own, by space id. */
+  spaceLooks: Record<string, SpaceLook>;
   [unknownKey: string]: unknown; // kept as saved, e.g. the legacy `theme` key
 }
 
@@ -565,6 +567,45 @@ function normalizeSpaceBackgrounds(raw: unknown): Record<string, HomeBackground>
   return Object.fromEntries(Object.entries(raw).filter(([id]) => id.length > 0 && id.length < 100).map(([id, bg]) => [id, normalizeHomeBackground(bg)]));
 }
 
+const LOOK_KEYS = ['themeMode', 'accentPreset', 'accentCustom', 'cornerRadius', 'uiFont', 'monoFont'] as const;
+export type SpaceLook = Partial<Pick<BrowserSettings, (typeof LOOK_KEYS)[number]>>;
+
+function normalizeSpaceLooks(raw: unknown): Record<string, SpaceLook> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(([id, look]) => id.length > 0 && id.length < 100 && look !== null && typeof look === 'object')
+      .map(([id, look]) => {
+        const has = LOOK_KEYS.filter((k) => k in look);
+        const n = normalizeSettings(Object.fromEntries(has.map((k) => [k, look[k]])));
+        return [id, Object.fromEntries(has.filter((k) => n[k] !== undefined).map((k) => [k, n[k]]))];
+      }),
+  );
+}
+
+/** The settings as the open space shows them: its own look over the shared one. */
+export const withSpaceLook = (s: BrowserSettings, spaceId: string): BrowserSettings => (s.spaceLooks[spaceId] ? { ...s, ...s.spaceLooks[spaceId] } : s);
+
+/**
+ * Where a change is saved. With several spaces, an accent or a whole theme
+ * belongs to the open one; the others keep theirs. Any other look setting
+ * (light/dark, corners, fonts) stays shared unless the space already has its own.
+ */
+export function spaceLookPatch(s: BrowserSettings, spaceId: string, several: boolean, patch: Partial<BrowserSettings>): Partial<BrowserSettings> {
+  const look = s.spaceLooks[spaceId] ?? {};
+  const own = several && 'accentPreset' in patch;
+  const keys = LOOK_KEYS.filter((k) => k in patch && (own || k in look));
+  if (!spaceId || keys.length === 0) return patch;
+  const shared: Partial<BrowserSettings> = { ...patch };
+  for (const k of keys) delete shared[k];
+  shared.spaceLooks = { ...s.spaceLooks, [spaceId]: { ...look, ...Object.fromEntries(keys.map((k) => [k, patch[k]])) } };
+  if (own && patch.homeBackground) {
+    delete shared.homeBackground;
+    shared.spaceBackgrounds = { ...s.spaceBackgrounds, [spaceId]: patch.homeBackground };
+  }
+  return shared;
+}
+
 /**
  * §5 migration. Space palettes (each space colouring the whole interface,
  * with its own light/dark) become per-space backgrounds: the gradient the
@@ -711,6 +752,7 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   themeSchedule: DEFAULT_THEME_SCHEDULE,
   accentRecent: [] as string[],
   spaceBackgrounds: {} as Record<string, HomeBackground>,
+  spaceLooks: {} as Record<string, SpaceLook>,
 });
 
 /** The setup screen this build shows to anyone who hasn't completed it. */
@@ -956,5 +998,6 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
       ? [...new Set(source.accentRecent.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).map((c) => c.toLowerCase()))].slice(0, 8)
       : [],
     spaceBackgrounds: normalizeSpaceBackgrounds(source.spaceBackgrounds),
+    spaceLooks: normalizeSpaceLooks(source.spaceLooks),
   };
 }
