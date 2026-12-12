@@ -62,5 +62,23 @@ rust/src-tauri/.tools/*.dll
 /*_PROMPT.md
 /FOLLOWUP.md
 /god.md
+/PLAN.md
+/macosport.md
+/serica-mac.md
+/serica_engineering_directive.md
 
+# Prompts, prompt reference images and planning notes (kept on disk only)
+/combined_serica_prompts.md
+/browser-redesgin.md
+/docs/fix-pass-plan.md
+/docs/overhaul/
 
+# AI agent tooling
+.agents/
+.claude/
+.impeccable/
+.ua/
+/.github/agents/
+/.github/hooks/
+/.github/skills/
+/skills-lock.json
