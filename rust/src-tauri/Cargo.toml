@@ -1,6 +1,6 @@
 [package]
 name = "serica-rust"
-version = "0.5.9"
+version = "0.6.0"
 description = "Serica Browser - Rust + Tauri v2 implementation"
 edition = "2021"
 
