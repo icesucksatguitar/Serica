@@ -32,8 +32,7 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub fn needed(app: &Shared) -> bool {
     let s = app.settings();
     let version = s.extra.get("setupVersion").and_then(|v| v.as_u64()).unwrap_or(0);
-    let completed = s.extra.get("onboardingCompleted").and_then(|v| v.as_bool()).unwrap_or(false);
-    if setup_needed(version, completed, has_name(app)) {
+    if setup_needed(version, has_name(app)) {
         return true;
     }
     let seen = s.extra.get("introVersion").and_then(|v| v.as_str()).map(str::to_owned);
@@ -44,9 +43,10 @@ pub fn needed(app: &Shared) -> bool {
 }
 
 /// Someone who finished an earlier setup gets the release notes instead:
-/// setup saves its own colours over their theme and every space's.
-fn setup_needed(version: u64, completed: bool, named: bool) -> bool {
-    version < SETUP_VERSION && !(named && (completed || version > 0))
+/// setup saves its own colours over their theme and every space's. A name
+/// alone is no proof: a new profile takes one over from the Electron build.
+fn setup_needed(version: u64, named: bool) -> bool {
+    version < SETUP_VERSION && !(named && version > 0)
 }
 
 /// Whether the setup window shows release notes instead of setup.
@@ -292,11 +292,10 @@ mod tests {
 
     #[test]
     fn updating_never_runs_setup_over_an_existing_profile() {
-        assert!(setup_needed(0, false, false)); // new install
-        assert!(setup_needed(0, false, true)); // closed before finishing
-        assert!(setup_needed(2, true, false)); // no name to greet
-        assert!(!setup_needed(2, true, true)); // 0.5.10
-        assert!(!setup_needed(0, true, true)); // before setupVersion existed
-        assert!(!setup_needed(SETUP_VERSION, true, true));
+        assert!(setup_needed(0, false)); // new install
+        assert!(setup_needed(0, true)); // Electron profile, or closed before finishing
+        assert!(setup_needed(2, false)); // no name to greet
+        assert!(!setup_needed(2, true)); // 0.5.10
+        assert!(!setup_needed(SETUP_VERSION, true));
     }
 }
