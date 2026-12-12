@@ -28,6 +28,8 @@ function describe(s: UpdateStatus): string {
       return `You’re up to date. ${checkedAgo(s.lastChecked)}`.trim();
     case 'error':
       return s.error ?? 'Couldn’t check for updates.';
+    case 'needs-move':
+      return 'Serica is running from a disk image or your Downloads folder, where it can’t update itself. Move it to Applications to get updates.';
     default:
       return 'Serica checks for updates automatically and installs them when you restart.';
   }
@@ -49,7 +51,11 @@ export const AboutSettings: React.FC<{ active: boolean }> = ({ active }) => {
   return (
     <Group title="Updates" icon={RefreshCw}>
       <Row id="about.version" title={`Serica ${status?.currentVersion ?? ''}`} detail={<span role="status" aria-live="polite">{status ? describe(status) : 'Serica checks for updates automatically and installs them when you restart.'}</span>}>
-        {ready ? (
+        {status?.state === 'needs-move' ? (
+          <button type="button" className="btn" onClick={() => void tauriBridge.moveToApplications().catch(() => {})}>
+            Move to Applications
+          </button>
+        ) : ready ? (
           <button type="button" className="btn" onClick={() => void tauriBridge.installUpdate().catch(() => {})}>
             Restart to update
           </button>
