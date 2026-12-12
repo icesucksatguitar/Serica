@@ -1,0 +1,73 @@
+/* The silk thread's shared pieces (src/components/Silk.tsx): the design-size
+   stage, the stars and the draw-in. Palettes are in src/ui/tokens.css. */
+
+.silk {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--silk-bg);
+  color: var(--silk-ink);
+}
+
+/* 1280 x 800 design pixels, scaled to the window and centred in it. */
+.silk-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1280px;
+  height: 800px;
+  margin: -400px 0 0 -640px;
+  transform: scale(var(--silk-k, 1));
+}
+
+/* Stars are for dark grounds. */
+[data-theme='light'] [data-silk='theme'] .silk-stars {
+  display: none;
+}
+
+.silk-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--silk-ink);
+  pointer-events: none;
+}
+
+.silk-thread {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.silk-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: silk-draw 2.6s var(--ease-thread) 1.35s forwards;
+}
+@keyframes silk-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.silk-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(18px);
+  filter: blur(6px); /* allow-glass: the spec's word entrance, gone once it has played */
+  animation: silk-word 0.9s var(--ease-silk) forwards;
+}
+@keyframes silk-word {
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.silk-italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+/* Reduced motion (set by the owner, see `stillMotion`): everything in its final state. */
+.is-still .silk-draw { animation: none; stroke-dashoffset: 0; }
+.is-still .silk-word { animation: none; opacity: 1; transform: none; filter: none; }

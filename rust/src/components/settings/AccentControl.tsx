@@ -11,6 +11,7 @@ import { hexToHsl, hslToHex } from '../../shared/spaceTheme';
 import { ACCENT_PRESET_HEX, ACCENT_SWATCHES, buildPalette, formatColor, parseColor, type ColorFormat } from '../../shared/theme';
 import type { BrowserSettings } from '../../types';
 import { Segmented } from '../Segmented';
+import { Slider } from '../Slider';
 
 interface EyeDropperResult {
   sRGBHex: string;
@@ -77,8 +78,7 @@ export const AccentControl: React.FC<{
         <div className="ap-accent-side">
           <label className="ap-accent-light">
             <span>Lightness</span>
-            <input
-              type="range"
+            <Slider
               min={10}
               max={90}
               value={Math.round(l)}

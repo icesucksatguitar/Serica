@@ -336,6 +336,7 @@ pub fn run() {
             browser_import::import_passwords_file,
             onboarding::onboarding_open,
             onboarding::onboarding_ready,
+            onboarding::onboarding_browser_ready,
             onboarding::onboarding_active,
             onboarding::onboarding_finish,
             onboarding::onboarding_window,

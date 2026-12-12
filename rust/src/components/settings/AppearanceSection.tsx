@@ -18,6 +18,7 @@ import { motionPatch } from '../../shared/settings';
 import { BackgroundControl } from './BackgroundControl';
 import { ThemeFiles } from './ThemeFiles';
 import { resolveDark } from '../../shared/theme';
+import { Slider } from '../Slider';
 
 /**
  * Text size (B5). Saving it zooms the whole interface, this slider included,
@@ -41,22 +42,18 @@ const TextSizeSlider: React.FC<{ textScale: number; onCommit: (textScale: number
   const { min, max } = TEXT_SIZE_PX;
   return (
     <div className="set-scale-wrap">
-      <div className="set-scale" style={{ '--pct': `${((px - min) / (max - min)) * 100}%` } as React.CSSProperties}>
+      <div className="set-scale">
         <span className="set-scale-a small" aria-hidden="true">A</span>
-        <div className="set-scale-track">
-          <input
-            ref={inputRef}
-            type="range"
-            className="set-scale-input"
-            min={min}
-            max={max}
-            step={1}
-            aria-label="Text size"
-            aria-valuetext={`${px} pixels`}
-            value={px}
-            onChange={(e) => setPx(Number(e.target.value))}
-          />
-        </div>
+        <Slider
+          ref={inputRef}
+          min={min}
+          max={max}
+          step={1}
+          aria-label="Text size"
+          aria-valuetext={`${px} pixels`}
+          value={px}
+          onChange={(e) => setPx(Number(e.target.value))}
+        />
         <span className="set-scale-a large" aria-hidden="true">A</span>
         <output className="set-scale-value">{px} px</output>
       </div>
@@ -79,7 +76,7 @@ const ReleaseSlider: React.FC<{ label: string; min: number; max: number; unit: s
   };
   return (
     <label className="ap-accent-light">
-      <input type="range" min={min} max={max} value={v} aria-label={label} aria-valuetext={`${v}${unit}`} onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <Slider min={min} max={max} value={v} aria-label={label} aria-valuetext={`${v}${unit}`} onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
       <span>{v}{unit}</span>
     </label>
   );
@@ -145,12 +142,12 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
   <div className="ap-controls">
     {hasGroupMatch('appearance.theme', 'appearance.accent') && (
     <div className="set-group">
-      <h2 className="set-group-title">Theme & color</h2>
+      <h2 className="set-group-title">Colour</h2>
       {matchesRow('appearance.theme') && (
         <div className="set-row" data-setting="appearance.theme">
           <div className="set-row-text">
             <div className="set-row-label">{H('Theme')}<Changed id="appearance.theme" label="Theme" /></div>
-            <div className="set-row-desc">{H('Follow the system, lock to Light or Dark, or switch at set times')}</div>
+            <div className="set-row-desc">{H('Scheduled switches at set times')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -186,8 +183,8 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
       {matchesRow('appearance.accent') && (
         <div className="set-row ap-row-stack" data-setting="appearance.accent">
           <div className="set-row-text">
-            <div className="set-row-label">{H('Accent color')}<Changed id="appearance.accent" label="Accent color" /></div>
-            <div className="set-row-desc">{H('The interface palette is generated from it, readable in light and dark')}</div>
+            <div className="set-row-label">{H('Accent colour')}<Changed id="appearance.accent" label="Accent colour" /></div>
+            <div className="set-row-desc">{H('The whole interface is coloured from it')}</div>
           </div>
           <AccentControl settings={settings} onUpdateSettings={onUpdateSettings} dark={dark} onDraft={setDraftAccent} />
         </div>
@@ -203,9 +200,9 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row ap-row-stack" data-setting="appearance.themes">
           <div className="set-row-text">
             <div className="set-row-label">{H('Themes')}</div>
-            <div className="set-row-desc">{H('Start from a built-in look, or share yours as a .serica-theme.json file')}</div>
+            <div className="set-row-desc">{H('Start from a built-in look, or share yours as a file')}</div>
           </div>
-          <ThemeFiles settings={settings} onUpdateSettings={onUpdateSettings} />
+          <ThemeFiles settings={settings} onUpdateSettings={onUpdateSettings} spaceId={activeSpaceId} />
         </div>
       )}
     </div>
@@ -218,7 +215,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row ap-row-stack" data-setting="appearance.background">
           <div className="set-row-text">
             <div className="set-row-label">{H('Window background')}<Changed id="appearance.background" label="Window background" /></div>
-            <div className="set-row-desc">{H('Behind the sidebar and on the new tab: plain, a colour, a gradient or a picture')}</div>
+            <div className="set-row-desc">{H('Behind the sidebar: plain, a colour, a gradient or a picture')}</div>
           </div>
           <BackgroundControl
             settings={settings}
@@ -231,14 +228,14 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
-    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.autoHide', 'appearance.density', 'appearance.glass', 'appearance.radius', 'appearance.textScale', 'appearance.fonts') && (
+    {hasGroupMatch('appearance.topbar', 'appearance.tabLayout', 'appearance.sidebarSide', 'appearance.autoHide', 'appearance.density', 'appearance.radius', 'appearance.textScale', 'appearance.fonts') && (
     <div className="set-group">
-      <h2 className="set-group-title">Chrome & layout</h2>
+      <h2 className="set-group-title">Layout</h2>
       {matchesRow('appearance.topbar') && (
         <div className="set-row" data-setting="appearance.topbar">
           <div className="set-row-text">
             <div className="set-row-label">{H('Top bar')}<Changed id="appearance.topbar" label="Top bar" /></div>
-            <div className="set-row-desc">{H('Full, Slim (32px), or Hidden — cycle anytime with Ctrl+Shift+B')}</div>
+            <div className="set-row-desc">{H('Ctrl+Shift+B switches between them')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -260,7 +257,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row" data-setting="appearance.tabLayout">
           <div className="set-row-text">
             <div className="set-row-label">{H('Tabs placement')}<Changed id="appearance.tabLayout" label="Tabs placement" /></div>
-            <div className="set-row-desc">{H('Docked sidebar or classic tab strip across the top')}</div>
+            <div className="set-row-desc">{H('In the sidebar, or a strip across the top')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -280,7 +277,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row" data-setting="appearance.sidebarSide">
           <div className="set-row-text">
             <div className="set-row-label">{H('Sidebar position')}<Changed id="appearance.sidebarSide" label="Sidebar position" /></div>
-            <div className="set-row-desc">{H('Choose which edge of the window holds the sidebar')}</div>
+            <div className="set-row-desc">{H('Which side of the window it sits on')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -301,7 +298,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row" data-setting="appearance.autoHide">
           <div className="set-row-text">
             <div className="set-row-label">{H('Hide sidebar automatically')}<Changed id="appearance.autoHide" label="Hide sidebar automatically" /></div>
-            <div className="set-row-desc">{H('The sidebar slides away and comes back when the pointer reaches the edge')}</div>
+            <div className="set-row-desc">{H('It comes back when the pointer reaches the edge')}</div>
           </div>
           <div className="set-row-control">
             <Switch
@@ -334,23 +331,11 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         </div>
       )}
 
-      {matchesRow('appearance.glass') && (
-        <div className="set-row" data-setting="appearance.glass">
-          <div className="set-row-text">
-            <div className="set-row-label">{H('Glass')}<Changed id="appearance.glass" label="Glass" /></div>
-            <div className="set-row-desc">{H('How much of the background shows through the sidebar and panels. Off on low-end PCs')}</div>
-          </div>
-          <div className="set-row-control">
-            <ReleaseSlider label="Glass" min={0} max={100} unit="%" value={settings.glassIntensity} onCommit={(glassIntensity) => onUpdateSettings({ glassIntensity })} />
-          </div>
-        </div>
-      )}
-
       {matchesRow('appearance.radius') && (
         <div className="set-row" data-setting="appearance.radius">
           <div className="set-row-text">
             <div className="set-row-label">{H('Corner radius')}<Changed id="appearance.radius" label="Corner radius" /></div>
-            <div className="set-row-desc">{H('Square to round corners on panels, menus and buttons')}</div>
+            <div className="set-row-desc">{H('For panels, menus and buttons')}</div>
           </div>
           <div className="set-row-control">
             <ReleaseSlider label="Corner radius" min={0} max={20} unit="px" value={settings.cornerRadius} onCommit={(cornerRadius) => onUpdateSettings({ cornerRadius })} />
@@ -363,7 +348,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
           <div className="set-row-text">
             <div className="set-row-label">{H('Text size')}<Changed id="appearance.textScale" label="Text size" /></div>
             <div className="set-row-desc">
-              {H('Interface and default page zoom')}
+              {H('The interface, and the zoom pages start at')}
             </div>
           </div>
           <div className="set-row-control">
@@ -376,7 +361,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row" data-setting="appearance.fonts">
           <div className="set-row-text">
             <div className="set-row-label">{H('Fonts')}<Changed id="appearance.fonts" label="Fonts" /></div>
-            <div className="set-row-desc">{H('Interface font, and the font for code and addresses')}</div>
+            <div className="set-row-desc">{H('For the interface, and for code and addresses')}</div>
           </div>
           <div className="set-row-control ap-fonts">
             <Segmented
@@ -406,14 +391,26 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
-    {hasGroupMatch('appearance.homeClock', 'appearance.homeShields') && (
+    {hasGroupMatch('appearance.homeSolar', 'appearance.homeClock', 'appearance.homeShields') && (
     <div className="set-group">
       <h2 className="set-group-title">New tab</h2>
+      {matchesRow('appearance.homeSolar') && (
+        <div className="set-row" data-setting="appearance.homeSolar">
+          <div className="set-row-text">
+            <div className="set-row-label">{H('Solar system')}<Changed id="appearance.homeSolar" label="Solar system" /></div>
+            <div className="set-row-desc">{H('Your spaces as planets behind the new tab')}</div>
+          </div>
+          <div className="set-row-control">
+            <Switch checked={settings.homeSolar} label="Solar system" onChange={(homeSolar) => onUpdateSettings({ homeSolar })} />
+          </div>
+        </div>
+      )}
+
       {matchesRow('appearance.homeClock') && (
         <div className="set-row" data-setting="appearance.homeClock">
           <div className="set-row-text">
             <div className="set-row-label">{H('Clock')}<Changed id="appearance.homeClock" label="Clock" /></div>
-            <div className="set-row-desc">{H('The time in the middle of a new tab. Its background is the window background above')}</div>
+            <div className="set-row-desc">{H('The time, at the top of the new tab')}</div>
           </div>
           <div className="set-row-control">
             <Switch checked={settings.homeClock} label="Clock" onChange={(homeClock) => onUpdateSettings({ homeClock })} />
@@ -425,7 +422,7 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         <div className="set-row" data-setting="appearance.homeShields">
           <div className="set-row-text">
             <div className="set-row-label">{H('Shields line')}<Changed id="appearance.homeShields" label="Shields line" /></div>
-            <div className="set-row-desc">{H('How many trackers Shields blocked this week, at the foot of a new tab')}</div>
+            <div className="set-row-desc">{H('Trackers blocked this week, at the foot of the new tab')}</div>
           </div>
           <div className="set-row-control">
             <Switch checked={settings.homeShieldsLine} label="Shields line" onChange={(homeShieldsLine) => onUpdateSettings({ homeShieldsLine })} />
@@ -435,14 +432,14 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
     </div>
     )}
 
-    {hasGroupMatch('appearance.reduceMotion', 'appearance.sweep') && (
+    {hasGroupMatch('appearance.reduceMotion') && (
     <div className="set-group">
       <h2 className="set-group-title">Motion</h2>
       {matchesRow('appearance.reduceMotion') && (
         <div className="set-row" data-setting="appearance.reduceMotion">
           <div className="set-row-text">
             <div className="set-row-label">{H('Motion')}<Changed id="appearance.reduceMotion" label="Motion" /></div>
-            <div className="set-row-desc">{H('Reduced swaps springs and slides for quick fades; Off stops movement entirely')}</div>
+            <div className="set-row-desc">{H('Reduced keeps quick fades; Off stops all movement')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -459,21 +456,6 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         </div>
       )}
 
-      {matchesRow('appearance.sweep') && (
-        <div className="set-row" data-setting="appearance.sweep">
-          <div className="set-row-text">
-            <div className="set-row-label">{H('Highlight controls when settings opens')}<Changed id="appearance.sweep" label="Highlight controls when settings opens" /></div>
-            <div className="set-row-desc">{H('A brief outline sweeps across the controls each time settings opens')}</div>
-          </div>
-          <div className="set-row-control">
-            <Switch
-              checked={settings.settingsSweep !== false}
-              label="Highlight controls when settings opens"
-              onChange={(settingsSweep) => onUpdateSettings({ settingsSweep })}
-            />
-          </div>
-        </div>
-      )}
     </div>
     )}
   </div>

@@ -1,75 +1,54 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, CornerDownLeft, Feather, HardDrive, Layers, Loader2, Minus, PanelLeft, PanelTop, Pin, ShieldCheck, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, CornerDownLeft, Loader2, Volume2, VolumeX } from 'lucide-react';
 import type { ImportReport, ImportSource, ImportStage } from '../adapter/tauriBridge';
-import { DEFAULT_SPACE_GLOW, computeThemePalette, hslToHex, mixHex, type SpaceTheme, type SpaceThemeMode, type ThemePalette } from '../shared/spaceTheme';
-import { applySpaceThemeToRoot, getOsPrefersDark } from '../utils/applySpaceTheme';
-import { ColorWheel, type WheelColor } from './ColorWheel';
-import { Glow, Intro } from './Intro';
-import { isMuted, resumeOnInteraction, setMuted } from './sound';
-import { SETUP_VERSION } from '../shared/settings';
+import { Stars, stillMotion, useDesignFit } from '../components/Silk';
+import { dayPart, type DayPart } from '../shared/greetings';
 import { notesFor } from '../shared/releaseNotes';
+import { SETUP_VERSION } from '../shared/settings';
+import { progressThread, silkNow } from '../shared/silk';
+import { DEFAULT_SPACE_GLOW, hexToHsl, hslToHex, type SpaceTheme } from '../shared/spaceTheme';
+import { SETUP_COLORS } from '../shared/theme';
+import { getOsPrefersDark } from '../utils/applySpaceTheme';
+import { Intro } from './Intro';
+import { chord, isMuted, pluck, setMuted, wakeOnInteraction } from './sound';
+import '../styles/window-controls.css';
 import './onboarding.css';
 
+type Appearance = 'dark' | 'light' | 'auto';
+
 /**
- * The three theme points for a hue. Deep, close colours for dark mode and
- * soft ones for light mode, so text contrast holds either way (the palette
- * code then picks the text colour with the best worst-case contrast).
+ * A space's palette from the picked colour: deep, close tones in dark mode and
+ * soft ones in light, so text on the sidebar keeps its contrast either way.
  */
-function familyTheme(hue: number, sat: number, mode: SpaceThemeMode, intensity: number, dark: boolean): SpaceTheme {
+function spaceTheme(hex: string, mode: Appearance, dark: boolean): SpaceTheme {
+  const { h, s } = hexToHsl(hex);
   const L = dark ? 22 : 86;
   const step = dark ? 6 : -4;
-  const pt = (h: number, s: number, l: number, x: number, y: number) => ({ color: hslToHex(((h % 360) + 360) % 360, Math.max(0, Math.min(100, s)), l), x, y });
+  const pt = (hue: number, sat: number, l: number, x: number, y: number) => ({ color: hslToHex((hue + 360) % 360, sat, l), x, y });
   return {
     mode,
-    intensity,
+    intensity: 0.58,
     grain: 0,
-    points: [pt(hue, sat, L, 0.3, 0.35), pt(hue + 16, sat * 0.9, L + step, 0.7, 0.4), pt(hue - 14, sat * 0.8, L - step, 0.5, 0.75)],
+    points: [pt(h, s, L, 0.3, 0.35), pt(h + 16, s * 0.9, L + step, 0.7, 0.4), pt(h - 14, s * 0.8, L - step, 0.5, 0.75)],
     glow: { ...DEFAULT_SPACE_GLOW, style: 'off', intensity: 0 },
   };
 }
 
-// The email step (newsletter) is on hold: it goes between 'theme' and 'keys'.
-type Step = 'name' | 'import' | 'tabs' | 'theme' | 'keys';
-const STEPS: Step[] = ['name', 'import', 'tabs', 'theme', 'keys'];
+// The email step (newsletter) is on hold: it goes between 'import' and 'keys'.
+type Step = 'name' | 'colour' | 'import' | 'keys';
+const STEPS: Step[] = ['name', 'colour', 'import', 'keys'];
 
 const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? '⌘' : 'Ctrl';
 const THIS_COMPUTER = IS_MAC ? 'this Mac' : 'this PC';
 
-const BROWSER_SITE: Record<string, string> = {
-  chrome: 'google.com/chrome',
-  'chrome-beta': 'google.com/chrome',
-  'chrome-dev': 'google.com/chrome',
-  'chrome-canary': 'google.com/chrome',
-  edge: 'microsoft.com/edge',
-  'edge-beta': 'microsoft.com/edge',
-  'edge-dev': 'microsoft.com/edge',
-  'edge-canary': 'microsoft.com/edge',
-  brave: 'brave.com',
-  'brave-beta': 'brave.com',
-  'brave-nightly': 'brave.com',
-  vivaldi: 'vivaldi.com',
-  opera: 'opera.com',
-  operagx: 'opera.com/gx',
-  'opera-air': 'opera.com',
-  arc: 'arc.net',
-  dia: 'diabrowser.com',
-  chromium: 'chromium.org',
-  helium: 'helium.computer',
-  thorium: 'thorium.rocks',
-  comet: 'perplexity.ai',
-  yandex: 'browser.yandex.com',
-  cent: 'centbrowser.com',
-  firefox: 'firefox.com',
-  zen: 'zen-browser.app',
-  librewolf: 'librewolf.net',
-  waterfox: 'waterfox.net',
-  floorp: 'floorp.app',
-  palemoon: 'palemoon.org',
-  safari: 'apple.com/safari',
-};
-
-const favicon = (domain: string) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+/** Each browser's own icon, bundled (sources in browsers/SOURCES.md), by import source id. */
+const BROWSER_ICONS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./browsers/*.{png,svg}', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [
+    path.replace(/^.*\/|\.\w+$/g, ''),
+    url,
+  ]),
+);
 
 const STAGE_LABEL: Record<ImportStage, string> = {
   reading: 'Reading',
@@ -80,49 +59,10 @@ const STAGE_LABEL: Record<ImportStage, string> = {
   done: 'Done',
 };
 
-/**
- * Setup's colours: quiet, slightly dusty tones that sit well behind web
- * pages in light and dark, from neutral to warm.
- */
-const PALETTE = [
-  { id: 'graphite', name: 'Graphite', hue: 220, sat: 5 },
-  { id: 'fog', name: 'Fog', hue: 208, sat: 20 },
-  { id: 'sage', name: 'Sage', hue: 92, sat: 30 },
-  { id: 'pine', name: 'Pine', hue: 158, sat: 34 },
-  { id: 'lagoon', name: 'Lagoon', hue: 186, sat: 44 },
-  { id: 'cobalt', name: 'Cobalt', hue: 220, sat: 56 },
-  { id: 'iris', name: 'Iris', hue: 252, sat: 42 },
-  { id: 'plum', name: 'Plum', hue: 298, sat: 26 },
-  { id: 'rose', name: 'Rose', hue: 346, sat: 44 },
-  { id: 'clay', name: 'Clay', hue: 16, sat: 46 },
-  { id: 'saffron', name: 'Saffron', hue: 40, sat: 62 },
-] as const;
-const swatchHex = (hue: number, sat: number) => hslToHex(hue, Math.max(8, sat), 52);
+/** One note per colour, rising along the row. */
+const COLOR_NOTES = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99];
 
-/** Where a gradient's three colours sit in the theme (as Theme Studio's own). */
-const GRADIENT_POS = [
-  { x: 0.3, y: 0.35 },
-  { x: 0.7, y: 0.4 },
-  { x: 0.5, y: 0.75 },
-];
-
-interface Tint extends WheelColor {
-  /** 0.2 (faint) to 1 (full). */
-  strength: number;
-}
-
-/** A site's icon, or its initial on a quiet square when the icon can't load. */
-const SiteIcon: React.FC<{ domain: string; name: string }> = ({ domain, name }) => {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <span className="ob-monogram" aria-hidden="true">
-        {name.charAt(0)}
-      </span>
-    );
-  }
-  return <img className="ob-icon-img" src={favicon(domain)} alt="" onError={() => setFailed(true)} draggable={false} />;
-};
+const PREVIEW_GREETING: Record<DayPart, string> = { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Hello' };
 
 function summary(r: ImportReport): string {
   const parts: string[] = [];
@@ -138,70 +78,91 @@ interface ImportJob {
   stage: ImportStage;
   report?: ImportReport;
   error?: string;
-  promise: Promise<void>;
 }
 
-/** on.png's list: an icon, a word in bold, the rest in the body colour. */
-const Points: React.FC<{ items: readonly (readonly [LucideIcon, string, string])[] }> = ({ items }) => (
-  <ul className="ob-points">
-    {items.map(([Icon, word, rest]) => (
-      <li key={word}>
-        <Icon className="ob-point-icon" strokeWidth={1.75} aria-hidden="true" />
-        <span>
-          <strong>{word}</strong> {rest}
-        </span>
-      </li>
-    ))}
-  </ul>
-);
+/** The three promises on the first step: icon paths, a word in bold, the rest. */
+const FEATURES: readonly (readonly [string[], string, string])[] = [
+  [['M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6L12 3Z', 'm9 12 2 2 4-4'], 'Private', 'by default, with trackers and ads blocked by Serica Shields.'],
+  [
+    ['M5 12h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Z', 'M5 12 7.5 6h9L19 12', 'M7 15.5h.01'],
+    'Local',
+    `first: history, passwords and settings stay on ${THIS_COMPUTER}.`,
+  ],
+  [['M20 4c-7 0-13 5-13 12v4', 'M7 16c6 0 11-4 13-12', 'M4 20h6'], 'Light', 'on memory, with tabs that sleep while you’re away.'],
+];
 
-/** A flat, level slider: label, track, value. */
-const Slider: React.FC<{ label: string; value: number; min: number; max: number; dot?: string; onChange: (v: number) => void; tabbable: boolean }> = ({
-  label,
-  value,
-  min,
-  max,
-  dot,
-  onChange,
-  tabbable,
-}) => (
-  <label className="ob-slider">
-    <span className="ob-slider-label">
-      {dot && <i className="ob-slider-dot" style={{ background: dot }} aria-hidden="true" />}
-      {label}
-    </span>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      value={value}
-      tabIndex={tabbable ? 0 : -1}
-      onChange={(e) => onChange(Number(e.target.value))}
-      style={{ '--v': (value - min) / (max - min) } as React.CSSProperties}
-    />
-    <output>{value}%</output>
-  </label>
-);
+const KEYS: readonly (readonly [readonly string[], string])[] = [
+  [[MOD, 'T'], 'New tab, or search'],
+  [[MOD, 'K'], 'Find an open tab or run a command'],
+  [[MOD, 'W'], 'Close the tab'],
+  [[MOD, '⇧', 'T'], 'Bring back the last closed tab'],
+  [[MOD, 'S'], 'Show or hide the sidebar'],
+  [[MOD, '1–9'], 'Jump to a space'],
+  [[MOD, '⇧', 'A'], 'Ask about the page you’re on'],
+  [[MOD, ','], 'Settings'],
+];
+
+/** Arrow keys move through a radio group (and pick, as native radios do). */
+const radioKeys = (e: React.KeyboardEvent<HTMLElement>) => {
+  const d = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+  if (!d || e.altKey) return;
+  const radios = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')];
+  const next = radios[(radios.indexOf(document.activeElement as HTMLButtonElement) + d + radios.length) % radios.length];
+  if (!next) return;
+  e.preventDefault();
+  next.focus();
+  if (next.getAttribute('aria-checked') !== 'true') next.click();
+};
+
+/** The line across the top: one segment per step, then a glint running along it. */
+const Progress: React.FC<{ step: number }> = ({ step }) => {
+  const { d, from } = progressThread(step);
+  return (
+    <svg className="ob-progress" role="img" aria-label={`Step ${step} of 4`} width="1280" height="110" viewBox="0 0 1280 110">
+      <defs>
+        <filter id="ob-glow" filterUnits="userSpaceOnUse" x="0" y="30" width="1280" height="80">
+          <feGaussianBlur stdDeviation="4" />
+        </filter>
+      </defs>
+      <path className="ob-track" d="M64 76H1216" />
+      <g key={step} fill="none" strokeLinecap="round" style={{ '--from': from } as React.CSSProperties}>
+        <path className="ob-grow" d={d} pathLength={1} strokeWidth="6" opacity="0.45" filter="url(#ob-glow)" />
+        <path className="ob-grow" d={d} pathLength={1} strokeWidth="1.8" />
+        <path className="ob-glint" d={d} pathLength={1} strokeWidth="2.4" />
+      </g>
+    </svg>
+  );
+};
 
 export const Onboarding: React.FC = () => {
   const api = window.serica;
-  const [intro, setIntro] = useState(true);
+  const [screen, setScreen] = useState<'intro' | 'steps' | 'final'>('intro');
   // 'update': the first launch after an update plays the opening, then the
   // release notes; no setup.
   const [mode, setFlowMode] = useState<'setup' | 'update' | null>(null);
   const [version, setVersion] = useState('');
   const [i, setI] = useState(0);
-  const [dir, setDir] = useState<1 | -1>(1);
-  const [leaving, setLeaving] = useState<{ step: Step; dir: 1 | -1 } | null>(null);
-  const [finale, setFinale] = useState<'off' | 'in' | 'out'>('off');
-  const [ready, setReady] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [mutedUi, setMutedUi] = useState(isMuted());
+  const [still] = useState(stillMotion);
+  const [time] = useState(() => dayPart(silkNow()));
   const step = STEPS[i];
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { k } = useDesignFit(rootRef);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
-  // ---- name
   const [name, setName] = useState('');
-  const firstName = name.trim().split(/\s+/)[0] ?? '';
+  const trimmed = name.trim();
+  const cap = trimmed && trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+
+  // ---- colour
+  const osDark = useMemo(() => getOsPrefersDark(), []);
+  const [appearance, setAppearance] = useState<Appearance>('dark');
+  const [color, setColor] = useState(0);
+  const [picked, setPicked] = useState(false);
+  const [spaceIds, setSpaceIds] = useState<string[]>([]);
+  const accent = SETUP_COLORS[color].hex;
 
   // ---- import
   const [sources, setSources] = useState<ImportSource[] | null>(null);
@@ -210,108 +171,26 @@ export const Onboarding: React.FC = () => {
   const [what, setWhat] = useState({ bookmarks: true, history: true, passwords: true, extensions: true });
   const [job, setJob] = useState<ImportJob | null>(null);
 
-  // ---- theme
-  const osDark = useMemo(() => getOsPrefersDark(), []);
-  const [themeMode, setMode] = useState<SpaceThemeMode>('dark');
-  const [family, setFamily] = useState<string>('graphite');
-  const [customKind, setCustomKind] = useState<'solid' | 'gradient'>('solid');
-  const [solid, setSolid] = useState<Tint>({ hue: 212, saturation: 46, strength: 0.6 });
-  const [gradient, setGradient] = useState<Tint[]>([
-    { hue: 214, saturation: 52, strength: 0.7 },
-    { hue: 276, saturation: 40, strength: 0.6 },
-    { hue: 336, saturation: 46, strength: 0.5 },
-  ]);
-  const [handle, setHandle] = useState(0);
-  const [spaceIds, setSpaceIds] = useState<string[]>([]);
-
-  // ---- tabs
-  const [tabLayout, setTabLayout] = useState<'sidebar' | 'top'>('sidebar');
-
   // Show the window once this page has painted (no white flash), and pick up
   // what is needed from the backend.
   useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => void api?.onboardingReady?.()));
-    const stopResume = resumeOnInteraction();
+    const stopWaking = wakeOnInteraction();
     void (api?.onboardingMode?.() ?? Promise.resolve('setup' as const)).catch(() => 'setup' as const).then((m) => setFlowMode(m));
     void api?.getUpdateStatus?.().then((u: any) => setVersion(u?.currentVersion ?? '')).catch(() => {});
     void api?.getState?.().then((s: any) => setSpaceIds(Array.isArray(s?.spaces) ? s.spaces.map((sp: any) => sp.id) : []));
-    void api?.importSources?.().then((list) => setSources(list ?? []));
+    void (api?.importSources?.() ?? Promise.resolve([])).catch(() => []).then((list) => setSources(list ?? []));
     const off = api?.onImportProgress?.(({ stage }) => setJob((j) => (j ? { ...j, stage } : j)));
     return () => {
-      stopResume();
+      stopWaking();
       off?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- theme: build, apply at once, save for every space (debounced)
-  const dark = themeMode === 'dark' || (themeMode === 'auto' && osDark);
-  const wheelLightness = dark ? 50 : 66;
-  const theme: SpaceTheme = useMemo(() => {
-    if (family === 'custom' && customKind === 'solid') {
-      return familyTheme(solid.hue, solid.saturation, themeMode, solid.strength, dark);
-    }
-    if (family === 'custom') {
-      // Each colour's strength is how far it stands out from the neutral ground.
-      const ground = dark ? '#0E0F11' : '#F1F0ED';
-      const L = dark ? 22 : 86;
-      return {
-        mode: themeMode,
-        intensity: gradient.reduce((n, g) => n + g.strength, 0) / gradient.length,
-        grain: 0,
-        points: gradient.map((g, k) => ({ color: mixHex(ground, hslToHex(g.hue, g.saturation, L), g.strength), ...GRADIENT_POS[k] })),
-        glow: { ...DEFAULT_SPACE_GLOW, style: 'off', intensity: 0 },
-      };
-    }
-    const f = PALETTE.find((x) => x.id === family) ?? PALETTE[0];
-    return familyTheme(f.hue, f.sat, themeMode, 0.58, dark);
-  }, [themeMode, family, customKind, solid, gradient, dark]);
-  const palette: ThemePalette = useMemo(() => computeThemePalette(theme, osDark), [theme, osDark]);
-  const themeTouched = useRef(false);
-  useLayoutEffect(() => {
-    applySpaceThemeToRoot(theme, osDark);
-  }, [theme, osDark]);
-  useEffect(() => {
-    if (!themeTouched.current) return;
-    const t = window.setTimeout(() => {
-      const all = Object.fromEntries(spaceIds.map((id) => [id, theme]));
-      void api?.updateSettings?.({ spaceThemes: all });
-      void api?.setThemeMode?.(themeMode === 'auto' ? 'system' : themeMode);
-    }, 220);
-    return () => window.clearTimeout(t);
-  }, [theme, themeMode, spaceIds, api]);
-  const touchTheme = () => {
-    themeTouched.current = true;
-  };
-
-  // ---- navigation
-  const canContinue = step !== 'name' || name.trim().length > 0;
-  // One step per transition: a second click or Enter while a step is still
-  // leaving is dropped, so it can never skip a step.
-  const moving = useRef(false);
-  const go = useCallback(
-    (d: 1 | -1) => {
-      if (moving.current) return;
-      if (d === 1 && !canContinue) return;
-      const next = i + d;
-      if (next < 0) return;
-      if (next >= STEPS.length) return;
-      moving.current = true;
-      setLeaving({ step, dir: d });
-      window.setTimeout(() => {
-        moving.current = false;
-        setLeaving(null);
-      }, 220); // .ob-slot.leave's animation
-      setDir(d);
-      setI(next);
-    },
-    [i, step, canContinue],
-  );
-
+  // ---- saving, as each step is completed
   const saveName = () => {
-    const n = name.trim();
-    if (!n) return;
-    const profile = { name: n, email: null, isGuest: true, theme: 'obsidian', mode: 'minimal' };
+    const profile = { name: trimmed, email: null, isGuest: true, theme: 'obsidian', mode: 'minimal' };
     void api?.updateSettings?.({ userProfile: profile });
     try {
       localStorage.setItem('serica_user_profile', JSON.stringify(profile));
@@ -319,444 +198,312 @@ export const Onboarding: React.FC = () => {
       // The settings file keeps it either way.
     }
   };
-
+  const colourPatch = () => {
+    const dark = appearance === 'dark' || (appearance === 'auto' && osDark);
+    return {
+      themeMode: appearance,
+      accentPreset: 'custom' as const,
+      accentCustom: accent,
+      spaceThemes: Object.fromEntries(spaceIds.map((id) => [id, spaceTheme(accent, appearance, dark)])),
+    };
+  };
   const startImport = () => {
     const source = sources?.find((s) => s.id === sourceId);
     if (!source || source.engine === 'none' || job) return;
-    const request = {
-      source: source.id,
-      profile: profileId || source.profiles[0]?.id || '',
-      bookmarks: what.bookmarks,
-      history: what.history,
-      passwords: what.passwords,
-      extensions: source.engine === 'chromium' && what.extensions,
-      asNewProfile: false,
-    };
-    const promise = api!
-      .importFromBrowser!(request)
+    void api!
+      .importFromBrowser!({
+        source: source.id,
+        profile: profileId || source.profiles[0]?.id || '',
+        bookmarks: what.bookmarks,
+        history: what.history,
+        passwords: what.passwords,
+        extensions: source.engine === 'chromium' && what.extensions,
+        asNewProfile: false,
+      })
       .then((report) => setJob((j) => (j ? { ...j, stage: 'done', report } : j)))
       .catch((e: unknown) => {
         const msg = e === 'browser-not-found' || e === 'profile-not-found' ? `${source.name} isn’t there any more.` : `Some of ${source.name} couldn’t be read. Try again from Settings › General.`;
         setJob((j) => (j ? { ...j, stage: 'done', error: msg } : j));
       });
-    setJob({ source, stage: 'reading', promise });
+    setJob({ source, stage: 'reading' });
+  };
+
+  // ---- navigation
+  const canContinue = mode === 'update' || step !== 'name' || !!trimmed;
+  const lineDrawn = useRef<() => void>(() => {});
+  const finishing = useRef(false);
+
+  // The hand-off: "Welcome, <name>" fills the screen while the browser window
+  // opens behind it; once that has drawn its interface (and the line under
+  // the name is finished) this window fades away and closes.
+  const finish = async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    if (mode === 'setup') {
+      const drawn = new Promise<void>((r) => (lineDrawn.current = r));
+      chord([261.63, 329.63, 392, 523.25], 0.1);
+      setScreen('final');
+      void api?.onboardingWindow?.('fullscreen');
+      // Whatever was picked is saved before the browser window reads it.
+      await api?.updateSettings?.({ ...colourPatch(), setupVersion: SETUP_VERSION, onboardingCompleted: true });
+      // The copy from another browser is not waited for: it runs in the backend
+      // (extension downloads can take minutes) and outlives this window.
+      await Promise.all([drawn, api?.onboardingFinish?.().catch(() => undefined)]);
+    } else {
+      await api?.onboardingFinish?.().catch(() => undefined);
+    }
+    setClosing(true);
+    window.setTimeout(() => void api?.onboardingWindow?.('close'), 520); // .ob-root.closing
   };
 
   const next = () => {
-    if (moving.current) return;
-    if (step === 'name') saveName();
-    if (step === 'import' && sourceId && !job) startImport();
-    if (step === 'tabs') void api?.updateSettings?.({ tabLayout });
-    if (step === 'keys') {
+    if (!canContinue) return;
+    if (mode === 'update' || step === 'keys') {
       void finish();
       return;
     }
-    go(1);
-  };
-
-  // The hand-off: the window fills the screen, the light retracts into the
-  // bottom middle leaving black, "Welcome, <name>" fades in; the browser
-  // window opens behind it; this window fades away and closes.
-  const finish = async () => {
-    if (finale !== 'off') return;
-    setFinale('in');
-    if (mode === 'setup') {
-      void api?.onboardingWindow?.('fullscreen');
-      // Whatever was picked is saved before the browser window reads it.
-      await api?.updateSettings?.({
-        tabLayout,
-        spaceThemes: Object.fromEntries(spaceIds.map((id) => [id, theme])),
-        setupVersion: SETUP_VERSION,
-        onboardingCompleted: true,
-      });
+    if (step === 'name') saveName();
+    if (step === 'colour') {
+      void api?.updateSettings?.(colourPatch());
+      void api?.setThemeMode?.(appearance === 'auto' ? 'system' : appearance);
     }
-    // Setup: 1.1s of retracting light, then the welcome holds for about 2s.
-    const hold = new Promise((r) => window.setTimeout(r, mode === 'setup' ? 3200 : 200));
-    await Promise.all([hold, job?.promise]);
-    await api?.onboardingFinish?.().catch(() => undefined);
-    setFinale('out');
-    window.setTimeout(() => void api?.onboardingWindow?.('close'), 520);
+    if (step === 'import') {
+      void api?.updateSettings?.({ setupImport: sourceId });
+      startImport();
+    }
+    chord([392, 523.25], 0.1);
+    setI(i + 1);
   };
+  const back = () => setI(Math.max(0, i - 1));
 
-  // Keyboard: Enter continues, Escape/Alt+Left goes back.
+  // Enter continues from anywhere except another button (Back, a swatch),
+  // which keeps its own meaning; Escape and Alt+Left go back.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (intro || finale !== 'off') return;
-      if (mode === 'update') {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          void finish();
-        }
-        return;
-      }
-      const t = e.target as HTMLElement;
-      // Enter moves on from anywhere except another button (Back, a choice,
-      // a swatch), which keeps its own meaning.
-      const otherButton = t.closest('button, [role="slider"], input[type="range"]') && !t.closest('.ob-next');
-      if (e.key === 'Enter' && !otherButton && !e.repeat) {
+      if (screen !== 'steps' || !mode || e.repeat) return;
+      // A radio that is already picked has nothing left to do with Enter, so it continues too.
+      const ownEnter = (e.target as HTMLElement).closest('button:not(.ob-primary):not([aria-checked="true"]), select');
+      if (e.key === 'Enter' && !ownEnter) {
         e.preventDefault();
         next();
-      } else if ((e.key === 'ArrowLeft' && e.altKey) || (e.key === 'Escape' && i > 0)) {
+      } else if (mode === 'setup' && ((e.key === 'ArrowLeft' && e.altKey) || e.key === 'Escape')) {
         e.preventDefault();
-        go(-1);
+        back();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Focus the name field when its step shows.
+  // Each step takes focus: the name field, or its heading so it is read out.
   useEffect(() => {
-    if (!ready || mode !== 'setup') return;
-    if (step === 'name' && !leaving) nameInputRef.current?.focus();
-  }, [step, ready, mode, leaving]);
+    if (screen === 'steps') (nameInputRef.current ?? titleRef.current)?.focus({ preventScroll: true });
+  }, [screen, i, mode]);
 
-  const toggleMute = () => {
-    setMuted(!mutedUi);
-    setMutedUi(!mutedUi);
-  };
+  const source = sources?.find((x) => x.id === sourceId);
+  const notes = notesFor(version || '0.6.0');
+  const previewGreeting = PREVIEW_GREETING[time] + (cap ? `, ${cap}` : '');
 
-  // ------------------------------------------------------------------ pages
+  const title = (words: string, italic: string) => (
+    <h1 ref={titleRef} tabIndex={-1} className="ob-title ob-enter">
+      {words} <em className="silk-italic">{italic}</em>
+    </h1>
+  );
 
-  const page = (s: Step): React.ReactNode => {
-    switch (s) {
+  const page = () => {
+    if (mode === 'update') {
+      return (
+        <section className="ob-page wide">
+          {title('What’s new in', `Serica ${notes.version}`)}
+          <ul className="ob-notes ob-enter e2">
+            {notes.notes.map((n) => (
+              <li key={n.title}>
+                <strong>{n.title}</strong>
+                <p>{n.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
+    switch (step) {
       case 'name':
         return (
-          <section className="ob-page" aria-labelledby="ob-h-name">
-            <h1 id="ob-h-name" className="ob-title">
-              Welcome to Serica
-            </h1>
-            <p className="ob-sub light">The browser that’s open source, local-first, lightweight and bloat-free.</p>
-            <Points
-              items={[
-                [ShieldCheck, 'Private', 'by default, with trackers and ads blocked by Serica Shields.'],
-                [HardDrive, 'Local', `first: history, passwords and settings stay on ${THIS_COMPUTER}.`],
-                [Feather, 'Light', 'on memory, with tabs that sleep while you’re away.'],
-              ]}
-            />
-            <label className="ob-field">
-              <span className="ob-q">What should we call you?</span>
-              <input
-                ref={nameInputRef}
-                type="text"
-                value={name}
-                maxLength={40}
-                spellCheck={false}
-                autoComplete="given-name"
-                placeholder="Your name"
-                onChange={(e) => setName(e.target.value)}
-              />
+          <section className="ob-page">
+            {title('Welcome to', 'Serica')}
+            <p className="ob-sub ob-enter e2">The browser that’s free, local-first, lightweight and bloat-free.</p>
+            <ul className="ob-features ob-enter e3">
+              {FEATURES.map(([paths, word, rest]) => (
+                <li key={word}>
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--thread)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    {paths.map((d) => (
+                      <path key={d} d={d} />
+                    ))}
+                  </svg>
+                  <span>
+                    <strong>{word}</strong> {rest}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <label className="ob-label ob-enter e4" htmlFor="ob-name">
+              What should we call you?
             </label>
-            <p className="ob-note">Kept only on {THIS_COMPUTER}. No account needed.</p>
+            <input
+              ref={nameInputRef}
+              id="ob-name"
+              className="ob-input ob-enter e4"
+              type="text"
+              value={name}
+              maxLength={40}
+              spellCheck={false}
+              autoComplete="given-name"
+              placeholder="Your name"
+              aria-describedby="ob-name-hint"
+              onChange={(e) => setName(e.target.value)}
+            />
+            <p id="ob-name-hint" className="ob-hint ob-enter e5">
+              Kept only on {THIS_COMPUTER}. No account needed.
+            </p>
           </section>
         );
 
-      case 'import': {
-        const source = sources?.find((x) => x.id === sourceId);
+      case 'colour':
         return (
-          <section className="ob-page" aria-labelledby="ob-h-import">
-            <h1 id="ob-h-import" className="ob-title">
-              {firstName ? `${firstName}, Bring Your Stuff Over` : 'Bring Your Stuff Over'}
-            </h1>
-            <p className="ob-sub">
+          <section className="ob-page">
+            {title('Choose a', 'colour')}
+            <p className="ob-sub ob-enter e2">It tints the sidebar and everything you select. Each space can have a colour of its own later.</p>
+            <div className="ob-seg ob-enter e3" role="radiogroup" aria-label="Appearance" onKeyDown={radioKeys}>
+              {(
+                [
+                  ['dark', 'Dark'],
+                  ['light', 'Light'],
+                  ['auto', 'Match system'],
+                ] as const
+              ).map(([m, label]) => (
+                <button key={m} type="button" role="radio" aria-checked={appearance === m} tabIndex={appearance === m ? 0 : -1} onClick={() => setAppearance(m)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="ob-swatches ob-enter e4" role="radiogroup" aria-label="Colour" onKeyDown={radioKeys}>
+              {SETUP_COLORS.map((c, n) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === n}
+                  aria-label={c.name}
+                  tabIndex={color === n ? 0 : -1}
+                  style={{ background: c.fill ?? c.hex }}
+                  onClick={() => {
+                    setColor(n);
+                    setPicked(true);
+                    pluck(COLOR_NOTES[n], 0.1);
+                  }}
+                />
+              ))}
+            </div>
+            <p className="ob-hint ob-swatch-name ob-enter e5">{SETUP_COLORS[color].name}</p>
+          </section>
+        );
+
+      case 'import':
+        return (
+          <section className="ob-page">
+            {title(cap ? `${cap}, bring your stuff` : 'Now bring your stuff', 'over')}
+            <p className="ob-sub ob-enter e2">
               Pick the browser you’ve been using. Serica copies <strong>bookmarks</strong>, <strong>history</strong> and <strong>passwords</strong>; the other browser stays as it is.
             </p>
             {sources === null ? (
-              <p className="ob-sub">
-                <Loader2 className="ob-spin ob-inline-icon" aria-hidden="true" /> Looking for browsers on {THIS_COMPUTER}…
+              <p className="ob-sub ob-note" role="status">
+                Looking for browsers on {THIS_COMPUTER}…
               </p>
             ) : sources.length === 0 ? (
-              <p className="ob-sub">No other browsers on {THIS_COMPUTER}. You can bring a passwords file over later in Settings › General.</p>
+              <p className="ob-sub ob-note">No other browsers on {THIS_COMPUTER}. You can bring a passwords file over later from Settings › General.</p>
             ) : (
               <>
-                <div className="ob-choices grid" role="radiogroup" aria-label="Browser to copy from">
-                  {sources.map((src) => {
+                <div className="ob-browsers ob-enter e3" role="radiogroup" aria-label="Browser to import from" onKeyDown={radioKeys}>
+                  {sources.map((src, n) => {
                     const on = src.id === sourceId;
                     const empty = src.engine === 'none';
+                    const icon = BROWSER_ICONS[src.id] ?? (src.id.startsWith('opera') ? BROWSER_ICONS.opera : undefined);
                     return (
                       <button
                         key={src.id}
                         type="button"
                         role="radio"
                         aria-checked={on}
+                        tabIndex={on || (!sourceId && n === sources.findIndex((x) => x.engine !== 'none')) ? 0 : -1}
                         disabled={!!job || empty}
-                        className={`ob-choice${on ? ' on' : ''}`}
-                        title={empty ? `${src.name} is installed but has nothing to copy yet` : undefined}
                         onClick={() => {
                           setSourceId(on ? null : src.id);
                           setProfileId(src.profiles[0]?.id ?? '');
                         }}
                       >
-                        <span className="ob-choice-icon">
-                          <SiteIcon domain={BROWSER_SITE[src.id] ?? `${src.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`} name={src.name} />
+                        {icon ? (
+                          <img src={icon} alt="" width={28} height={28} draggable={false} />
+                        ) : (
+                          <span className="ob-monogram" aria-hidden="true">
+                            {src.name.charAt(0)}
+                          </span>
+                        )}
+                        <span className="ob-browser-name">
+                          {src.name}
+                          {empty && <small>Nothing to copy yet</small>}
                         </span>
-                        <span className="ob-choice-text">
-                          <strong>{src.name}</strong>
-                          {empty && <span>Nothing to copy yet</span>}
-                        </span>
-                        <span className="ob-tick" aria-hidden="true">
-                          <Check strokeWidth={3} />
-                        </span>
+                        {on && <Check className="ob-tick" size={18} strokeWidth={2} aria-hidden="true" />}
                       </button>
                     );
                   })}
                 </div>
-                <div className={`ob-import-opts${source ? ' shown' : ''}`} aria-hidden={!source}>
-                  {source && source.profiles.length > 1 && (
-                    <label className="ob-profile">
-                      <span>Profile</span>
-                      <select value={profileId} disabled={!!job} onChange={(e) => setProfileId(e.target.value)}>
-                        {source.profiles.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  <div className="ob-chips" role="group" aria-label="What to copy">
+                {source && !job && (
+                  <div className="ob-options">
+                    {source.profiles.length > 1 && (
+                      <label>
+                        Profile
+                        <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
+                          {source.profiles.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {(
                       [
                         ['bookmarks', 'Bookmarks'],
                         ['history', 'History'],
                         ['passwords', 'Passwords'],
-                        ...(source?.engine === 'chromium' ? ([['extensions', 'Extensions']] as const) : []),
+                        ...(source.engine === 'chromium' ? ([['extensions', 'Extensions']] as const) : []),
                       ] as const
-                    ).map(([k, label]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        aria-pressed={what[k]}
-                        disabled={!!job}
-                        tabIndex={source ? 0 : -1}
-                        className={`ob-chip${what[k] ? ' on' : ''}`}
-                        onClick={() => setWhat({ ...what, [k]: !what[k] })}
-                      >
-                        <span className="ob-chip-box" aria-hidden="true">
-                          {what[k] && <Check strokeWidth={3} />}
-                        </span>
+                    ).map(([key, label]) => (
+                      <label key={key}>
+                        <input type="checkbox" checked={what[key]} onChange={() => setWhat({ ...what, [key]: !what[key] })} />
                         {label}
-                      </button>
+                      </label>
                     ))}
                   </div>
-                </div>
+                )}
+                <p className="ob-sub ob-note ob-enter e4">Everything is copied on {THIS_COMPUTER}. Nothing is uploaded, and you can bring more over later from Settings › General.</p>
               </>
             )}
-            {sources !== null && sources.length > 0 && <p className="ob-sub">Everything is copied on {THIS_COMPUTER}. Nothing is uploaded, and you can bring more over later from Settings › General.</p>}
           </section>
         );
-      }
-
-      case 'tabs':
-        return (
-          <section className="ob-page" aria-labelledby="ob-h-tabs">
-            <h1 id="ob-h-tabs" className="ob-title">
-              Tabs, As Per Your Taste
-            </h1>
-            <p className="ob-sub">Pick where your tabs sit. You can switch any time in Settings › Appearance.</p>
-            <div className="ob-choices" role="radiogroup" aria-label="Tabs">
-              {(
-                [
-                  ['sidebar', 'Tabs on the side', 'Long titles stay readable, and spaces sit right beside them.', PanelLeft],
-                  ['top', 'Tabs on top', 'A row across the top of the window, like most browsers.', PanelTop],
-                ] as const
-              ).map(([id, label, text, Icon]) => {
-                const on = tabLayout === id;
-                return (
-                  <button key={id} type="button" role="radio" aria-checked={on} className={`ob-choice tall${on ? ' on' : ''}`} onClick={() => setTabLayout(id)}>
-                    <span className="ob-choice-icon">
-                      <Icon strokeWidth={1.75} aria-hidden="true" />
-                    </span>
-                    <span className="ob-choice-text">
-                      <strong>{label}</strong>
-                      <span>{text}</span>
-                    </span>
-                    <span className="ob-tick" aria-hidden="true">
-                      <Check strokeWidth={3} />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <Points
-              items={[
-                [Layers, 'Spaces', 'keep work and home apart, each with tabs of its own.'],
-                [Pin, 'Pinned', 'tabs stay where you put them, across restarts.'],
-              ]}
-            />
-          </section>
-        );
-
-      case 'theme': {
-        const custom = family === 'custom';
-        const tints = customKind === 'solid' ? [solid] : gradient;
-        return (
-          <section className="ob-page" aria-labelledby="ob-h-theme">
-            <h1 id="ob-h-theme" className="ob-title">
-              Choose a colour
-            </h1>
-            <p className="ob-sub">It tints the sidebar and the new tab page. Each space can have a colour of its own later.</p>
-            <div className="ob-seg three" role="radiogroup" aria-label="Appearance">
-              {(
-                [
-                  ['dark', 'Dark'],
-                  ['light', 'Light'],
-                  ['auto', IS_MAC ? 'Match macOS' : 'Match Windows'],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={themeMode === m}
-                  className={themeMode === m ? 'on' : ''}
-                  onClick={() => {
-                    touchTheme();
-                    setMode(m);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-              <span className="ob-seg-pill" style={{ '--i': ['dark', 'light', 'auto'].indexOf(themeMode) } as React.CSSProperties} aria-hidden="true" />
-            </div>
-            <div className="ob-swatches" role="radiogroup" aria-label="Colour">
-              {PALETTE.map((f) => {
-                const on = family === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    aria-label={f.name}
-                    title={f.name}
-                    className={`ob-swatch${on ? ' on' : ''}`}
-                    style={{ '--sw': swatchHex(f.hue, f.sat) } as React.CSSProperties}
-                    onClick={() => {
-                      touchTheme();
-                      setFamily(f.id);
-                    }}
-                  />
-                );
-              })}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={custom}
-                aria-label="Custom colour"
-                title="Custom"
-                className={`ob-swatch custom${custom ? ' on' : ''}`}
-                onClick={() => {
-                  touchTheme();
-                  setFamily('custom');
-                }}
-              />
-            </div>
-            <div className={`ob-custom${custom ? ' open' : ''}`} aria-hidden={!custom}>
-              <div className="ob-custom-inner">
-                <ColorWheel
-                  colors={tints}
-                  active={customKind === 'solid' ? 0 : handle}
-                  size={Math.round(80 * 0.68 * Math.min(window.innerWidth / 539, window.innerHeight / 313))}
-                  lightness={wheelLightness}
-                  onActiveChange={setHandle}
-                  onChange={(k, h, sat) => {
-                    touchTheme();
-                    if (customKind === 'solid') setSolid({ ...solid, hue: h, saturation: sat });
-                    else setGradient(gradient.map((g, j) => (j === k ? { ...g, hue: h, saturation: sat } : g)));
-                  }}
-                />
-                <div className="ob-custom-side">
-                  <div className="ob-seg two" role="radiogroup" aria-label="Kind of colour">
-                    {(
-                      [
-                        ['solid', 'Solid'],
-                        ['gradient', 'Gradient'],
-                      ] as const
-                    ).map(([k, label]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        role="radio"
-                        aria-checked={customKind === k}
-                        tabIndex={custom ? 0 : -1}
-                        className={customKind === k ? 'on' : ''}
-                        onClick={() => {
-                          touchTheme();
-                          setCustomKind(k);
-                          setHandle(0);
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                    <span className="ob-seg-pill" style={{ '--i': customKind === 'solid' ? 0 : 1 } as React.CSSProperties} aria-hidden="true" />
-                  </div>
-                  <div className="ob-sliders">
-                    {customKind === 'solid' ? (
-                      <Slider
-                        label="Strength"
-                        value={Math.round(solid.strength * 100)}
-                        min={20}
-                        max={100}
-                        tabbable={custom}
-                        onChange={(v) => {
-                          touchTheme();
-                          setSolid({ ...solid, strength: v / 100 });
-                        }}
-                      />
-                    ) : (
-                      gradient.map((g, k) => (
-                        <Slider
-                          key={k}
-                          label={`Colour ${k + 1}`}
-                          dot={hslToHex(g.hue, g.saturation, wheelLightness)}
-                          value={Math.round(g.strength * 100)}
-                          min={20}
-                          max={100}
-                          tabbable={custom}
-                          onChange={(v) => {
-                            touchTheme();
-                            setHandle(k);
-                            setGradient(gradient.map((x, j) => (j === k ? { ...x, strength: v / 100 } : x)));
-                          }}
-                        />
-                      ))
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        );
-      }
 
       case 'keys':
         return (
-          <section className="ob-page wide" aria-labelledby="ob-h-keys">
-            <h1 id="ob-h-keys" className="ob-title">
-              A few keys worth learning
-            </h1>
-            <p className="ob-sub">
-              The rest are in <strong>Settings › Keyboard &amp; Mouse</strong>. Press Enter when you’re ready.
+          <section className="ob-page wide">
+            {title('A few keys worth', 'learning')}
+            <p className="ob-sub ob-enter e2">
+              The rest are in <strong>Settings › Keyboard</strong>. Press Enter when you’re ready.
             </p>
-            <dl className="ob-keys">
-              {(
-                [
-                  [[MOD, 'T'], 'New tab, or search'],
-                  [[MOD, 'K'], 'Find an open tab or run a command'],
-                  [[MOD, 'W'], 'Close the tab'],
-                  [[MOD, '⇧', 'T'], 'Bring back the last closed tab'],
-                  [[MOD, 'S'], 'Show or hide the sidebar'],
-                  [[MOD, '1–9'], 'Jump to a space'],
-                  [[MOD, '⇧', 'A'], 'Ask about the page you’re on'],
-                  [[MOD, ','], 'Settings'],
-                ] as const
-              ).map(([keys, label]) => (
-                <div key={label} className="ob-key">
+            <dl className="ob-keys ob-enter e3">
+              {KEYS.map(([combo, label]) => (
+                <div key={label}>
                   <dt>
-                    {keys.map((c) => (
+                    {combo.map((c) => (
                       <kbd key={c}>{c}</kbd>
                     ))}
                   </dt>
@@ -769,188 +516,107 @@ export const Onboarding: React.FC = () => {
     }
   };
 
-  const importPill = job && (
-    <div className={`ob-job${job.stage === 'done' ? ' done' : ''}${job.error ? ' failed' : ''}`} role="status" aria-live="polite">
-      {job.stage === 'done' ? <Check className="ob-inline-icon" strokeWidth={2.4} aria-hidden="true" /> : <Loader2 className="ob-spin ob-inline-icon" aria-hidden="true" />}
-      <span>
-        {job.error
-          ? job.error
-          : job.stage === 'done' && job.report
-            ? `From ${job.source.name}: ${summary(job.report)}`
-            : `Copying from ${job.source.name}: ${STAGE_LABEL[job.stage].toLowerCase()}…`}
-      </span>
-    </div>
-  );
-
-  const nextLabel = mode === 'update' || step === 'keys' ? 'Start browsing' : 'Continue';
-  const notes = notesFor(version || '0.6.0');
-  const showPreview = mode === 'update' || step !== 'keys';
-
   return (
-    <div className={`ob${IS_MAC ? ' mac' : ' win'}${ready ? ' ready' : ''}${finale !== 'off' ? ` finale-${finale}` : ''}${showPreview ? '' : ' no-preview'}`}>
-      <Glow retract={finale !== 'off'} dim={!intro && finale === 'off'} />
-      <header
-        className="ob-bar"
-        onPointerDown={(e) => {
-          if (e.button === 0 && !(e.target as HTMLElement).closest('button')) void api?.onboardingWindow?.('drag');
-        }}
-      >
-        {mode === 'setup' && (
-          <div className="ob-meter" role="progressbar" aria-label="Setup" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={i + 1}>
-            <span style={{ transform: `scaleX(${(i + 1) / STEPS.length})` }} />
-          </div>
-        )}
-        <div className="ob-wctl" role="group" aria-label="Window">
-          <button type="button" className="ob-wbtn" aria-pressed={mutedUi} aria-label={mutedUi ? 'Turn sound on' : 'Turn sound off'} title={mutedUi ? 'Sound off' : 'Sound on'} onClick={toggleMute}>
-            {mutedUi ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-          </button>
-          <button type="button" className="ob-wbtn" aria-label="Minimize" title="Minimize" onClick={() => void api?.onboardingWindow?.('minimize')}>
-            <Minus aria-hidden="true" />
-          </button>
-          <button type="button" className="ob-wbtn close" aria-label="Close" title="Close" onClick={() => void api?.onboardingWindow?.('close')}>
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      </header>
-
-      {mode && (
-        <div className="ob-body" aria-hidden={!ready}>
-          <main className="ob-stage">
-            {mode === 'update' ? (
-              <div className="ob-slot">
-                <section className="ob-page ob-notes" aria-labelledby="ob-h-notes">
-                  <h1 id="ob-h-notes" className="ob-title">
-                    What’s new in Serica {notes.version}
-                  </h1>
-                  <ul className="ob-note-list">
-                    {notes.notes.map((n) => (
-                      <li key={n.title}>
-                        <strong>{n.title}</strong>
-                        <p>{n.text}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-            ) : (
-              <>
-                {leaving && (
-                  <div key={`leave-${leaving.step}`} className={`ob-slot leave ${leaving.dir > 0 ? 'fwd' : 'back'}`} aria-hidden="true">
-                    {page(leaving.step)}
-                  </div>
-                )}
-                {/* The new step mounts once the old one has gone, never over it. */}
-                {!leaving && (
-                  <div key={step} className={`ob-slot enter ${dir > 0 ? 'fwd' : 'back'}`}>
-                    {page(step)}
-                  </div>
-                )}
-              </>
-            )}
-          </main>
-          <footer className="ob-foot">
-            <button type="button" className="ob-next" disabled={mode === 'setup' && !canContinue} onClick={() => (mode === 'update' ? void finish() : next())}>
-              <span>{nextLabel}</span>
-              <CornerDownLeft className="ob-next-icon" strokeWidth={2} aria-hidden="true" />
-            </button>
-            {mode === 'setup' && i > 0 && (
-              <button type="button" className="ob-back" onClick={() => go(-1)}>
-                <ArrowLeft className="ob-inline-icon" aria-hidden="true" /> Back
+    <div ref={rootRef} className={`ob-root${closing ? ' closing' : ''}`}>
+      {screen === 'steps' && mode && (
+        <div
+          className={`silk ob${still ? ' is-still' : ''}`}
+          data-silk="night"
+          style={{ '--silk-k': k, ...(picked ? { '--thread': accent } : {}) } as React.CSSProperties}
+        >
+          <Stars />
+          <div className="silk-stage">
+            {mode === 'setup' && <Progress step={i + 1} />}
+            <main key={mode === 'setup' ? step : 'notes'}>{page()}</main>
+            {mode === 'setup' && step !== 'keys' && <Preview accent={accent} light={appearance === 'light' || (appearance === 'auto' && !osDark)} greeting={previewGreeting} />}
+            <footer className="ob-foot">
+              <button type="button" className="ob-primary" disabled={!canContinue} onClick={next}>
+                {mode === 'update' || step === 'keys' ? 'Start browsing' : 'Continue'}
+                <CornerDownLeft size={16} strokeWidth={1.8} aria-hidden="true" />
               </button>
-            )}
-            {mode === 'setup' && importPill}
-          </footer>
-          <LivePreview
-            palette={palette}
-            layout={tabLayout}
-            focus={mode === 'update' ? 'home' : step}
-            shown={showPreview}
-          />
+              {mode === 'setup' && i > 0 && (
+                <button type="button" className="ob-ghost" onClick={back}>
+                  <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+                  Back
+                </button>
+              )}
+              {mode === 'setup' && job && (
+                <p className="ob-job" role="status">
+                  {job.stage === 'done' ? <Check size={16} strokeWidth={1.8} aria-hidden="true" /> : <Loader2 size={16} className="ob-spin" aria-hidden="true" />}
+                  {job.error ??
+                    (job.stage === 'done' && job.report
+                      ? `From ${job.source.name}: ${summary(job.report)}`
+                      : `Copying from ${job.source.name}: ${STAGE_LABEL[job.stage].toLowerCase()}…`)}
+                </p>
+              )}
+            </footer>
+          </div>
         </div>
       )}
 
-      {intro && (
-        <Intro
-          sound={!mutedUi}
-          onLeave={() => setReady(true)}
-          onDone={() => {
-            setIntro(false);
-            setReady(true);
+      {screen === 'intro' && <Intro lead="Internet starts with" word="you" variant="loop" onDone={() => setScreen('steps')} />}
+
+      {screen === 'final' && (
+        <Intro lead="Welcome," word={trimmed} variant="underline" onDrawn={() => lineDrawn.current()} />
+      )}
+
+      {/* The window has no title bar: its top edge moves it. */}
+      {screen !== 'final' && (
+        <div
+          className="ob-drag"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            if (e.button === 0) void api?.onboardingWindow?.('drag');
           }}
         />
       )}
 
-      {finale !== 'off' && (
-        <div className="ob-finale" aria-live="polite">
-          {mode === 'setup' && (
-            <p className="ob-finale-word">
-              Welcome{name.trim() ? <>, <em>{name.trim()}</em></> : null}
-            </p>
+      {screen === 'steps' && (
+        <div className="ob-wctl" data-silk="night" role="group" aria-label="Window">
+          <button
+            type="button"
+            aria-label={mutedUi ? 'Turn sound on' : 'Mute sound'}
+            onClick={() => {
+              setMuted(!mutedUi);
+              setMutedUi(!mutedUi);
+            }}
+          >
+            {mutedUi ? <VolumeX size={17} strokeWidth={1.6} aria-hidden="true" /> : <Volume2 size={17} strokeWidth={1.6} aria-hidden="true" />}
+          </button>
+          {/* macOS keeps its own traffic lights. */}
+          {!IS_MAC && (
+            <div className="wctl">
+              <button type="button" className="wctl-zone minimize" aria-label="Minimize" onClick={() => void api?.onboardingWindow?.('minimize')}>
+                <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path /></svg>
+              </button>
+              <button type="button" className="wctl-zone close" aria-label="Close" onClick={() => void api?.onboardingWindow?.('close')}>
+                <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path /></svg>
+              </button>
+            </div>
           )}
-          {job && job.stage !== 'done' && <p className="ob-finale-note">Finishing the copy from {job.source.name}…</p>}
         </div>
       )}
     </div>
   );
 };
 
-/**
- * The right-hand pane: Serica as it will look, drawn from the choices on the
- * left (colours, where tabs live, the greeting with your name). The part a
- * step is about is brought forward.
- */
-const LivePreview: React.FC<{
-  palette: ThemePalette;
-  layout: 'sidebar' | 'top';
-  focus: Step | 'home';
-  shown: boolean;
-}> = ({ palette, layout, focus, shown }) => (
-  <div
-    className={`ob-live ${layout} focus-${focus}${shown ? '' : ' hidden'}`}
-    aria-hidden="true"
-    style={
-      {
-        '--pv-bg': palette.bgApp,
-        '--pv-side': palette.bgSidebar,
-        '--pv-surface': palette.surfaceSolid,
-        '--pv-fg': palette.fg,
-        '--pv-muted': palette.fgFaint,
-        '--pv-line': palette.border,
-        '--pv-accent': palette.accent,
-      } as React.CSSProperties
-    }
-  >
-    <div className="pv-window">
-      <div className="pv-top">
-        {/* The platform's window buttons: traffic lights on a Mac, Serica's line on Windows. */}
-        {IS_MAC ? (
-          <span className="pv-dots">
-            <i />
-            <i />
-            <i />
-          </span>
-        ) : (
-          <span className="pv-wline" />
-        )}
-        <span className="pv-tabs">
-          <b className="on" />
-          <b />
-          <b />
-        </span>
+/** The right-hand panel: Serica as it will look, in the picked colour and with the name typed so far. */
+const Preview: React.FC<{ accent: string; light: boolean; greeting: string }> = ({ accent, light, greeting }) => (
+  <div className="ob-preview ob-enter e2" aria-hidden="true">
+    <div className={`pv${light ? ' light' : ''}`} style={{ '--pv-accent': accent } as React.CSSProperties}>
+      <div className="pv-side">
+        <i className="tall" />
+        <i className="tall on" />
+        <i />
+        <i />
+        <i className="short" />
+        <i className="label" />
+        <i />
+        <i className="short" />
       </div>
-      <div className="pv-body">
-        <div className="pv-side">
-          <span className="pv-url" />
-          <i className="on" />
-          <i />
-          <i />
-          <i className="short" />
-          <span className="pv-label" />
-          <i />
-          <i className="short" />
-        </div>
-        {/* The new tab is an empty canvas in the space's colour (Homescreen). */}
-        <div className="pv-page" />
+      <div className="pv-page">
+        <p>{greeting}</p>
+        <span />
       </div>
     </div>
   </div>

@@ -569,9 +569,7 @@ pub async fn set_viewport(x: f64, y: f64, width: f64, height: f64, radius: Optio
     if [x, y, width, height].iter().all(|v| v.is_finite()) {
         // The UI reports CSS px; the interface is zoomed by the text size.
         let z = app.settings().text_scale;
-        // `radius` is accepted from older interfaces and ignored: the page is
-        // a plain rectangle (no window region on it; DECISIONS D3).
-        let _ = radius;
+        crate::ui_layer::set_page_radius(radius.filter(|r| r.is_finite()).unwrap_or(0.0) * z);
         TabHost::set_bounds(app.inner(), Bounds { x: x * z, y: y * z, w: (width * z).max(0.0), h: (height * z).max(0.0) });
     }
     Ok(())

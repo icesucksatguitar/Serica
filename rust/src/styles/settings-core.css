@@ -78,14 +78,12 @@ html[data-density='compact'] .arc-app-shell.top-tabs-mode {
   --tt-tab-h: 28px;
 }
 
-html[data-reduce-motion='on'] .set-nav-indicator,
 html[data-reduce-motion='on'] .seg2-pill,
 html[data-reduce-motion='on'] .settings-switch-thumb {
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .set-nav-indicator,
   .seg2-pill,
   .settings-switch-thumb {
     transition: none;
@@ -172,51 +170,71 @@ html[data-reduce-motion='on'] .settings-switch-thumb {
   transform: translate3d(calc(var(--col) * 100%), calc(var(--row) * 100%), 0);
 }
 
-/* Settings is a sheet over the browser (App.tsx): the chrome and the frozen
-   page stay rendered under a dimmed, blurred scrim. */
+/* Settings is a sheet over a night sky, always in the silk thread's colours
+   whatever the theme; only its Appearance preview shows the real one. */
 /* `html …settings2-overlay`: wins over the generic overlay tints in motion2.css. */
 html .settings-scrim.settings2-overlay {
   position: fixed;
   inset: 0;
   /* Over the sidebar and top bar (10110), under panels it opens (.modal-overlay, 10200). */
   z-index: 10150;
-  background: var(--scrim-sheet);
-  backdrop-filter: blur(12px); /* allow-glass: the settings scrim (fix pass §4.1) */
+  background: var(--silk-bg);
 }
-html[data-reduced-effects='on'] .settings-scrim.settings2-overlay {
-  backdrop-filter: none; /* allow-glass */
+
+.settings-scrim .silk-stars {
+  opacity: 0.5;
 }
 
 .settings-sheet {
+  --bg-app: var(--silk-sheet);
+  --bg-surface: transparent;
+  --bg-elevated: var(--silk-raised);
+  --bg-hover: color-mix(in srgb, var(--silk-ink) 6%, transparent);
+  --bg-active: color-mix(in srgb, var(--silk-ink) 9%, transparent);
+  --bg-selected: color-mix(in srgb, var(--silk-ink) 12%, transparent);
+  --bg-input: color-mix(in srgb, var(--silk-ink) 5%, transparent);
+  --border-subtle: color-mix(in srgb, var(--silk-ink) 7%, transparent);
+  --border-default: color-mix(in srgb, var(--silk-ink) 14%, transparent);
+  --border-strong: color-mix(in srgb, var(--silk-ink) 30%, transparent);
+  --text-primary: var(--silk-ink);
+  --text-secondary: var(--silk-muted);
+  --text-tertiary: var(--silk-muted);
+  --text-disabled: color-mix(in srgb, var(--silk-ink) 35%, transparent);
+  --accent: var(--silk-1);
+  --accent-text: var(--silk-bg);
+  --focus-ring: var(--silk-1);
   position: fixed;
   inset: 0;
   z-index: 10151;
+  box-sizing: border-box;
   margin: auto;
-  width: min(880px, 90vw);
-  height: min(620px, 85vh);
+  width: min(1040px, 90vw);
+  height: min(704px, 88vh);
   overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-xl, 14px);
+  border: 1px solid color-mix(in srgb, var(--silk-ink) 8%, transparent);
+  border-radius: calc(var(--radius-lg) * 1.6);
   /* Painted with the shell, before the lazy settings page renders: no flash (B4). */
-  background: var(--bg-app);
-  box-shadow: var(--shadow-popover);
+  background: var(--silk-sheet);
+  box-shadow: var(--shadow-sheet);
+  color: var(--silk-ink);
+  color-scheme: dark;
 }
 
 .settings-sheet-close {
   position: absolute;
-  top: 12px;
-  right: 16px;
-  width: 32px;
-  height: 32px;
+  top: 20px;
+  right: 20px;
+  z-index: 3;
   display: grid;
   place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: calc(var(--radius-lg) * 0.9);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
-  z-index: 3;
 }
 
 .settings-sheet-close:hover {
@@ -225,8 +243,89 @@ html[data-reduced-effects='on'] .settings-scrim.settings2-overlay {
 }
 
 .settings-sheet-close:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent));
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The shared switch and segmented control, as this sheet draws them. */
+.settings-sheet .settings-switch {
+  width: 40px;
+  height: 24px;
+  border: 0;
+  background: color-mix(in srgb, var(--silk-ink) 16%, transparent);
+  transition: background-color 0.25s var(--ease-fade);
+}
+
+.settings-sheet .settings-switch .settings-switch-thumb,
+.settings-sheet .settings-switch.on .settings-switch-thumb {
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background: var(--silk-ink);
+  transition: transform 0.25s var(--ease-silk);
+}
+
+.settings-sheet .settings-switch.on {
+  background: var(--accent);
+}
+
+.settings-sheet .settings-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-sheet .seg.seg2 {
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+}
+
+.settings-sheet .seg.seg2 > button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.settings-sheet .seg2-pill {
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / var(--n));
+  border: 0;
+  border-radius: calc(var(--radius-lg) * 0.8);
+  background: var(--bg-selected);
+}
+
+/* The colour wheel (onboarding/ColorWheel.tsx): Settings and the accent window. */
+.cw {
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.cw canvas {
+  display: block;
+  border-radius: 50%;
+}
+.cw-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg-elevated);
+  border-radius: 50%;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}
+.cw-handle b {
+  color: var(--bg-elevated);
+  font-size: 9px;
+  line-height: 1;
 }
 
 /* §5.4 Spacious interface density */

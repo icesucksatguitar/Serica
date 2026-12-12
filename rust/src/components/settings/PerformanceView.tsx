@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import type { BrowserMetrics, BrowserSettings, PerformanceStatus, ProcessMetric } from '../../types';
 import { Changed } from './Changed';
 import type { PreloadMode, ReducedEffectsMode, TabSleepMinutes } from '../../shared/settings';
@@ -182,7 +182,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
             <div className="set-row-text">
               <div className="set-row-label">{H('Memory saver')}<Changed id="performance.memorySaver" label="Memory saver" /></div>
               <div className="set-row-desc">
-                {H('Free RAM from inactive background tabs while sparing pinned, media, and protected sites')}
+                {H('Puts tabs you are not using to sleep, except pinned ones and ones playing media')}
               </div>
             </div>
             <div className="set-row-control">
@@ -198,7 +198,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
             <div className="set-row" data-setting="performance.sleepAfter">
               <div className="set-row-text">
                 <div className="set-row-label">Put inactive tabs to sleep<Changed id="performance.sleepAfter" label="Put inactive tabs to sleep" /></div>
-                <div className="set-row-desc">Tabs keep their preview and reload automatically when you return</div>
+                <div className="set-row-desc">They reload when you come back to them</div>
               </div>
               <div className="set-row-control">
                 <Segmented
@@ -215,7 +215,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
             <div className="set-row-head">
               <div className="set-row-text">
                 <div className="set-row-label">Never put these sites to sleep<Changed id="performance.neverSleep" label="Never put these sites to sleep" /></div>
-                <div className="set-row-desc">Tabs on these domains stay awake regardless of idle time</div>
+                <div className="set-row-desc">Their tabs always stay awake</div>
               </div>
               <div className="set-inline-add">
                 <input
@@ -259,7 +259,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
             <div className="set-row-text">
               <div className="set-row-label">Free memory now</div>
               <div className="set-row-desc">
-                {freeResult ?? 'Puts every background tab to sleep right away. Pinned tabs, tabs playing media and the sites above stay awake.'}
+                {freeResult ?? 'Puts every background tab to sleep, with the same exceptions'}
               </div>
             </div>
             <div className="set-row-control">
@@ -292,7 +292,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
 
       {matches('performance.live') && (
         <div className="set-group" data-setting="performance.live">
-          <h2 className="set-group-title">Live browser activity</h2>
+          <h2 className="set-group-title">Activity</h2>
           <div className="set-row set-row-col">
             <ActivityChart samples={samples} />
 
@@ -396,13 +396,13 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
 
       {showEngineGroup && (
         <div className="set-group">
-          <h2 className="set-group-title">Engine & diagnostics</h2>
+          <h2 className="set-group-title">Engine</h2>
           {matches('performance.hwAccel') && (
         <div className="set-row" data-setting="performance.hwAccel">
           <div className="set-row-text">
-            <div className="set-row-label">{H('Use hardware acceleration when available')}<Changed id="performance.hwAccel" label="Use hardware acceleration when available" /></div>
+            <div className="set-row-label">{H('Hardware acceleration')}<Changed id="performance.hwAccel" label="Hardware acceleration" /></div>
             <div className="set-row-desc">
-              {hwNeedsRelaunch ? 'Changes apply after relaunching Serica' : H('Offloads compositing and video decode to the GPU')}
+              {hwNeedsRelaunch ? 'Relaunch Serica to apply' : H('Draws pages and plays video on the graphics card')}
             </div>
           </div>
           <div className="set-row-control">
@@ -412,7 +412,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
                 className="set-btn primary"
                 onClick={() => void window.serica?.relaunchApp?.()}
               >
-                <RotateCcw size={13} aria-hidden="true" /> Relaunch
+                Relaunch
               </button>
             )}
             <Switch
@@ -429,7 +429,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
           <div className="set-row-text">
             <div className="set-row-label">{H('Reduce effects')}<Changed id="performance.reduceEffects" label="Reduce effects" /></div>
             <div className="set-row-desc">
-              {H('No blur, a shorter glow and 30 fps canvases.')}{' '}
+              {H('For slower computers.')}{' '}
               {perfStatus ? `Auto: ${perfStatus.perfTier === 'low' ? 'on' : 'off'} for this computer.` : ''}
             </div>
           </div>
@@ -452,7 +452,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
         <div className="set-row" data-setting="performance.preload">
           <div className="set-row-text">
             <div className="set-row-label">{H('Preload pages')}<Changed id="performance.preload" label="Preload pages" /></div>
-            <div className="set-row-desc">{H('Preconnect or warm likely links for faster opening')}</div>
+            <div className="set-row-desc">{H('Gets likely links ready, so they open faster')}</div>
           </div>
           <div className="set-row-control">
             <Segmented
@@ -474,7 +474,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
           <div className="set-row-text">
             <div className="set-row-label">{H('Smooth scrolling')}<Changed id="performance.smoothScroll" label="Smooth scrolling" /></div>
             <div className="set-row-desc">
-              {smoothNeedsRelaunch ? 'Changes apply after relaunching Serica' : H('Smooth scroll wheel transitions on web pages')}
+              {smoothNeedsRelaunch ? 'Relaunch Serica to apply' : H('The wheel glides on web pages')}
             </div>
           </div>
           <div className="set-row-control">
@@ -484,7 +484,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
                 className="set-btn primary"
                 onClick={() => void window.serica?.relaunchApp?.()}
               >
-                <RotateCcw size={13} aria-hidden="true" /> Relaunch
+                Relaunch
               </button>
             )}
             <Switch
@@ -500,7 +500,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({
         <div className="set-row">
           <div className="set-row-text">
             <div className="set-row-label">Reduce motion<Changed id="appearance.reduceMotion" label="Reduce motion" /></div>
-            <div className="set-row-desc">Mirrors Appearance → Reduce motion across the entire interface</div>
+            <div className="set-row-desc">The same setting as Motion in Appearance</div>
           </div>
           <div className="set-row-control">
             <Switch

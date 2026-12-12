@@ -4,17 +4,14 @@
    tabs, the new-tab +, and the window controls at the far right.
    Row 2: the toolbar (navigation, address, tools).
 
-   The active tab is cut from the toolbar's own surface: same colour, rounded
-   top corners, and concave fillets at its feet (two radial-gradient squares)
-   so it flows down into the toolbar with no line between them. The strip
-   sits one shade deeper so the active tab reads as raised.
+   Every tab is as tall as the bar's other controls and centred with them, so
+   tabs, site buttons, Ask and the window controls share one line.
    Loads after every other stylesheet.
    ========================================================================== */
 
 .arc-app-shell.top-tabs-mode {
   --tt-h: 40px;
-  --tt-tab-h: 34px;
-  --tt-fillet: 10px;
+  --tt-tab-h: 28px;
   /* The toolbar's surface, which the active tab shares. */
   --tt-surface: var(--theme-bg-canvas);
   /* The strip: one step deeper than the toolbar. */
@@ -70,6 +67,15 @@
 .top-tabs-mode .top-tab-strip .wctl {
   flex: none;
   margin-right: 6px;
+}
+
+/* The new tab fills the window: its backdrop carries on behind the strip. */
+.arc-app-shell.top-tabs-mode .top-tab-strip:not(.on-webpage) {
+  background: transparent;
+}
+/* Over a page it shows the same backdrop as the frame around the page. */
+.arc-app-shell.top-tabs-mode .top-tab-strip.on-webpage:not(.topbar-tinted) {
+  background: var(--app-veil);
 }
 
 /* ---- Avatar and chevron ------------------------------------------------ */
@@ -188,11 +194,9 @@
   flex: 0 1 auto;
   align-self: stretch;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 0;
   min-width: 0;
-  padding: 0 var(--tt-fillet);
-  /* The fillets hang outside each tab: leave them room at the ends. */
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -205,7 +209,7 @@
   height: var(--tt-tab-h);
   padding: 0 8px 0 12px;
   gap: 8px;
-  border-radius: 10px 10px 0 0;
+  border-radius: 8px;
   isolation: isolate;
   background: transparent;
   box-shadow: none;
@@ -225,7 +229,7 @@
 .arc-app-shell.top-tabs-mode .ttab:not(.active)::before {
   content: '';
   position: absolute;
-  inset: 4px 2px 4px 2px;
+  inset: 0 2px;
   border-radius: 8px;
   background: var(--tt-hover);
   opacity: 0;
@@ -247,8 +251,8 @@
   content: '';
   position: absolute;
   right: 0;
-  top: 10px;
-  bottom: 10px;
+  top: 7px;
+  bottom: 7px;
   width: 1px;
   background: var(--tt-sep);
   transition: opacity var(--dur-fast) var(--ease-out);
@@ -260,35 +264,15 @@
   opacity: 0;
 }
 
-/* The active tab: the toolbar's surface, with fillets at both feet. */
+/* The active tab: a solid step up from the strip. */
 .arc-app-shell.top-tabs-mode .ttab.active {
   z-index: 2;
-  background: var(--tt-surface);
+  background: color-mix(in srgb, var(--tt-ink) 12%, var(--tt-surface));
   color: var(--tt-ink);
   font-weight: 600;
   box-shadow: none;
   transition: background-color 220ms var(--ease-out), color var(--dur-base) var(--ease-inout);
 }
-.arc-app-shell.top-tabs-mode .ttab.active::before,
-.arc-app-shell.top-tabs-mode .ttab.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: var(--tt-fillet);
-  height: var(--tt-fillet);
-  pointer-events: none;
-  transition: background 220ms var(--ease-out);
-}
-.arc-app-shell.top-tabs-mode .ttab.active::before {
-  left: calc(-1 * var(--tt-fillet));
-  background: radial-gradient(circle at 0 0, transparent calc(var(--tt-fillet) - 0.5px), var(--tt-surface) var(--tt-fillet));
-}
-.arc-app-shell.top-tabs-mode .ttab.active::after {
-  right: calc(-1 * var(--tt-fillet));
-  top: auto;
-  background: radial-gradient(circle at 100% 0, transparent calc(var(--tt-fillet) - 0.5px), var(--tt-surface) var(--tt-fillet));
-}
-
 .arc-app-shell.top-tabs-mode .ttab .ttab-close {
   width: 20px;
   height: 20px;
@@ -332,13 +316,9 @@
 
 .arc-app-shell.top-tabs-mode .ttab-new {
   flex: none;
-  /* The tabs stand on the strip's bottom edge, so the + does too, centred
-     on the tabs' height: it lines up with their titles, not the strip. */
-  align-self: flex-end;
   width: 28px;
   height: 28px;
   margin-left: 6px;
-  margin-bottom: calc((var(--tt-tab-h) - 28px) / 2);
   border-radius: 50%;
   background: transparent;
   color: var(--tt-ink-2);
@@ -419,7 +399,7 @@
   margin-left: auto;
 }
 
-/* The page starts right under the row: the active tab's feet meet it. */
+/* The page starts right under the row. */
 .arc-app-shell.top-tabs-mode {
   --tt-surface: var(--theme-bg-canvas);
 }

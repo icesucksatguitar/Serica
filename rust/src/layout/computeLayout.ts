@@ -56,7 +56,7 @@ export interface Layout {
   findBar: Rect | null;
   /** The one place back/forward/reload/address live. */
   siteControlsHost: SiteControlsHost;
-  /** Where the sidebar's top sits (below the top bar, or the tab strip). */
+  /** Where the rail's top sits (below the top bar, or the tab strip). */
   chromeTop: number;
 }
 
@@ -87,6 +87,18 @@ export function siteControlsHost(s: LayoutState): SiteControlsHost {
   return 'floating';
 }
 
+/**
+ * The strips the new tab keeps its content out of. They depend on the sidebar's
+ * side and width, never on its state (pinned, hidden, peeking, rail), so
+ * nothing on the new tab moves when the sidebar does.
+ */
+export function homeInsets(s: LayoutState): { left: number; right: number } {
+  const room = Math.max(0, s.window.w - 2 * SHELL_PAD - MIN_PAGE);
+  // 240: the default width, so a sidebar narrower than that changes nothing either.
+  const w = SHELL_PAD + (s.tabLayout === 'sidebar' ? Math.min(Math.max(240, s.sidebar.committedWidth), room) : 0);
+  return s.sidebar.side === 'right' ? { left: SHELL_PAD, right: w } : { left: w, right: SHELL_PAD };
+}
+
 export function computeLayout(s: LayoutState): Layout {
   const { dpr } = s;
   const W = Math.max(1, s.window.w);
@@ -112,7 +124,7 @@ export function computeLayout(s: LayoutState): Layout {
   const sidebarOn = s.tabLayout === 'sidebar';
   // In a window too narrow for it, the sidebar gives way: the page always
   // keeps MIN_PAGE px and the sidebar never covers it.
-  const room = Math.max(0, W - 3 * SHELL_PAD - MIN_PAGE);
+  const room = Math.max(0, W - 2 * SHELL_PAD - MIN_PAGE);
   const fit = (w: number) => Math.min(w, room);
   // Closing over a live page: the page takes its room back as the slide
   // starts (it needs a moment to draw at the new width, and gets the whole
@@ -124,8 +136,8 @@ export function computeLayout(s: LayoutState): Layout {
   const drawnW = sb.style === 'rail' ? fit(RAIL_WIDTH) : frozen ? sb.width : fit(sb.width);
 
   const onRight = sb.side === 'right';
-  const left = !onRight && reservedW > 0 ? SHELL_PAD + reservedW + SHELL_PAD : SHELL_PAD;
-  const right = onRight && reservedW > 0 ? SHELL_PAD + reservedW + SHELL_PAD : SHELL_PAD;
+  const left = !onRight && reservedW > 0 ? reservedW + SHELL_PAD : SHELL_PAD;
+  const right = onRight && reservedW > 0 ? reservedW + SHELL_PAD : SHELL_PAD;
   const findH = s.findBar ? FIND_BAR : 0;
   // A bottom bar (the media mini player) takes its height instead of the frame.
   const bottom = Math.max(SHELL_PAD, s.bottomReserve);
@@ -140,12 +152,14 @@ export function computeLayout(s: LayoutState): Layout {
     h: Math.max(1, px(H - bottom) - cy),
   };
 
-  const sidebarX = onRight ? Math.max(0, px(W - SHELL_PAD - drawnW)) : px(SHELL_PAD);
+  // Flush with its edge of the window: the full sidebar takes the top bar's
+  // corner too (its controls sit on it), the rail starts below the bar.
+  const sidebarY = sb.style === 'rail' ? px(top) : 0;
   const sidebar: Rect | null = sidebarSeen(s) && drawnW >= 1
-    ? { x: sidebarX, y: px(top), w: px(drawnW), h: Math.max(0, px(H - SHELL_PAD) - px(top)) }
+    ? { x: onRight ? Math.max(0, px(W - drawnW)) : 0, y: sidebarY, w: px(drawnW), h: Math.max(0, px(H) - sidebarY) }
     : null;
 
-  const giveBack = SHELL_PAD + fit(sb.committedWidth) + SHELL_PAD;
+  const giveBack = fit(sb.committedWidth) + SHELL_PAD;
   const slideCover: Rect | null = covering
     ? { x: onRight ? Math.max(0, px(W - giveBack)) : 0, y: 0, w: px(Math.min(W, giveBack)), h: px(H) }
     : null;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import type { TabState } from '../types';
+import { Slider } from './Slider';
 
 interface MediaEntry {
   isPlaying: boolean;
@@ -127,24 +128,23 @@ export const SidebarMedia: React.FC<{ tabs: TabState[]; shown: boolean; onSelect
               </button>
               <span className="nsb-media-ctl">
                 <button type="button" aria-label="Previous" title="Previous" onClick={() => send(id, 'previous')}>
-                  <SkipBack size={13} />
+                  <SkipBack size={13} fill="currentColor" />
                 </button>
-                <button type="button" aria-label={m.isPlaying ? 'Pause' : 'Play'} title={m.isPlaying ? 'Pause' : 'Play'} onClick={() => {
+                <button type="button" className="nsb-media-play" aria-label={m.isPlaying ? 'Pause' : 'Play'} title={m.isPlaying ? 'Pause' : 'Play'} onClick={() => {
                   send(id, m.isPlaying ? 'pause' : 'play');
                   setEntries((e) => ({ ...e, [id]: { ...m, isPlaying: !m.isPlaying, currentTime: pos, at: performance.now() } }));
                 }}>
-                  {m.isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                  {m.isPlaying ? <Pause size={13} fill="currentColor" strokeWidth={0} /> : <Play size={13} fill="currentColor" strokeWidth={0} />}
                 </button>
                 <button type="button" aria-label="Next" title={m.hasNext ? 'Next' : 'This page has no next track'} disabled={!m.hasNext} onClick={() => send(id, 'next')}>
-                  <SkipForward size={13} />
+                  <SkipForward size={13} fill="currentColor" />
                 </button>
               </span>
             </div>
             {!live && (
               <div className="nsb-media-seek">
                 <span>{clock(pos)}</span>
-                <input
-                  type="range"
+                <Slider
                   min={0}
                   max={Math.max(1, Math.floor(m.duration))}
                   step={1}

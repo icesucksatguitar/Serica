@@ -405,6 +405,15 @@ impl Extensions {
         Ok(record)
     }
 
+    /// Came along with a browser import: the top bar's Extensions button waits
+    /// for one the user adds (ExtensionsButton.tsx).
+    pub fn mark_imported(&self, id: &str) {
+        if let Some(r) = self.registry.lock().iter_mut().find(|r| r.id == id) {
+            r.source = "import".into();
+        }
+        self.save();
+    }
+
     pub fn set_enabled(&self, id: &str, enabled: bool) -> bool {
         let changed = {
             let mut reg = self.registry.lock();

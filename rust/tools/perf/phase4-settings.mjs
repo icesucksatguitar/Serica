@@ -47,15 +47,10 @@ await sleep(5000);
 
 // ---------------------------------------------------------- §4.1 / §4.2 open
 await ui.key(',', { ctrl: true });
-const sweep = await waitFor(() => ui.eval(`${q('.set-sweep')}?.children.length || 0`), 3000, 10);
-check('§4.1 sweep plays once the sheet lands', sweep > 5, `${sweep} controls`);
-await sleep(150);
-shot('41-sweep.png');
-const gone = await waitFor(() => ui.eval(`!${q('.set-sweep')}`), 3000);
-check('§4.1 sweep layer is removed after it ends', !!gone);
+await sleep(450);
 check('§4.2 search has focus on open', await ui.eval(`document.activeElement?.classList.contains('set-search-input')`));
 const rail = await ui.eval(`[...document.querySelectorAll('.set-nav-item')].map((b) => b.textContent.trim()).join(' · ')`);
-check('§4.2 rail sections', rail === 'General · Appearance · Sidebar & Tabs · Privacy & Shields · AI · Media · Extensions · Performance · Keyboard · About', rail);
+check('§4.2 rail sections', rail === 'General · Appearance · Sidebar & tabs · Privacy & Shields · AI · Media · Extensions · Performance · Keyboard · About', rail);
 shot('42-open.png');
 
 // Search + Enter jumps to the first result and flashes it.
@@ -68,10 +63,10 @@ check('§4.2 Enter jumps to the first result and flashes it', jumped[0] === 'App
 shot('42-search-enter-flash.png');
 
 // Arrow keys in the rail.
-await ui.eval(`${q('.set-nav-item.is-active')}.focus()`);
+await ui.eval(`${q('.set-nav-item[aria-current]')}.focus()`);
 await ui.key('ArrowDown');
 await sleep(200);
-check('§4.2 arrow keys move through the rail', (await ui.eval(`${q('.set-page-title')}?.textContent`)) === 'Sidebar & Tabs');
+check('§4.2 arrow keys move through the rail', (await ui.eval(`${q('.set-page-title')}?.textContent`)) === 'Sidebar & tabs');
 
 // Changed dot, reset, undo, reset section.
 const hover = `[data-setting="tabs.hoverPreviews"]`;
@@ -101,7 +96,7 @@ await sleep(300);
 await ui.eval(`${q('[data-setting="appearance.textScale"]')}.scrollIntoView({ block: 'center' })`);
 await sleep(200);
 shot('B5-before.png');
-const r = await ui.eval(`(() => { const r = ${q('.set-scale-input')}.getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; })()`);
+const r = await ui.eval(`(() => { const r = ${q('.set-scale input')}.getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; })()`);
 const [x0, y0, w] = r;
 const at = (px) => x0 + 8 + ((px - 12) / 12) * (w - 16); // thumb centre for a px value
 await mouse('mousePressed', at(16), y0);
@@ -112,7 +107,7 @@ for (const px of [17, 18, 19, 20, 21, 22]) {
   seen.push(await ui.eval(`${q('.set-scale-value')}.textContent`));
 }
 const midDrag = (await settings()).textScale;
-const thumbRect = await ui.eval(`(() => { const r = ${q('.set-scale-input')}.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })()`);
+const thumbRect = await ui.eval(`(() => { const r = ${q('.set-scale input')}.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })()`);
 shot('B5-dragging.png');
 await mouse('mouseReleased', at(22), y0, 0);
 await sleep(600);
@@ -122,7 +117,7 @@ check('B5 nothing is saved (no zoom) while dragging', midDrag === 1, `textScale 
 check('B5 the slider does not move while dragging', thumbRect[0] === Math.round(x0) && thumbRect[1] === Math.round(w), JSON.stringify(thumbRect));
 check('B5 saved on release as px / 16', saved === 22 / 16, `textScale ${saved}`);
 shot('B5-after-release.png');
-await ui.eval(`${q('.set-scale-input')}.focus()`);
+await ui.eval(`${q('.set-scale input')}.focus()`);
 await ui.key('ArrowLeft');
 await sleep(500);
 check('B5 arrow keys step by 1 px and save', (await settings()).textScale === 21 / 16);
@@ -132,7 +127,7 @@ await sleep(800);
 // ---------------------------------------------------------- B6 open drawer
 await nav('AI');
 await sleep(300);
-await ui.eval(`[...document.querySelectorAll('.set-btn')].find((b) => b.textContent.trim() === 'Open drawer')?.click()`);
+await ui.eval(`[...document.querySelectorAll('.set-btn')].find((b) => b.textContent.trim() === 'Open panel')?.click()`);
 await sleep(1200);
 const b6 = await ui.eval(`[!!${q('.settings-sheet')}, !!${q('.mcp-drawer')}]`);
 check('B6 Open drawer closes settings and opens the drawer', !b6[0] && b6[1], JSON.stringify(b6));

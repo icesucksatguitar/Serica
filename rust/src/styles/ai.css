@@ -1,6 +1,8 @@
 /* ==========================================================================
-   AI panel (McpModal.tsx): docked on the right, under the top bar.
-   Same language as Settings: hairlines, one segmented control, quiet type.
+   AI panel (McpModal.tsx): fills the right side under the top bar, rounded
+   only where it faces the page, like the sidebar. The new tab's language: a
+   serif line, a thread, and the assistants as beads on it; the theme's own
+   colours (data-silk='theme').
    ========================================================================== */
 
 .mcp-drawer-overlay.ai-backdrop {
@@ -12,10 +14,10 @@
 
 .mcp-drawer.ai-panel {
   position: fixed;
-  top: calc(var(--topbar-h, 35px) + 8px);
+  top: var(--topbar-h, 40px);
   /* Clear of a sidebar on the right, pinned (page inset) or covering. */
-  right: max(8px, var(--page-inset-right, 0px), var(--sidebar-cover-right, 0px));
-  bottom: 8px;
+  right: calc(max(8px, var(--page-inset-right, 0px), var(--sidebar-cover-right, 0px)) - 8px);
+  bottom: 0;
   left: auto;
   z-index: 10100;
   display: flex;
@@ -25,10 +27,10 @@
   height: auto;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sheet);
-  background: var(--ui-bg);
-  color: var(--ui-fg);
-  box-shadow: var(--shadow-sheet);
+  border-radius: calc(var(--radius-lg) * 1.4) 0 0 calc(var(--radius-lg) * 1.4);
+  background: var(--silk-bg);
+  color: var(--silk-ink);
+  box-shadow: 0 0 0 1px var(--ui-line);
   overflow: hidden;
   resize: none;
   font-size: var(--fs-13);
@@ -74,19 +76,62 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 10px 10px 14px;
-  border-bottom: 1px solid var(--hairline);
+  padding: 10px 10px 0 20px;
 }
 
-.seg.seg2.ai-tabs {
-  grid-auto-columns: minmax(96px, 1fr);
+/* Plain words; the one that is open is underlined by a wave. */
+.ai-tabs {
+  display: flex;
+  gap: 20px;
 }
 
-.seg.seg2.ai-tabs > button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+.ai-tabs > button {
+  position: relative;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--silk-muted);
+  font: 500 13px/1 var(--font-ui);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.ai-tabs > button:is(:hover, [aria-selected='true']) {
+  color: var(--silk-ink);
+}
+
+.ai-tabs > button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 6px;
+  background: var(--silk-1);
+  mask: var(--wave) center / 100% 100% no-repeat;
+}
+
+.ai-tabs > button:focus-visible,
+.ai-strand > button:focus-visible {
+  outline: 2px solid var(--silk-1);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.ai-toolbar > .ai-title {
+  flex: 1;
+}
+
+.ai-title {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 400 26px/34px var(--font-serif);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Each tab's page comes in like a Settings page does. */
@@ -107,8 +152,6 @@
   }
 }
 
-/* Page-reading extensions, under the assistant. */
-
 .ai-body {
   flex: 1;
   min-height: 0;
@@ -120,58 +163,79 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 14px 12px 4px 20px;
+}
+
+.ai-toolbar.ai-runtimes {
+  gap: 14px;
+  padding-top: 0;
+  padding-bottom: 8px;
 }
 
 .ai-spacer {
   flex: 1;
 }
 
-.ai-logos {
+/* One wave a bead, so each bead sits where the thread crosses its middle. */
+.ai-strand {
+  position: relative;
   display: flex;
-  gap: 4px;
+  margin: 8px 0 10px;
 }
 
-.ai-logo {
+.ai-strand::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0;
+  background: linear-gradient(to right, var(--silk-1), var(--silk-2), var(--silk-3));
+  mask: var(--strand) center / 100% 100% no-repeat;
+}
+
+.ai-strand > button {
+  position: relative;
+  flex: 1;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: transparent;
+  background: none;
   cursor: pointer;
-  opacity: 0.62;
-  filter: saturate(0.7);
-  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--spring-snap), background-color var(--dur-fast) var(--ease-out);
 }
 
-.ai-logo img {
-  border-radius: 5px;
+.ai-strand > button::before {
+  content: '';
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--silk-ink) 7%, var(--silk-bg));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--silk-ink) 16%, var(--silk-bg));
+  transition: transform var(--dur-base) var(--spring-snap);
+}
+
+.ai-strand img {
+  position: relative;
+  border-radius: 4px;
   pointer-events: none;
 }
 
-.ai-logo:hover {
-  opacity: 1;
-  filter: none;
-  transform: translateY(-1px);
+.ai-strand > button:hover::before {
+  transform: scale(1.1);
 }
 
-.ai-logo.on {
-  opacity: 1;
-  filter: none;
-  background: var(--wash);
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+.ai-strand > button[aria-checked='true']::before {
+  box-shadow: 0 0 0 2px var(--silk-1);
+  transform: scale(1.1);
 }
 
 .ai-frame {
   flex: 1;
   min-height: 0;
-  margin: 0 12px 12px;
-  border-radius: 12px;
+  margin: 0 8px 8px;
+  /* The same corners as the native page laid over it (ui_layer.rs). */
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: inset 0 0 0 1px var(--hairline);
   background: var(--card);
 }
 
@@ -207,11 +271,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--wash);
-  color: var(--ui-fg-faint);
+  height: 28px;
+  color: var(--silk-muted);
   font-size: var(--fs-12);
 }
 
@@ -237,10 +298,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0 12px 4px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--wash);
+  margin: 0 20px 8px;
 }
 
 .ai-runtime-line {
@@ -312,10 +370,9 @@
 }
 
 .ai-empty h3 {
-  margin: 6px 0 0;
-  font-size: var(--fs-14);
-  font-weight: 600;
-  color: var(--ui-fg);
+  margin: 0;
+  font: 400 20px/1.3 var(--font-serif);
+  color: var(--silk-ink);
 }
 
 .ai-empty p {
@@ -333,7 +390,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 6px 16px 12px;
+  padding: 6px 20px 12px;
 }
 
 .ai-chat-hint {
@@ -353,8 +410,7 @@
   align-self: flex-end;
   padding: 8px 12px;
   border-radius: 14px 14px 4px 14px;
-  background: var(--wash);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: color-mix(in srgb, var(--silk-1) 16%, var(--silk-bg));
 }
 
 .ai-msg.assistant {
@@ -379,20 +435,31 @@
   animation: ai-breathe 0.9s var(--ease-in-out) infinite alternate;
 }
 
+/* Like the new tab's search: the thread is the field's underline. */
 .ai-composer {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  margin: 0 12px 12px;
-  padding: 8px 8px 8px 12px;
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-
+  margin: 0 20px 18px;
+  padding: 8px 0 14px;
 }
 
-.ai-composer:focus-within {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-fg) 36%, transparent);
+.ai-composer::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 8px;
+  background: linear-gradient(to right, var(--silk-1), var(--silk-2), var(--silk-3));
+  mask: var(--strand) center / 100% 100% no-repeat;
+  opacity: 0.45;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.ai-composer:focus-within::after {
+  opacity: 1;
 }
 
 .ai-input {
@@ -419,8 +486,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--ui-fg);
-  color: var(--ui-bg);
+  background: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--spring-snap);
 }
@@ -438,7 +505,7 @@
 
 .ai-tools {
   overflow-y: auto;
-  padding: 12px 14px 18px;
+  padding: 14px 20px 18px;
   gap: 0;
 }
 
@@ -519,10 +586,12 @@
 
 /* The connect card from Settings › AI, in the panel's language. */
 .ai-tools .mcp-connect-card {
+  margin-top: 8px;
+  padding: 12px 0;
   border: 0;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  border-radius: 0;
+  background: none;
+  border-bottom: 1px solid var(--hairline);
 }
 
 .ai-code {
@@ -551,11 +620,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 0 12px 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--wash);
-  color: var(--ui-fg-muted);
+  margin: 0 20px 12px;
+  color: var(--silk-muted);
   font-size: var(--fs-12);
   line-height: 1.45;
 }
@@ -578,7 +644,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 16px 8px;
+  padding: 0 20px 8px;
 }
 
 .ai-page-toggle {

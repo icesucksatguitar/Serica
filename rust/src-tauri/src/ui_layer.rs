@@ -7,8 +7,8 @@
 //! When chrome has to sit over a live page (the peeking sidebar, a menu that
 //! runs past the sidebar, a hover card), the interface is raised above the
 //! pages and clipped with a window region to "everything except the pages,
-//! plus these holes". The page itself is never touched: no region on it, no
-//! capture, no freeze, it keeps playing and stays clickable everywhere the
+//! plus these holes". The page itself is never touched beyond its rounded
+//! corners (`round_page`, set once with its bounds): no hole in it, no capture, no freeze, it keeps playing and stays clickable everywhere the
 //! holes don't reach. Only one native thing changes per frame (this region),
 //! and whatever it uncovers is the interface's own, already painted content,
 //! so there is nothing to fall out of step with the page (the 0.5.9
@@ -26,6 +26,7 @@
 //! making them.
 use parking_lot::{Condvar, Mutex};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -114,6 +115,27 @@ pub struct UiLayer {
     st: Mutex<State>,
     wake: Condvar,
     done: Condvar,
+}
+
+/// Corner radius of the sites in logical px (Settings > Appearance > Corners).
+static PAGE_RADIUS: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_page_radius(px: f64) {
+    PAGE_RADIUS.store(px.clamp(0.0, 64.0).round() as u32, Ordering::Relaxed);
+}
+
+/// Cuts a page's own window to rounded corners at its current size (`rounded`
+/// false: back to a plain rectangle). Call after its bounds are set.
+pub fn round_page(wv: &tauri::Webview, rounded: bool) {
+    #[cfg(windows)]
+    let _ = wv.with_webview(move |pw| unsafe {
+        let mut host = windows::Win32::Foundation::HWND::default();
+        if pw.controller().ParentWindow(&mut host).is_ok() && win::is_wry(host) {
+            win::round(host, if rounded { PAGE_RADIUS.load(Ordering::Relaxed) } else { 0 });
+        }
+    });
+    #[cfg(not(windows))]
+    let _ = (wv, rounded);
 }
 
 static LAYER: OnceLock<Arc<UiLayer>> = OnceLock::new();
@@ -282,6 +304,8 @@ struct Spec {
     cw: i32,
     ch: i32,
     pages: Vec<[i32; 4]>,
+    /// The pages' corner radius.
+    radius: i32,
     holes: Vec<[i32; 4]>,
 }
 
@@ -303,7 +327,7 @@ fn to_physical(h: &Rect, z: f64, sf: f64) -> Option<[i32; 4]> {
 mod win {
     use super::{to_physical, Rect, Spec};
     use windows::Win32::Foundation::{HWND, POINT, RECT};
-    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, MapWindowPoints, SetWindowRgn, HGDIOBJ, RGN_DIFF, RGN_OR};
+    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, MapWindowPoints, SetWindowRgn, HGDIOBJ, HRGN, RGN_DIFF, RGN_OR};
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetClientRect, GetParent, GetWindow, GetWindowRect, IsWindow, IsWindowVisible, SetWindowPos, GW_CHILD, GW_HWNDNEXT, GW_HWNDPREV, HWND_BOTTOM, HWND_TOP,
@@ -318,6 +342,35 @@ mod win {
         let mut class = [0u16; 64];
         let n = unsafe { GetClassNameW(h, &mut class) } as usize;
         String::from_utf16_lossy(&class[..n]) == "WRY_WEBVIEW"
+    }
+
+    fn scale(h: HWND) -> f64 {
+        match unsafe { GetDpiForWindow(h) } {
+            0 => 1.0,
+            dpi => dpi as f64 / 96.0,
+        }
+    }
+
+    /// GDI leaves out a round rect's last row and column, hence the + 1.
+    unsafe fn page_region([l, t, r, b]: [i32; 4], radius: i32) -> HRGN {
+        if radius > 0 {
+            CreateRoundRectRgn(l, t, r + 1, b + 1, radius * 2, radius * 2)
+        } else {
+            CreateRectRgn(l, t, r, b)
+        }
+    }
+
+    pub fn round(page: HWND, radius: u32) {
+        unsafe {
+            let mut r = RECT::default();
+            if radius == 0 || GetWindowRect(page, &mut r).is_err() {
+                let _ = SetWindowRgn(page, None, true);
+                return;
+            }
+            let rgn = page_region([0, 0, r.right - r.left, r.bottom - r.top], (radius as f64 * scale(page)).round() as i32);
+            // The system owns the region from here on.
+            let _ = SetWindowRgn(page, Some(rgn), true);
+        }
     }
 
     /// `None`: nothing to put over a page (no visible page, or no hole).
@@ -351,8 +404,8 @@ mod win {
             if pages.is_empty() {
                 return None;
             }
-            let dpi = GetDpiForWindow(ui);
-            let sf = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
+            let sf = scale(ui);
+            let radius = (super::PAGE_RADIUS.load(super::Ordering::Relaxed) as f64 * sf).round() as i32;
             let holes: Vec<[i32; 4]> = holes.iter().filter_map(|h| to_physical(h, z, sf)).collect();
             // Holes entirely outside the pages change nothing.
             let over = |h: &[i32; 4]| pages.iter().any(|p| h[0] < p[2] && p[0] < h[2] && h[1] < p[3] && p[1] < h[3]);
@@ -360,7 +413,7 @@ mod win {
             if holes.is_empty() {
                 return None;
             }
-            Some(Spec { cw, ch, pages, holes })
+            Some(Spec { cw, ch, pages, radius, holes })
         }
     }
 
@@ -373,7 +426,7 @@ mod win {
             };
             let rgn = CreateRectRgn(0, 0, s.cw, s.ch);
             for p in &s.pages {
-                let r = CreateRectRgn(p[0], p[1], p[2], p[3]);
+                let r = page_region(*p, s.radius);
                 CombineRgn(Some(rgn), Some(rgn), Some(r), RGN_DIFF);
                 let _ = DeleteObject(HGDIOBJ(r.0));
             }

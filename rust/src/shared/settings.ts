@@ -199,8 +199,6 @@ export interface BrowserSettings {
   setupVersion: number;
   /** The first-run tour was played or dismissed. */
   tourDone: boolean;
-  /** §5.4 how see-through the sidebar, menus and panels are, 0 (solid) to 100. Translucency only, no blur; 0 on the low tier. */
-  glassIntensity: number;
   /** §5.4 corner radius of the large surfaces in px (0-20); the smaller radii follow it. */
   cornerRadius: number;
   /** §5.5 interface font. */
@@ -215,6 +213,8 @@ export interface BrowserSettings {
   homeClock: boolean;
   /** §5.8 the new tab shows the Shields line. */
   homeShieldsLine: boolean;
+  /** The new tab shows the Solaris planet backdrop (when WebGL works). */
+  homeSolar: boolean;
   /** Domains that Memory Saver will never put to sleep. */
   neverSleepSites?: string[];
   /** Enable hardware GPU acceleration (requires relaunch on change). */
@@ -253,8 +253,6 @@ export interface BrowserSettings {
   customSearchShortcuts?: CustomSearchShortcut[];
   /** Separate sizes for the sidebar, dock and new-tab parts. */
   uiScale: UiScale;
-  /** Outline sweep across the controls when settings opens (Appearance > Motion). */
-  settingsSweep: boolean;
   /** Extension ids pinned to the top bar, in their order there. */
   pinnedExtensions: string[];
   /** Settings › AI: the assistant the AI panel opens and page summaries go to. */
@@ -680,14 +678,14 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   homeBackground: DEFAULT_HOME_BACKGROUND,
   setupVersion: 0,
   tourDone: false,
-  glassIntensity: 58,
   cornerRadius: 10,
   uiFont: 'geist' as UiFont,
   monoFont: 'geist' as MonoFont,
   reduceMotion: false,
   motionMode: 'full' as MotionMode,
   homeClock: false,
-  homeShieldsLine: true,
+  homeShieldsLine: false,
+  homeSolar: false,
   neverSleepSites: [] as string[],
   hardwareAcceleration: true,
   smoothScrolling: true,
@@ -705,7 +703,6 @@ export const DEFAULT_SETTINGS: Readonly<BrowserSettings> = Object.freeze({
   searchBarQol: DEFAULT_SEARCH_QOL,
   customSearchShortcuts: [] as CustomSearchShortcut[],
   uiScale: DEFAULT_UI_SCALE,
-  settingsSweep: true,
   pinnedExtensions: [] as string[],
   preferredAi: 'claude' as PreferredAi,
   preferredAiUrl: '',
@@ -907,7 +904,6 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     homeBackground: normalizeHomeBackground(source.homeBackground),
     setupVersion: typeof source.setupVersion === 'number' && Number.isFinite(source.setupVersion) ? Math.max(0, Math.floor(source.setupVersion)) : 0,
     tourDone: source.tourDone === true,
-    glassIntensity: clampInt(source.glassIntensity, 0, 100, DEFAULT_SETTINGS.glassIntensity),
     cornerRadius: clampInt(source.cornerRadius, 0, 20, DEFAULT_SETTINGS.cornerRadius),
     uiFont: source.uiFont === 'system' || source.uiFont === 'fira' || source.uiFont === 'outfit' ? source.uiFont : 'geist',
     monoFont: source.monoFont === 'system' ? 'system' : 'geist',
@@ -915,6 +911,7 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     motionMode: source.motionMode === 'full' || source.motionMode === 'reduced' || source.motionMode === 'off' ? source.motionMode : source.reduceMotion === true ? 'reduced' : 'full',
     homeClock: boolOr(source.homeClock, DEFAULT_SETTINGS.homeClock),
     homeShieldsLine: boolOr(source.homeShieldsLine, DEFAULT_SETTINGS.homeShieldsLine),
+    homeSolar: boolOr(source.homeSolar, DEFAULT_SETTINGS.homeSolar),
     reduceMotion: source.motionMode === 'reduced' || source.motionMode === 'off' || (source.motionMode !== 'full' && source.reduceMotion === true),
     neverSleepSites: normalizeShieldWhitelist(source.neverSleepSites),
     hardwareAcceleration: source.hardwareAcceleration !== false,
@@ -947,7 +944,6 @@ export function normalizeSettings(raw: unknown): BrowserSettings {
     searchBarQol: normalizeSearchQol(source.searchBarQol),
     customSearchShortcuts: normalizeCustomSearchShortcuts(source.customSearchShortcuts),
     uiScale: normalizeUiScale(source.uiScale),
-    settingsSweep: source.settingsSweep !== false,
     pinnedExtensions: Array.isArray(source.pinnedExtensions)
       ? [...new Set(source.pinnedExtensions.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64))]
       : [],

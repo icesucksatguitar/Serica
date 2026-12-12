@@ -12,7 +12,7 @@ use crate::app::Shared;
 
 pub const LABEL: &str = "onboarding";
 
-/// Setup screens people who finished an earlier setup see again once.
+/// The setup this build records as finished.
 /// Matches `SETUP_VERSION` in src/shared/settings.ts.
 pub const SETUP_VERSION: u64 = 3;
 
@@ -31,8 +31,9 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// the opening and release notes on the first launch of a new version.
 pub fn needed(app: &Shared) -> bool {
     let s = app.settings();
-    let setup = s.extra.get("setupVersion").and_then(|v| v.as_u64()).unwrap_or(0) < SETUP_VERSION;
-    if setup {
+    let version = s.extra.get("setupVersion").and_then(|v| v.as_u64()).unwrap_or(0);
+    let completed = s.extra.get("onboardingCompleted").and_then(|v| v.as_bool()).unwrap_or(false);
+    if setup_needed(version, completed, has_name(app)) {
         return true;
     }
     let seen = s.extra.get("introVersion").and_then(|v| v.as_str()).map(str::to_owned);
@@ -40,6 +41,12 @@ pub fn needed(app: &Shared) -> bool {
     let update = seen.as_deref() != Some(APP_VERSION);
     UPDATE.store(update, Ordering::SeqCst);
     update
+}
+
+/// Someone who finished an earlier setup gets the release notes instead:
+/// setup saves its own colours over their theme and every space's.
+fn setup_needed(version: u64, completed: bool, named: bool) -> bool {
+    version < SETUP_VERSION && !(named && (completed || version > 0))
 }
 
 /// Whether the setup window shows release notes instead of setup.
@@ -95,7 +102,7 @@ pub fn open(handle: &AppHandle, window_file: PathBuf) -> tauri::Result<()> {
     let builder = builder.decorations(false).transparent(true).shadow(true);
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(16.0, 22.0));
-    // 16:9, as large as 1200 x 675 and never more than 86% of the screen.
+    // 8:5 like the design, at most 1280 x 800 and never more than 86% of the screen.
     let (width, height) = setup_size(handle);
     let window = builder
         .title("Welcome to Serica")
@@ -136,17 +143,26 @@ pub fn open(handle: &AppHandle, window_file: PathBuf) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The setup window's size in logical pixels: 16:9, at most 1200 x 675, and
+/// The setup window's size in logical pixels: 8:5, at most 1280 x 800, and
 /// no more than 86% of the primary screen in either direction.
 fn setup_size(handle: &AppHandle) -> (f64, f64) {
-    let mut width: f64 = 1200.0;
+    let mut width: f64 = 1280.0;
     if let Ok(Some(m)) = handle.primary_monitor() {
         let scale = m.scale_factor().max(1.0);
         let screen = m.size().to_logical::<f64>(scale);
-        width = width.min(screen.width * 0.86).min(screen.height * 0.86 * 16.0 / 9.0);
+        width = width.min(screen.width * 0.86).min(screen.height * 0.86 * 8.0 / 5.0);
     }
     let width = width.max(640.0).round();
-    (width, (width * 9.0 / 16.0).round())
+    (width, (width * 5.0 / 8.0).round())
+}
+
+/// The browser window has drawn its interface (`onboarding_browser_ready`).
+static BROWSER_READY: AtomicBool = AtomicBool::new(false);
+
+/// The browser window has drawn its interface: setup may fade away over it.
+#[tauri::command]
+pub fn onboarding_browser_ready() {
+    BROWSER_READY.store(true, Ordering::SeqCst);
 }
 
 /// The browser window's saved geometry has been applied (it is only ever attached once).
@@ -174,8 +190,9 @@ fn show_browser(handle: &AppHandle) {
 }
 
 /// "Run setup again" (Settings › About): the setup window opens over the browser.
+// async: a sync command runs on the main thread, and building a window there deadlocks on Windows.
 #[tauri::command]
-pub fn onboarding_open(app: AppHandle) -> Result<(), String> {
+pub async fn onboarding_open(app: AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.set_focus();
         return Ok(());
@@ -203,8 +220,8 @@ pub fn onboarding_active() -> bool {
     active()
 }
 
-/// Setup is done (its settings are already saved): show the browser window,
-/// then close the setup window once the browser has had a moment to paint.
+/// Setup is done (its settings are already saved): show the browser window and
+/// return once it has drawn its interface. The setup page then fades and closes.
 #[tauri::command]
 pub async fn onboarding_finish(app: AppHandle) -> Result<(), String> {
     if let Some(s) = app.try_state::<Shared>() {
@@ -235,7 +252,13 @@ pub async fn onboarding_finish(app: AppHandle) -> Result<(), String> {
     if let Some(w) = &setup {
         let _ = w.set_focus();
     }
-    tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+    // Given up on after 10 s, so a browser window that never reports can't strand setup on top.
+    for _ in 0..200 {
+        if BROWSER_READY.load(Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     Ok(())
 }
 
@@ -260,5 +283,20 @@ pub fn onboarding_window(action: String, app: AppHandle) {
             let _ = w.close();
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{setup_needed, SETUP_VERSION};
+
+    #[test]
+    fn updating_never_runs_setup_over_an_existing_profile() {
+        assert!(setup_needed(0, false, false)); // new install
+        assert!(setup_needed(0, false, true)); // closed before finishing
+        assert!(setup_needed(2, true, false)); // no name to greet
+        assert!(!setup_needed(2, true, true)); // 0.5.10
+        assert!(!setup_needed(0, true, true)); // before setupVersion existed
+        assert!(!setup_needed(SETUP_VERSION, true, true));
     }
 }

@@ -129,7 +129,7 @@ test('B5: text size is whole px 12–24, saved as px / 16, old steps migrate', (
 test('§4.2: rail order, and every row lives in a section on the rail', () => {
   assert.deepEqual(
     SETTINGS_SECTIONS.map((s) => s.label),
-    ['General', 'Appearance', 'Sidebar & Tabs', 'Privacy & Shields', 'AI', 'Media', 'Extensions', 'Performance', 'Keyboard', 'About']
+    ['General', 'Appearance', 'Sidebar & tabs', 'Privacy & Shields', 'AI', 'Media', 'Extensions', 'Performance', 'Keyboard', 'About']
   );
   const ids = new Set(SETTINGS_SECTIONS.map((s) => s.id));
   for (const id of Object.keys(ROW_KEYS)) assert.ok(ids.has(rowSection(id)), id);
@@ -180,8 +180,8 @@ test('§4.2: changed-from-default, reset and undo', () => {
 });
 
 test('§4.1/§4.3: new keys normalize', () => {
-  assert.equal(normalizeSettings({}).settingsSweep, true);
-  assert.equal(normalizeSettings({ settingsSweep: false }).settingsSweep, false);
+  assert.equal(normalizeSettings({}).homeSolar, false);
+  assert.equal(normalizeSettings({ homeSolar: true }).homeSolar, true);
   assert.deepEqual(normalizeSettings({}).pinnedExtensions, []);
   assert.deepEqual(normalizeSettings({ pinnedExtensions: ['b', 'a', 'b', 3, ''] }).pinnedExtensions, ['b', 'a']);
 });

@@ -369,6 +369,7 @@ export const tauriBridge = {
   // First-run setup (a window of its own, see onboarding.rs)
   onboardingOpen: () => invoke<void>('onboarding_open'),
   onboardingReady: () => invoke<void>('onboarding_ready'),
+  onboardingBrowserReady: () => invoke<void>('onboarding_browser_ready'),
   onboardingActive: () => invoke<boolean>('onboarding_active'),
   onboardingMode: () => invoke<'setup' | 'update'>('onboarding_mode'),
   onboardingFinish: () => invoke<void>('onboarding_finish'),

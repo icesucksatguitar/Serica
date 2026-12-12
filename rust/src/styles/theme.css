@@ -452,7 +452,7 @@ body {
 }
 
 /* ==========================================================================
-   2. ARC SIGNATURE VERTICAL SIDEBAR (Floating Frosted Glass Panel)
+   2. ARC SIGNATURE VERTICAL SIDEBAR (Floating Panel)
    ========================================================================== */
 .arc-sidebar {
   width: clamp(280px, 18vw, 340px);
@@ -1498,7 +1498,6 @@ button:hover:not(:disabled) .pixel-art-icon,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: var(--bg-app);
   min-width: 0;
   min-height: 0;
 }
@@ -1578,175 +1577,6 @@ webview,
   background: radial-gradient(circle, rgba(217, 102, 138, 0.08) 0%, transparent 70%);
   pointer-events: none;
   z-index: 1;
-}
-
-/* Section 5: Glassmorphic URL Bar & Wordmark (Center of screen, slightly above true center) */
-.homescreen-center-content {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  transform: translateY(-20px);
-}
-
-.homescreen-center-content.visible {
-  animation: searchPopIn 0.22s var(--ease-out);
-}
-
-@keyframes searchPopIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px) scale(0.97);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(-20px) scale(1);
-  }
-}
-
-.homescreen-wordmark {
-  font-family: var(--font-heading);
-  font-size: clamp(56px, 6vw, 92px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--text);
-  margin-bottom: 8px;
-  user-select: none;
-  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.15);
-}
-
-.dark-mode .homescreen-wordmark,
-[data-theme="dark"] .homescreen-wordmark {
-  color: #ffffff;
-  text-shadow: 0 0 28px rgba(56, 189, 248, 0.5), 0 2px 14px rgba(0, 0, 0, 0.85);
-}
-
-/* Ambient subtle blur vignette immediately outside the search bar */
-.homescreen-search-blur-ambient {
-  position: relative;
-  padding: 16px 22px;
-  border-radius: var(--radius-full);
-  background: radial-gradient(ellipse at center, color-mix(in srgb, rgb(255 255 255) 55%, var(--bg-surface)) 0%, color-mix(in srgb, rgb(255 255 255) 16%, var(--bg-surface)) 62%, transparent 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-[data-theme="dark"] .homescreen-search-blur-ambient,
-.dark-mode .homescreen-search-blur-ambient {
-  background: radial-gradient(ellipse at center, rgba(7, 8, 13, 0.78) 0%, rgba(7, 8, 13, 0.22) 65%, transparent 100%);
-}
-
-.homescreen-glass-search-box {
-  width: clamp(560px, 55vw, 920px);
-  height: 68px;
-  background: var(--surface);
-  border: 1.5px solid var(--border-strong);
-  border-radius: var(--radius-full);
-  display: flex;
-  align-items: center;
-  padding: 0 26px;
-  gap: 18px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast), transform var(--transition-fast);
-}
-
-.homescreen-glass-search-box.dark,
-[data-theme="dark"] .homescreen-glass-search-box,
-.dark-mode .homescreen-glass-search-box {
-  background: rgba(28, 34, 52, 0.95) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 25px rgba(56, 189, 248, 0.25) !important;
-  color: #f8fafc !important;
-}
-
-.homescreen-glass-search-box.dark .homescreen-glass-input,
-[data-theme="dark"] .homescreen-glass-input,
-.dark-mode .homescreen-glass-input {
-  color: #f8fafc !important;
-}
-
-.homescreen-glass-search-box.dark .homescreen-glass-icon,
-[data-theme="dark"] .homescreen-glass-icon,
-.dark-mode .homescreen-glass-icon {
-  color: #94a3b8 !important;
-}
-
-.homescreen-glass-search-box:hover {
-  border-color: rgba(0, 0, 0, 0.24);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.09), inset 0 1px 0 #ffffff;
-}
-
-[data-theme="dark"] .homescreen-glass-search-box:hover,
-.dark-mode .homescreen-glass-search-box:hover {
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-.homescreen-glass-search-box:focus-within {
-  background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.40);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 12px 36px rgba(0, 0, 0, 0.09), inset 0 1px 0 #ffffff;
-}
-
-[data-theme="dark"] .homescreen-glass-search-box:focus-within,
-.dark-mode .homescreen-glass-search-box:focus-within {
-  background: rgba(22, 25, 36, 0.96);
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 16px 44px rgba(0, 0, 0, 0.65);
-}
-
-.homescreen-glass-icon {
-  color: var(--text-faint);
-  flex-shrink: 0;
-}
-
-.homescreen-glass-input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none !important;
-  box-shadow: none !important;
-  font-family: var(--font-ui);
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--text);
-  letter-spacing: -0.01em;
-}
-
-.homescreen-glass-input:focus,
-.homescreen-glass-input:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-.homescreen-glass-input::placeholder {
-  font-size: 20px;
-  color: var(--text-faint);
-}
-
-.homescreen-glass-submit-btn {
-  background: var(--text-main);
-  border: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--bg);
-  cursor: pointer;
-  transition: transform var(--transition-fast), opacity var(--transition-fast);
-}
-
-.homescreen-glass-submit-btn:hover {
-  transform: scale(1.08);
-  opacity: 0.9;
-  box-shadow: var(--shadow-sm);
 }
 
 /* ==========================================================================
@@ -6313,7 +6143,7 @@ html.space-theme-transitioning .macos-tabs-toggle-pill {
   filter: brightness(0.85);
 }
 
-/* Dedicated Spaces & Tabs Toggle Pill (Solid Opaque - No Liquid Glass) */
+/* Dedicated Spaces & Tabs Toggle Pill (Solid) */
 .macos-tabs-toggle-pill {
   display: inline-flex;
   align-items: center;

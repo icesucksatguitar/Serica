@@ -1933,10 +1933,11 @@ pub fn answer_permission(app: &Shared, id: u64, decision: &str) {
     }
 }
 
-/// Permissions for a webview that isn't a tab (the assistant drawer).
-/// Escape in the AI panel's own view closes the panel, as its Close (Esc) button says.
-pub fn attach_escape(app: &Shared, wv: &Webview) {
-    let handle = app.handle.clone();
+/// Keys in the AI panel's own view: Escape closes the panel, as its Close
+/// (Esc) button says, and the panel's own shortcuts work there too. The rest
+/// stay with the assistant's page.
+pub fn attach_assistant_keys(app: &Shared, wv: &Webview) {
+    let app = app.clone();
     let _ = wv.with_webview(move |pw| unsafe {
         let mut token = Default::default();
         let _ = pw.controller().add_AcceleratorKeyPressed(
@@ -1944,10 +1945,22 @@ pub fn attach_escape(app: &Shared, wv: &Webview) {
                 let Some(args) = args else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
                 args.KeyEventKind(&mut kind)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                    return Ok(());
+                }
+                let mut status = Default::default();
+                args.PhysicalKeyStatus(&mut status)?;
                 let mut vk = 0u32;
                 args.VirtualKey(&mut vk)?;
-                if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && vk == 0x1B {
-                    ui_emit(&handle, "serica:escape-pressed", ());
+                match shortcut_for(vk, key_down(VK_CONTROL.0), key_down(VK_SHIFT.0), key_down(VK_MENU.0)) {
+                    Some(Shortcut::Escape) => app.shortcut(Shortcut::Escape),
+                    Some(sc @ (Shortcut::Summarize | Shortcut::Ask)) => {
+                        args.SetHandled(true)?;
+                        if !status.WasKeyDown.as_bool() {
+                            app.shortcut(sc);
+                        }
+                    }
+                    _ => {}
                 }
                 Ok(())
             })),
@@ -1956,6 +1969,7 @@ pub fn attach_escape(app: &Shared, wv: &Webview) {
     });
 }
 
+/// Permissions for a webview that isn't a tab (the assistant drawer).
 pub fn attach_permissions(app: &Shared, owner: &str, wv: &Webview) {
     let (app, owner) = (app.clone(), owner.to_string());
     let _ = wv.with_webview(move |pw| unsafe {

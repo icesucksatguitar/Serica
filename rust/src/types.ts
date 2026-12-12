@@ -511,6 +511,7 @@ export interface SericaAPI {
   siteIcon?: (host: string) => Promise<string>;
   onboardingOpen?: () => Promise<void>;
   onboardingReady?: () => Promise<void>;
+  onboardingBrowserReady?: () => Promise<void>;
   onboardingActive?: () => Promise<boolean>;
   onboardingMode?: () => Promise<'setup' | 'update'>;
   onboardingFinish?: () => Promise<void>;

@@ -1,28 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Cookie,
   Copy,
   ExternalLink,
-  FolderOpen,
-  Gauge,
   Globe,
-  Info,
-  Keyboard,
-  Music,
-  Palette,
-  PanelsTopLeft,
   Pin,
   Puzzle,
-  RefreshCw,
-  RotateCcw,
   Search,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
   Trash2,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { tauriBridge, type UpdateStatus } from '../../adapter/tauriBridge';
 import {
@@ -36,8 +22,6 @@ import {
   type StartupBehavior,
   type ThemeMode,
 } from '../../shared/settings';
-import { animate } from '../../ui/motion';
-import { reduceMotion } from '../../ui/tokens';
 import {
   SHORTCUT_DEFS,
   effectiveShortcut,
@@ -49,6 +33,7 @@ import type { BrowserSettings, ExtensionInfo } from '../../types';
 import type { ToolActions } from '../../shared/tools';
 import { PERMISSION_COPY } from '../PermissionPrompt';
 import { Segmented } from '../Segmented';
+import { stillMotion } from '../Silk';
 import { Switch } from '../Switch';
 import { claudeDesktopConfig } from '../McpConnectCard';
 import type { PageSummaryMode, PreferredAi } from '../../shared/pageSummary';
@@ -124,19 +109,7 @@ function siteFromInput(input: string): string | null {
 }
 
 
-/** One icon per category, so every button in the rail reads the same. */
-const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
-  general: SlidersHorizontal,
-  appearance: Palette,
-  tabs: PanelsTopLeft,
-  privacy: ShieldCheck,
-  ai: Sparkles,
-  media: Music,
-  extensions: Puzzle,
-  performance: Gauge,
-  shortcuts: Keyboard,
-  about: Info,
-};
+const STRAND = 'M0 20 C 4 14, 10 14, 14 20 S 20 26, 24 20';
 
 export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   tabUrl,
@@ -318,7 +291,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
     0,
     SETTINGS_SECTIONS.findIndex((s) => s.id === activeSection)
   );
-  const contentInnerRef = useRef<HTMLDivElement>(null);
+  // The strand is plucked and the title fades up on every change of section, not when Settings opens.
+  const [still] = useState(stillMotion);
+  const openedOn = useRef<SettingsSectionId | null>(activeSection);
+  if (openedOn.current !== activeSection) openedOn.current = null;
+  const moved = openedOn.current === null;
 
   const searchResults = useMemo(() => searchSettingsRows(query), [query]);
   const isSearching = query.trim().length > 0;
@@ -381,66 +358,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
     searchRef.current?.focus();
   }, []);
 
-  // §4.1 highlight sweep: once the sheet has landed, an accent outline lights
-  // each visible control in reading order, 15 ms apart, holds and fades. Once
-  // per open (this mounts per open), not as a tab; any input ends it. The
-  // outlines are one layer of boxes animated with opacity only.
-  const sweepOn = settings.settingsSweep !== false;
-  useEffect(() => {
-    const wrap = contentRef.current?.closest<HTMLElement>('.presence');
-    const sheet = contentRef.current?.closest<HTMLElement>('.settings-sheet');
-    if (!wrap || !sheet || !sweepOn || reduceMotion()) return;
-    let layer: HTMLDivElement | null = null;
-    const stop = () => {
-      layer?.remove();
-      layer = null;
-    };
-    const run = () => {
-      const box = sheet.getBoundingClientRect();
-      // Every rect is read before the layer is written: no forced layout.
-      // Each box sits 2 px outside its control, like an outline.
-      const boxes = Array.from(sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]'))
-        .filter((el) => !el.closest('[aria-hidden="true"]'))
-        .map((el) => ({ r: el.getBoundingClientRect(), radius: getComputedStyle(el).borderRadius }))
-        .filter(({ r }) => r.width > 0 && r.height > 0 && r.bottom > box.top && r.top < box.bottom);
-      if (!boxes.length) return;
-      layer = document.createElement('div');
-      layer.className = 'set-sweep';
-      layer.setAttribute('aria-hidden', 'true');
-      boxes.forEach(({ r, radius }, i) => {
-        const o = document.createElement('i');
-        o.style.cssText = `left:${r.left - box.left - 2}px;top:${r.top - box.top - 2}px;width:${r.width + 4}px;height:${r.height + 4}px;border-radius:${radius};animation-delay:${i * 15}ms`;
-        layer!.appendChild(o);
-      });
-      layer.lastElementChild!.addEventListener('animationend', stop);
-      sheet.appendChild(layer);
-    };
-    if (wrap.hasAttribute('data-entered')) run();
-    else wrap.addEventListener('presence-entered', run, { once: true });
-    const opts = { capture: true, passive: true } as const;
-    for (const t of ['pointerdown', 'wheel', 'keydown', 'scroll'] as const) sheet.addEventListener(t, stop, opts);
-    return () => {
-      wrap.removeEventListener('presence-entered', run);
-      for (const t of ['pointerdown', 'wheel', 'keydown', 'scroll'] as const) sheet.removeEventListener(t, stop, opts);
-      stop();
-    };
-    // Once per open: turning the toggle on mid-visit does not replay it.
-  }, []);
-
-  useEffect(() => {
-    if (isSearching || !contentInnerRef.current) return;
-    const block = contentInnerRef.current.querySelector<HTMLElement>('.set-section-block');
-    if (!block) return;
-    animate(
-      block,
-      [
-        { opacity: 0, transform: 'translateY(4px)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ],
-      { token: 'fast', ease: 'out' }
-    );
-  }, [activeSection, isSearching]);
-
   const searchQol: SearchQolSettings = settings.searchBarQol ?? DEFAULT_SEARCH_QOL;
   const topTabs = settings.tabLayout === 'top';
   const customShortcuts = settings.customSearchShortcuts ?? [];
@@ -496,7 +413,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="search.engine">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Default search engine')}<Changed id="search.engine" label="Default search engine" /></div>
-                    <div className="set-row-desc">{H('Used in the new-tab search bar and floating command bar')}</div>
+                    <div className="set-row-desc">{H('For the new tab and the command bar')}</div>
                   </div>
                   <div className="set-row-control">
                     <select
@@ -518,8 +435,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {matchesRow('search.suggestions') && (
                 <div className="set-row" data-setting="search.suggestions">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('History & URL suggestions')}<Changed id="search.suggestions" label="History & URL suggestions" /></div>
-                    <div className="set-row-desc">{H('Show matching visited pages as you type in the bar')}</div>
+                    <div className="set-row-label">{H('Suggestions')}<Changed id="search.suggestions" label="Suggestions" /></div>
+                    <div className="set-row-desc">{H('Pages you have visited and open tabs, as you type')}</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -544,17 +461,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               'search.qol.scratchNotes'
             ) && (
             <div className="set-group">
-              <h2 className="set-group-title">New-tab bar helpers</h2>
+              <h2 className="set-group-title">Search helpers</h2>
               {(
                 [
-                  ['search.qol.recentlyClosed', 'recentlyClosed', 'Recently closed tabs', 'Show up to three closed tabs when focusing an empty bar'],
-                  ['search.qol.clipboardUrl', 'clipboardUrl', 'Clipboard link offer', 'Suggest opening a URL copied within the last 2 minutes on focus'],
-                  ['search.qol.inlineAnswers', 'inlineAnswers', 'Inline math, units & time zones', 'Evaluate 24*7, unit conversions, and world clocks locally'],
-                  ['search.qol.tabSearch', 'tabSearch', 'Tab search (@)', 'Type @ in the search bar to jump to any open tab'],
-                  ['search.qol.commands', 'commands', 'Command palette (>)', 'Type > to search and invoke Serica commands'],
-                  ['search.qol.siteShortcuts', 'siteShortcuts', 'Site search shortcuts (Tab)', 'Type yt + Tab or a domain to search inside that site'],
-                  ['search.qol.typoFix', 'typoFix', 'Typo-safe domain suggestions', 'Suggest corrections like google.com when a domain looks mistyped'],
-                  ['search.qol.scratchNotes', 'scratchNotes', 'Scratch pad (note:)', 'Save quick local plain-text notes directly from the search bar'],
+                  ['search.qol.recentlyClosed', 'recentlyClosed', 'Recently closed tabs', 'Up to three, when the search is empty'],
+                  ['search.qol.clipboardUrl', 'clipboardUrl', 'Clipboard link offer', 'A link you copied in the last 2 minutes'],
+                  ['search.qol.inlineAnswers', 'inlineAnswers', 'Inline math, units & time zones', '24*7, unit conversions and world clocks, worked out on this PC'],
+                  ['search.qol.tabSearch', 'tabSearch', 'Tab search (@)', 'Type @ to jump to an open tab'],
+                  ['search.qol.commands', 'commands', 'Command palette (>)', 'Type > to run a Serica command'],
+                  ['search.qol.siteShortcuts', 'siteShortcuts', 'Site search shortcuts (Tab)', 'Type yt and press Tab to search that site'],
+                  ['search.qol.typoFix', 'typoFix', 'Typo-safe domain suggestions', 'Corrections like google.com for a mistyped address'],
+                  ['search.qol.scratchNotes', 'scratchNotes', 'Scratch pad (note:)', 'Keep a quick note on this PC'],
                 ] as const
               ).map(([settingId, key, title, desc]) =>
                 matchesRow(settingId) ? (
@@ -578,8 +495,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row set-row-col" data-setting="search.qol.siteShortcuts">
                   <div className="set-row-head">
                     <div className="set-row-text">
-                      <div className="set-row-label">Custom site search shortcuts</div>
-                      <div className="set-row-desc">Built-ins include yt, g, gh, w, r, mdn, npm; add custom %s templates below</div>
+                      <div className="set-row-label">Your site shortcuts</div>
+                      <div className="set-row-desc">Built in: yt, g, gh, w, r, mdn and npm</div>
                     </div>
                   </div>
                   {(() => {
@@ -683,12 +600,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
             )}
             {hasGroupMatch('general.startup', 'general.default') && (
             <div className="set-group">
-              <h2 className="set-group-title">Startup & browser</h2>
+              <h2 className="set-group-title">Startup</h2>
               {matchesRow('general.startup') && (
                 <div className="set-row" data-setting="general.startup">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('On startup')}<Changed id="general.startup" label="On startup" /></div>
-                    <div className="set-row-desc">{H('Choose what tabs open when Serica launches')}</div>
+                    <div className="set-row-desc">{H('What opens when Serica launches')}</div>
                   </div>
                   <div className="set-row-control">
                     <Segmented
@@ -696,7 +613,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                       value={(settings.startupBehavior ?? 'restore') as StartupBehavior}
                       options={[
                         { value: 'restore', label: 'Restore tabs' },
-                        { value: 'newtab', label: 'Open New Tab' },
+                        { value: 'newtab', label: 'New tab' },
                       ]}
                       onChange={(startupBehavior) => onUpdateSettings({ startupBehavior })}
                     />
@@ -708,19 +625,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="general.default">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Default browser')}</div>
-                    <div className="set-row-desc">
-                      {H(
-                        defaultStatus?.isDefault
-                          ? 'Links from other apps open in Serica'
-                          : 'Make Serica open links from Mail, Slack, and other apps'
-                      )}
-                    </div>
+                    <div className="set-row-desc">{H('Open links from Mail, Slack and other apps in Serica')}</div>
                   </div>
                   <div className="set-row-control">
                     {defaultStatus?.isDefault ? (
-                      <span className="set-ok">
-                        <Check size={14} aria-hidden="true" /> Serica is default
-                      </span>
+                      <span className="set-sub">Serica is your default</span>
                     ) : (
                       <button
                         type="button"
@@ -748,7 +657,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {matchesRow('general.downloadsPath') && (
                 <div className="set-row" data-setting="general.downloadsPath">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('Downloads location')}<Changed id="general.downloadsPath" label="Downloads location" /></div>
+                    <div className="set-row-label">{H('Save to')}<Changed id="general.downloadsPath" label="Save to" /></div>
                     <div className="set-row-desc set-mono">{settings.downloadsPath || defaultDownloadsDir || 'System Downloads'}</div>
                   </div>
                   <div className="set-row-control">
@@ -760,7 +669,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                         if (chosen) onUpdateSettings({ downloadsPath: chosen });
                       }}
                     >
-                      <FolderOpen size={13} aria-hidden="true" /> Choose
+                      Change…
                     </button>
                     {settings.downloadsPath && (
                       <button
@@ -779,7 +688,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="general.askWhereToSave">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Ask where to save each file')}<Changed id="general.askWhereToSave" label="Ask where to save each file" /></div>
-                    <div className="set-row-desc">{H('Show the system Save As dialog before starting downloads')}</div>
+                    <div className="set-row-desc">{H('Show the Save As dialog before each download')}</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -793,14 +702,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
             </div>
             )}
 
-            {hasGroupMatch('general.displayName', 'general.import') && (
+            {hasGroupMatch('general.displayName', 'general.import', 'general.setup') && (
             <div className="set-group">
-              <h2 className="set-group-title">Profile & import</h2>
+              <h2 className="set-group-title">You</h2>
               {matchesRow('general.displayName') && (
                 <div className="set-row" data-setting="general.displayName">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Your name')}</div>
-                    <div className="set-row-desc">{H('Shown in the new-tab greeting when enabled')}</div>
+                    <div className="set-row-desc">{H('Used in the new tab greeting')}</div>
                   </div>
                   <div className="set-row-control">
                     <input
@@ -825,13 +734,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                   <div className="set-row-head">
                     <div className="set-row-text">
                       <div className="set-row-label">{H('Import from another browser')}</div>
-                      <div className="set-row-desc">{H('Bookmarks, history, and passwords from browsers on this PC')}</div>
+                      <div className="set-row-desc">{H('Bookmarks, history and passwords, copied on this PC')}</div>
                     </div>
                     <button type="button" className="set-btn" onClick={() => setShowImport((o) => !o)}>
                       {showImport ? 'Hide' : 'Import…'}
                     </button>
                   </div>
                   {showImport && <ImportPanel compact />}
+                </div>
+              )}
+
+              {matchesRow('general.setup') && (
+                <div className="set-row" data-setting="general.setup">
+                  <div className="set-row-text">
+                    <div className="set-row-label">{H('Run setup again')}</div>
+                    <div className="set-row-desc">{H('Your name, colours and imports, step by step')}</div>
+                  </div>
+                  <div className="set-row-control">
+                    <button type="button" className="set-btn" onClick={() => void window.serica?.onboardingOpen?.()}>
+                      Run setup
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -868,17 +791,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
           <div key="tabs" className="set-section-block">
             {isSearching && (
               <button type="button" className="set-search-section-link" onClick={() => { setQuery(''); onNavigateSection('tabs'); }}>
-                Tabs
+                Sidebar &amp; tabs
               </button>
             )}
             {hasGroupMatch('tabs.newTabStyle', 'tabs.hoverPreviews', 'tabs.closeFocus', 'tabs.archive') && (
             <div className="set-group">
-              <h2 className="set-group-title">Behavior</h2>
+              <h2 className="set-group-title">Tabs</h2>
               {matchesRow('tabs.newTabStyle') && (
                 <div className="set-row" data-setting="tabs.newTabStyle">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('Ctrl+T new tab behavior')}<Changed id="tabs.newTabStyle" label="Ctrl+T new tab behavior" /></div>
-                    <div className="set-row-desc">{H('Open the new-tab page at once or a floating address bar first')}</div>
+                    <div className="set-row-label">{H('New tab')}<Changed id="tabs.newTabStyle" label="New tab" /></div>
+                    <div className="set-row-desc">{H('What Ctrl+T opens')}</div>
                   </div>
                   <div className="set-row-control">
                     <Segmented
@@ -898,7 +821,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="tabs.hoverPreviews">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Tab hover previews')}<Changed id="tabs.hoverPreviews" label="Tab hover previews" /></div>
-                    <div className="set-row-desc">{H('Show title and page thumbnail when hovering background tabs')}</div>
+                    <div className="set-row-desc">{H('A picture of the page when you point at a tab')}</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -914,7 +837,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="tabs.closeFocus">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('After closing the active tab')}<Changed id="tabs.closeFocus" label="After closing the active tab" /></div>
-                    <div className="set-row-desc">{H('Focus the next tab in the list or your most recently used tab')}</div>
+                    <div className="set-row-desc">{H('Which tab comes forward')}</div>
                   </div>
                   <div className="set-row-control">
                     <Segmented
@@ -934,7 +857,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="tabs.archive">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Archive Today tabs after')}<Changed id="tabs.archive" label="Archive Today tabs after" /></div>
-                    <div className="set-row-desc">{H('Move older idle Today tabs out of the list into Archive')}</div>
+                    <div className="set-row-desc">{H('Tabs you have not used move to Archive')}</div>
                   </div>
                   <div className="set-row-control">
                     <Segmented
@@ -956,7 +879,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="tabs.pdfDark">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Dark mode PDFs')}<Changed id="tabs.pdfDark" label="Dark mode PDFs" /></div>
-                    <div className="set-row-desc">{H('Render PDF documents cleanly in dark theme while keeping color charts')}</div>
+                    <div className="set-row-desc">{H('Dark pages, with charts left in colour')}</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -977,7 +900,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
           <div key="privacy" className="set-section-block">
             {isSearching && (
               <button type="button" className="set-search-section-link" onClick={() => { setQuery(''); onNavigateSection('privacy'); }}>
-                Privacy &amp; security
+                Privacy &amp; Shields
               </button>
             )}
             {hasGroupMatch('privacy.shields', 'privacy.tunnel') && (
@@ -986,8 +909,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {matchesRow('privacy.shields') && (
                 <div className="set-row" data-setting="privacy.shields">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('Shields tracker & ad blocker')}<Changed id="privacy.shields" label="Shields tracker & ad blocker" /></div>
-                    <div className="set-row-desc">{H('Blocks ads, analytics, and known fingerprinting scripts')}</div>
+                    <div className="set-row-label">{H('Shields')}<Changed id="privacy.shields" label="Shields" /></div>
+                    <div className="set-row-desc">{H('Blocks ads, trackers and fingerprinting')}</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -1002,12 +925,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {matchesRow('privacy.tunnel') && (
                 <div className="set-row" data-setting="privacy.tunnel">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('Privacy tunnel (DNS / Proxy / Tor)')}</div>
-                    <div className="set-row-desc">{H('Configure encrypted DNS, Tor routing, and kill switch')}</div>
+                    <div className="set-row-label">{H('Privacy tunnel')}</div>
+                    <div className="set-row-desc">{H('Encrypted DNS, a proxy or Tor, with a kill switch')}</div>
                   </div>
                   <div className="set-row-control">
                     <button type="button" className="set-btn" onClick={() => toolActions?.vpn?.()}>
-                      Open tunnel
+                      Open…
                     </button>
                   </div>
                 </div>
@@ -1021,7 +944,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="privacy.thirdPartyCookies">
                   <div className="set-row-text">
                     <div className="set-row-label">Block third-party cookies<Changed id="privacy.thirdPartyCookies" label="Block third-party cookies" /></div>
-                    <div className="set-row-desc">Prevent embedded third-party sites from setting tracking cookies</div>
+                    <div className="set-row-desc">Stops sites embedded in a page from tracking you</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -1035,7 +958,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="privacy.clearCookiesOnExit">
                   <div className="set-row-text">
                     <div className="set-row-label">Clear cookies when Serica closes<Changed id="privacy.clearCookiesOnExit" label="Clear cookies when Serica closes" /></div>
-                    <div className="set-row-desc">Signs out on exit everywhere except your protected keep-list</div>
+                    <div className="set-row-desc">Signs you out everywhere except the sites you keep</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -1105,10 +1028,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                   <div className="set-row-head">
                     <div className="set-row-text">
                       <div className="set-row-label">Stored site cookies</div>
-                      <div className="set-row-desc">Inspect or clear cookies in the current profile</div>
+                      <div className="set-row-desc">In this profile</div>
                     </div>
                     <button type="button" className="set-btn" onClick={() => void loadCookies()}>
-                      <Cookie size={13} aria-hidden="true" /> {cookieList.state === 'idle' ? 'See all' : 'Refresh'}
+                      {cookieList.state === 'idle' ? 'See all' : 'Refresh'}
                     </button>
                   </div>
                   {cookieList.state === 'loading' && <p className="set-state-msg">Reading cookies…</p>}
@@ -1160,10 +1083,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
 
             {matchesRow('privacy.permissions') && (
               <div className="set-group" data-setting="privacy.permissions">
-                <h2 className="set-group-title">Remembered site permissions</h2>
+                <h2 className="set-group-title">Site permissions</h2>
                 {permissionOrigins.length === 0 ? (
                   <p className="set-state-msg">
-                    No remembered permissions yet. Answers given on sites for camera, microphone, or location appear here.
+                    None yet. What you answer when a site asks for the camera, microphone or location appears here.
                   </p>
                 ) : (
                   permissionOrigins.map((origin) => (
@@ -1219,9 +1142,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row set-row-col">
                   <div className="set-row-head">
                     <div className="set-row-text">
-                      <div className="set-row-label">{H('Clear browsing history')}</div>
+                      <div className="set-row-label">{H('Browsing history')}</div>
                       <div className="set-row-desc">
-                        {clearedNotice ?? H('Remove visited pages for the selected time range')}
+                        {clearedNotice ?? H('Pages you have visited')}
                       </div>
                     </div>
                     <div className="set-row-control">
@@ -1259,7 +1182,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                         onClick={async () => {
                           const removed = await window.serica?.clearHistory?.(clearRange).catch(() => 0);
                           setConfirmClearData(false);
-                          setClearedNotice(`Cleared ${removed ?? 0} history entry(ies).`);
+                          setClearedNotice(removed === 1 ? 'Cleared 1 page.' : `Cleared ${removed ?? 0} pages.`);
                         }}
                       >
                         Clear
@@ -1284,16 +1207,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               </button>
             )}
             <div className="set-group">
-              <h2 className="set-group-title">Assistants &amp; local agents</h2>
+              <h2 className="set-group-title">Assistants</h2>
               {matchesRow('ai.panel') && (
                 <div className="set-row" data-setting="ai.panel">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('AI assistant panel')}</div>
-                    <div className="set-row-desc">{H('Prewarmed side drawer for Claude, ChatGPT, or local AI (Ctrl+Shift+A)')}</div>
+                    <div className="set-row-label">{H('AI panel')}</div>
+                    <div className="set-row-desc">{H('Claude, ChatGPT or local AI beside the page (Ctrl+Shift+A)')}</div>
                   </div>
                   <div className="set-row-control">
                     <button type="button" className="set-btn" onClick={() => toolActions?.ai?.()}>
-                      Open drawer
+                      Open panel
                     </button>
                   </div>
                 </div>
@@ -1303,7 +1226,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="ai.preferred">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Preferred AI')}<Changed id="ai.preferred" label="Preferred AI" /></div>
-                    <div className="set-row-desc">{H('The assistant the AI panel opens and page summaries go to')}</div>
+                    <div className="set-row-desc">{H('Opens in the AI panel and gets page summaries')}</div>
                   </div>
                   <div className="set-row-control">
                     <select
@@ -1376,13 +1299,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {matchesRow('ai.mcp') && (
                 <div className="set-row" data-setting="ai.mcp">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('Local MCP endpoint')}<Changed id="ai.mcp" label="Local MCP endpoint" /></div>
+                    <div className="set-row-label">{H('Local MCP server')}<Changed id="ai.mcp" label="Local MCP server" /></div>
                     <div className="set-row-desc">
                       {mcpStatus?.running
                         ? `Listening on ${mcpStatus.url}`
                         : mcpStatus?.error
                           ? mcpStatus.error
-                          : H('Loopback MCP server for local coding agents (off by default)')}
+                          : H('Lets coding agents on this PC use Serica')}
                     </div>
                   </div>
                   <div className="set-row-control">
@@ -1439,7 +1362,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="media.pip">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Video mini player')}<Changed id="media.pip" label="Video mini player" /></div>
-                    <div className="set-row-desc">{H('Show picture-in-picture when switching away from a playing video')}</div>
+                    <div className="set-row-desc">{H('A video keeps playing in a small window when you leave its tab')}</div>
                   </div>
                   <div className="set-row-control">
                     <Switch
@@ -1465,7 +1388,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
             )}
             <div className="set-group" data-setting="extensions.list">
               <div className="set-row-head">
-                <h2 className="set-group-title" style={{ marginTop: 0 }}>{H('Installed extensions')}<Changed id="extensions.list" label="Pinned extensions" /></h2>
+                <h2 className="set-group-title">{H('Installed')}<Changed id="extensions.list" label="Pinned extensions" /></h2>
                 <div className="set-row-control">
                   <button type="button" className="set-btn" onClick={() => window.dispatchEvent(new CustomEvent('serica:open-extensions'))}>
                     Add or remove…
@@ -1553,12 +1476,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
           <div key="shortcuts" className="set-section-block">
             {isSearching && (
               <button type="button" className="set-search-section-link" onClick={() => { setQuery(''); onNavigateSection('shortcuts'); }}>
-                Shortcuts
+                Keyboard
               </button>
             )}
             <div className="set-group" data-setting="shortcuts.list">
               <div className="set-row-head">
-                <h2 className="set-group-title" style={{ marginTop: 0 }}>Keyboard shortcuts<Changed id="shortcuts.list" label="Keyboard shortcuts" /></h2>
+                <h2 className="set-group-title">Shortcuts<Changed id="shortcuts.list" label="Keyboard shortcuts" /></h2>
                 <div className="set-row-control">
                   <input
                     type="search"
@@ -1693,7 +1616,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                             ? `Serica ${updateStatus.newVersion} is ready to install.`
                             : updateStatus?.state === 'error'
                               ? (updateStatus.error ?? 'Could not check for updates.')
-                              : 'Checks for updates automatically on launch.'}
+                              : 'Checks for updates when it opens.'}
                     </div>
                   </div>
                   <div className="set-row-control">
@@ -1703,7 +1626,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                       </button>
                     ) : (
                       <button type="button" className="set-btn" disabled={busy} onClick={() => void tauriBridge.checkForUpdate().then(setUpdateStatus).catch(() => {})}>
-                        <RefreshCw size={13} aria-hidden="true" /> Check for updates
+                        Check for updates
                       </button>
                     )}
                   </div>
@@ -1714,7 +1637,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 <div className="set-row" data-setting="about.changelog">
                   <div className="set-row-text">
                     <div className="set-row-label">{H('Changelog')}</div>
-                    <div className="set-row-desc">{H('What changed in each version, on serica.live')}</div>
+                    <div className="set-row-desc">{H('What changed in each version')}</div>
                   </div>
                   <div className="set-row-control">
                     <button
@@ -1722,7 +1645,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                       className="set-btn"
                       onClick={() => void window.serica?.createTab?.('https://www.serica.live/changelog')}
                     >
-                      <ExternalLink size={13} aria-hidden="true" /> View changelog
+                      <ExternalLink size={13} aria-hidden="true" /> Open
                     </button>
                   </div>
                 </div>
@@ -1731,9 +1654,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {matchesRow('about.credits') && (
                 <div className="set-row" data-setting="about.credits">
                   <div className="set-row-text">
-                    <div className="set-row-label">{H('Engine & open-source notices')}</div>
+                    <div className="set-row-label">{H('Open-source notices')}</div>
                     <div className="set-row-desc">
-                      {H('Microsoft WebView2, Tauri, Brave adblock-rust, Geist & Geist Mono, Lucide icons.')}
+                      {H('Microsoft WebView2, Tauri, Brave adblock-rust, Geist, Syne, Source Serif 4, Lucide icons and alrra browser logos')}
                     </div>
                   </div>
                   <div className="set-row-control">
@@ -1775,14 +1698,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
     >
       <RowResetContext.Provider value={resetApi}>
       <div className="settings-layout">
-        <aside className="settings-sidebar" aria-label="Settings sections">
+        {/* The sheen of the thread, shared by the search underline and the strand. */}
+        <svg className="set-defs" aria-hidden="true" width="0" height="0">
+          <defs>
+            <linearGradient id="set-sheen" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="240" y2="0" spreadMethod="reflect">
+              <stop offset="0" style={{ stopColor: 'var(--silk-1)' }} />
+              <stop offset="0.5" style={{ stopColor: 'var(--silk-2)' }} />
+              <stop offset="1" style={{ stopColor: 'var(--silk-3)' }} />
+              {!still && <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="480 0" dur="9s" repeatCount="indefinite" />}
+            </linearGradient>
+            <filter id="set-glow" x="-20%" y="-300%" width="140%" height="700%">
+              <feGaussianBlur stdDeviation="3" />
+            </filter>
+          </defs>
+        </svg>
+        <div className="settings-sidebar">
           <div className="set-search-box">
-            <Search size={14} className="set-search-icon" aria-hidden="true" />
+            <Search size={15} strokeWidth={1.8} className="set-search-icon" aria-hidden="true" />
             <input
               ref={searchRef}
               type="text"
               className="set-search-input"
-              placeholder="Search settings (/)"
+              placeholder="Search settings"
               aria-label="Search settings"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -1793,6 +1730,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                 }
               }}
             />
+            <svg className="set-search-line" aria-hidden="true" viewBox="0 0 220 6" preserveAspectRatio="none">
+              <path d="M0 3 C 60 2, 120 4, 220 3" fill="none" stroke="url(#set-sheen)" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {!query && <kbd aria-hidden="true">/</kbd>}
             {query && (
               <button
                 type="button"
@@ -1808,14 +1749,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
             )}
           </div>
 
-          <nav className="set-nav" role="tablist" aria-orientation="vertical">
-            {!isSearching && (
-              <span
-                className="set-nav-indicator"
-                aria-hidden="true"
-                style={{ transform: `translateY(calc(${activeIndex} * var(--set-nav-h, 36px)))` }}
-              />
-            )}
+          <nav className={`set-nav${moved && !still ? ' moved' : ''}`} aria-label="Settings sections">
+            <svg
+              className="set-strand"
+              aria-hidden="true"
+              viewBox="0 0 120 40"
+              style={{ transform: `translateY(${activeIndex * 42}px)`, visibility: isSearching ? 'hidden' : undefined }}
+            >
+              {/* A new key on every change of section restarts the pluck and the redraw. */}
+              <g key={activeSection}>
+                <path pathLength={1} d={STRAND} fill="none" stroke="url(#set-sheen)" strokeWidth="5" opacity="0.5" filter="url(#set-glow)" />
+                <path pathLength={1} d={STRAND} fill="none" stroke="url(#set-sheen)" strokeWidth="1.6" strokeLinecap="round" />
+              </g>
+            </svg>
             {SETTINGS_SECTIONS.map((sec, idx) => {
               const selected = !isSearching && activeSection === sec.id;
               return (
@@ -1825,38 +1771,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                     navRefs.current[idx] = el;
                   }}
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  className={`set-nav-item${selected ? ' is-active' : ''}`}
+                  aria-current={selected ? 'page' : undefined}
+                  className="set-nav-item"
                   onClick={() => {
                     setQuery('');
                     onNavigateSection(sec.id);
                   }}
                   onKeyDown={(e) => handleNavKeyDown(idx, e)}
                 >
-                  {(() => {
-                    const Icon = SECTION_ICONS[sec.id];
-                    return <Icon size={15} strokeWidth={1.75} className="set-nav-icon" aria-hidden="true" />;
-                  })()}
-                  <span className="set-nav-label">{sec.label}</span>
+                  {sec.label}
                 </button>
               );
             })}
           </nav>
-        </aside>
+        </div>
 
-        <div className="settings-content-scroll" role="tabpanel">
-          <div ref={contentInnerRef} className="settings-content-inner">
+        <div className="settings-content-scroll">
+          <div className="settings-content-inner">
             {!isSearching && (
               <div className="set-page-head">
-                <h1 className="set-page-title">{SETTINGS_SECTIONS.find((s) => s.id === activeSection)?.label}</h1>
+                <h1 key={activeSection} className={`set-page-title${moved && !still ? ' moved' : ''}`}>{SETTINGS_SECTIONS.find((s) => s.id === activeSection)?.label}</h1>
                 {changedInSection.length > 0 && (
                   <button
                     type="button"
                     className="set-btn"
                     onClick={() => resetApi.resetRows(changedInSection, SETTINGS_SECTIONS.find((s) => s.id === activeSection)?.label ?? 'Section')}
                   >
-                    <RotateCcw size={13} aria-hidden="true" /> Reset section
+                    Reset section
                   </button>
                 )}
               </div>

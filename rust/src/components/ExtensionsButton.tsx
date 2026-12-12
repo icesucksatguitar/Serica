@@ -9,6 +9,8 @@ interface Ext {
   icon?: string | null;
   popup?: string | null;
   panel?: string | null;
+  /** "import": came along with a browser import, not added by the user. */
+  source?: string;
 }
 
 const WIDTH = 240;
@@ -103,10 +105,11 @@ export const ExtensionsButton: React.FC<{
     setPos({ left: Math.max(4, Math.min(r.right - WIDTH, window.innerWidth - WIDTH - 4)), top: r.bottom + 6 });
   }, [menu, anchorOf]);
 
-  if (exts.length === 0) return null;
 
   const byId = new Map(exts.map((x) => [x.id, x]));
   const shownPinned = (dragOrder ?? pinned).map((id) => byId.get(id)).filter((x): x is Ext => !!x && hasPage(x));
+  // Nothing in the bar until the user adds or pins one; imported ones wait in Extensions.
+  if (shownPinned.length === 0 && exts.every((x) => x.source === 'import')) return null;
   const overflow = exts.filter((x) => hasPage(x) && !pinned.includes(x.id));
 
   const openPopup = async (x: Ext, from: HTMLElement | null) => {

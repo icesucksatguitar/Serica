@@ -1,23 +1,209 @@
-/* Homescreen: an empty canvas in the active space's background. */
+/* Homescreen: a greeting and the silk thread, in 1280 x 800 design pixels on
+   the shared stage (silk.css). It fills the window, behind the top bar and the
+   sidebar, on the theme's own background (the shell's, so nothing is painted
+   here); --home-* are the edges of what they leave free. */
 
 .home-root {
   position: absolute;
+  inset: 0;
   overflow: hidden;
-  background: var(--bg-app);
+  background: var(--app-veil);
+  color: var(--silk-ink);
   z-index: 2;
+}
+.home-root.is-space {
+  color-scheme: dark;
+}
+.home-root .silk {
+  background: none;
+}
+.home-fit {
+  position: absolute;
+  inset: 0 var(--home-right) 0 var(--home-left);
+}
+
+.home-title {
+  position: absolute;
+  left: 96px;
+  top: 350px;
+  margin: 0;
+  color: inherit;
+  font: 400 56px/64px var(--font-serif);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  user-select: none;
+}
+.home-title .silk-word {
+  transform: translateY(14px);
+}
+.home-title .home-name {
+  animation-delay: 0.18s;
+}
+.home-root .silk-draw {
+  animation-duration: 2.4s;
+  animation-delay: 0.5s;
+}
+/* Only faded, never disabled: typing works from the first moment. */
+.home-late {
+  opacity: 0;
+  animation: home-late 0.8s var(--ease-fade) 1.9s forwards;
+}
+@keyframes home-late {
+  to { opacity: 1; }
+}
+.home-root.is-still .home-title .silk-word {
+  transform: none;
+}
+.home-root.is-still .home-late {
+  animation: none;
+  opacity: 1;
+}
+
+.home-search {
+  position: absolute;
+  left: 96px;
+  top: 456px;
+  width: 600px;
+}
+.home-search input {
+  width: 100%;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  outline: none; /* the thread under it and the caret show focus */
+  background: transparent;
+  color: var(--silk-ink);
+  caret-color: var(--silk-1);
+  font: 400 24px/1 var(--font-sans-stack);
+  letter-spacing: -0.01em;
+}
+.home-search input::placeholder {
+  color: var(--silk-muted);
+  opacity: 1;
+}
+.home-suggestions {
+  position: absolute;
+  left: 96px;
+  top: 530px;
+  width: 600px;
+  margin: 0;
+  color: var(--silk-muted);
+  font-size: 16px;
+  line-height: 22px;
+}
+.home-suggestions [role='option'] {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+.home-suggestions [aria-selected='true'] {
+  color: var(--silk-ink);
+}
+.home-suggestions span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-suggestions small {
+  flex: none;
+  margin-left: auto;
+  font-size: 13px;
+}
+.home-no-site {
+  padding: 7px 0;
+}
+
+/* Pinned sites: their height on the thread is written every frame. */
+.home-bead {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 17px;
+  color: var(--silk-ink);
+  text-decoration: none;
+}
+.home-bead i {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--silk-ink) 7%, var(--silk-bg));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--silk-1) 55%, var(--silk-bg));
+  transition: transform 0.25s var(--ease-silk);
+}
+.home-bead img {
+  border-radius: 4px;
+}
+.home-bead b {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  max-width: 200px;
+  overflow: hidden;
+  color: var(--silk-ink);
+  font: 500 13px/18px var(--font-sans-stack);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity 0.2s var(--ease-fade), transform 0.2s var(--ease-fade);
+  pointer-events: none;
+}
+.home-bead:hover i,
+.home-bead:focus-visible i {
+  transform: scale(1.14);
+}
+.home-bead:hover b,
+.home-bead:focus-visible b {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.home-bead:focus-visible {
+  outline: 2px solid var(--silk-1);
+  outline-offset: 2px;
+}
+.home-pin {
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  padding: 0;
+  border: 1px dashed color-mix(in srgb, var(--silk-ink) 35%, transparent);
+  background: var(--silk-bg);
+  color: var(--silk-muted);
+  cursor: pointer;
+  transition: color 0.2s var(--ease-fade), border-color 0.2s var(--ease-fade);
+}
+.home-pin b {
+  bottom: 24px;
+}
+.home-pin:hover,
+.home-pin:focus-visible,
+.home-pin[aria-pressed='true'] {
+  border-color: var(--silk-ink);
+  color: var(--silk-ink);
 }
 
 .home-shields {
   position: absolute;
-  left: 50%;
-  bottom: 20px;
+  left: 50%; /* of the window, so it stays put when the sidebar opens or closes */
+  bottom: calc(var(--home-bottom) + 12px);
   z-index: 1;
   transform: translateX(-50%);
   padding: 6px 12px;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--silk-muted);
   font: inherit;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -27,26 +213,25 @@
 }
 
 .home-shields:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
+  color: var(--silk-ink);
+  background: color-mix(in srgb, var(--silk-ink) 8%, transparent);
 }
 
 .home-shields:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--silk-1);
   outline-offset: 2px;
 }
 
-/* §5.8 clock: centred on the window, like the Shields line. */
+/* §5.8 clock: the page's top right corner. */
 .home-clock {
   position: absolute;
-  top: 38%;
+  top: calc(var(--home-top) + 20px);
+  right: calc(var(--home-right) + 20px);
   z-index: 1;
-  transform: translate(-50%, -50%);
-  color: var(--text-primary);
-  font-size: 64px;
-  font-weight: 300;
+  color: var(--silk-ink);
+  font: 400 26px/1.2 var(--font-serif);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   user-select: none;
   pointer-events: none;
 }
@@ -57,7 +242,7 @@
    whatever the theme; the search bar keeps its own surface.
    -------------------------------------------------------------------------- */
 
-.home-root.is-space {
+.home-root.is-space .silk {
   background: var(--space-sky);
 }
 
@@ -84,7 +269,7 @@
   pointer-events: none;
 }
 
-.home-root.is-space .home-column {
+.home-root.is-space :is(.home-search, .home-suggestions, .home-bead) {
   pointer-events: auto;
 }
 
@@ -99,13 +284,13 @@
 
 .home-root.is-space .home-shields:hover {
   color: var(--space-text);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--space-text) 8%, transparent);
 }
 
 .home-planet {
   position: absolute;
-  left: 24px;
-  bottom: 20px;
+  left: calc(var(--home-left) + 16px);
+  bottom: calc(var(--home-bottom) + 12px);
   z-index: 1;
   margin: 0;
   display: flex;

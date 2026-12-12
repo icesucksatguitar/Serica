@@ -8,9 +8,11 @@ import type { BrowserSettings } from '../../types';
 export const ThemeFiles: React.FC<{
   settings: BrowserSettings;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
-}> = ({ settings, onUpdateSettings }) => {
+  /** The open space. */
+  spaceId?: string;
+}> = ({ settings, onUpdateSettings, spaceId }) => {
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
-  const apply = (t: ThemeFile) => onUpdateSettings(themePatch(t, settings.accentRecent));
+  const apply = (t: ThemeFile) => onUpdateSettings(themePatch(t, settings.accentRecent, settings.spaceBackgrounds, spaceId));
   const fail = (e: unknown) => setNote({ text: e === 'too-large' || e === 'not-a-theme' ? 'That file is not a Serica theme.' : String(e), error: true });
 
   const exportTheme = () => {

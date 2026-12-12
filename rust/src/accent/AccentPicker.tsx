@@ -8,6 +8,7 @@ import { ACCENT_PRESETS, type AccentPreset } from '../shared/settings';
 import { DEFAULT_CUSTOM_ACCENT, customAccentVars, isAccentHex } from '../shared/accent';
 import { hexToHsl, hslToHex } from '../shared/spaceTheme';
 import './accent.css';
+import { Slider } from '../components/Slider';
 
 const PRESETS = (Object.keys(ACCENT_PRESETS) as AccentPreset[]).filter((k) => k !== 'custom');
 
@@ -195,13 +196,11 @@ export const AccentPicker: React.FC = () => {
               </label>
               <label className="acc-field">
                 <span>Lightness</span>
-                <input
-                  type="range"
-                  className="acc-light"
+                <Slider
                   min={20}
                   max={80}
                   value={Math.round(hsl.l)}
-                  style={{ '--acc-h': hsl.h, '--acc-s': `${hsl.s}%` } as React.CSSProperties}
+                  paint={`linear-gradient(90deg, hsl(${hsl.h} ${hsl.s}% 20%), hsl(${hsl.h} ${hsl.s}% 50%), hsl(${hsl.h} ${hsl.s}% 80%))`}
                   onChange={(e) => setCustom(hslToHex(hsl.h, hsl.s, Number(e.target.value)))}
                 />
               </label>

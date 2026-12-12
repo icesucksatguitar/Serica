@@ -144,19 +144,21 @@
 .arc-app-shell .nsb.app-sidebar.collapsed,
 .nsb.collapsed {
   top: var(--sb-top, 40px);
-  bottom: var(--shell-pad, 8px);
-  left: var(--shell-pad, 8px);
+  bottom: 0;
+  left: 0;
   width: var(--nsb-width-collapsed);
   height: auto;
   padding: 10px 6px 8px;
-  border-radius: 12px;
-  border: 1px solid var(--ui-line);
+  border-radius: 0 var(--nsb-corner) var(--nsb-corner) 0;
+  border: 0;
   background: var(--ui-surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 0 0 1px var(--ui-line);
 }
-[data-theme='light'] .arc-app-shell .nsb.app-sidebar.collapsed,
-[data-theme='light'] .nsb.collapsed {
-  box-shadow: 0 8px 24px rgba(20, 20, 30, 0.1);
+.arc-app-shell .nsb.app-sidebar.collapsed[data-side='right'],
+.nsb.collapsed[data-side='right'] {
+  left: auto;
+  right: 0;
+  border-radius: var(--nsb-corner) 0 0 var(--nsb-corner);
 }
 .nsb.collapsed .nsb-header {
   flex-direction: column;
@@ -218,26 +220,27 @@
 }
 
 /* ==========================================================================
-   Floating sidebar: it sits 8px in from every edge of the window, with
-   rounded corners and a soft shadow, so it reads as a sheet over the page.
-   The top bar's absorbed controls slide down into its toolbar row so they
-   sit clear of its top border and rounded corner.
+   The sidebar fills its side of the window, top to bottom: flush with the
+   edge it is on, rounded only on the side that faces the page.
    ========================================================================== */
 /* (.arc-app-shell .nsb.app-sidebar pins it to the corner; this outranks it.) */
 .arc-app-shell .nsb.app-sidebar.autohide,
 .nsb.autohide {
-  top: 8px;
-  bottom: 8px;
-  left: 8px;
+  top: 0;
+  bottom: 0;
+  left: 0;
   height: auto;
   border: 0;
-  border-radius: 14px;
-  box-shadow: 0 0 0 1px var(--ui-line), 0 18px 48px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.18);
-  padding-top: calc(var(--topbar-h, 40px) + 8px);
+  border-radius: 0 var(--nsb-corner) var(--nsb-corner) 0;
+  box-shadow: 0 0 0 1px var(--ui-line);
+  padding-top: calc(var(--topbar-h, 40px) + 4px);
   overflow: hidden;
 }
+.nsb {
+  --nsb-corner: calc(var(--radius-lg) * 1.4);
+}
 [data-theme='light'] .nsb.autohide {
-  box-shadow: 0 0 0 1px var(--ui-line), 0 18px 48px rgba(20, 20, 30, 0.14), 0 2px 8px rgba(20, 20, 30, 0.06);
+  box-shadow: 0 0 0 1px var(--ui-line);
 }
 .nsb.autohide.hidden {
   transform: translate3d(calc(-100% - 40px), 0, 0);
@@ -245,16 +248,15 @@
 .arc-app-shell .nsb.app-sidebar.autohide[data-side='right'],
 .nsb.autohide[data-side='right'] {
   left: auto;
-  right: 8px;
-  top: var(--sb-top, 40px);
-  padding-top: 10px;
+  right: 0;
+  border-radius: var(--nsb-corner) 0 0 var(--nsb-corner);
 }
 .nsb.autohide[data-side='right'].hidden {
   transform: translate3d(calc(100% + 40px), 0, 0);
 }
 .nsb.autohide .nsb-chrome-row {
   display: block;
-  height: calc(var(--topbar-h, 40px) + 4px);
+  height: var(--topbar-h, 40px);
   border-bottom: 0;
 }
 
@@ -692,8 +694,8 @@
 .nsb-media-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px;
+  gap: 6px;
+  padding: 8px;
   border-radius: 10px;
   background: var(--bg-hover);
 }
@@ -764,6 +766,8 @@
 }
 .nsb-media-ctl {
   display: flex;
+  align-items: center;
+  gap: 2px;
   flex: none;
 }
 .nsb-media-ctl button {
@@ -783,6 +787,18 @@
   color: var(--text-primary);
   background: var(--bg-selected);
 }
+.nsb-media-ctl .nsb-media-play {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  color: var(--bg-surface, var(--bg-app));
+}
+.nsb-media-ctl .nsb-media-play:hover:not(:disabled) {
+  background: var(--text-primary);
+  color: var(--bg-surface, var(--bg-app));
+  opacity: 0.85;
+}
 .nsb-media-ctl button:disabled {
   opacity: 0.35;
   cursor: default;
@@ -795,17 +811,19 @@
 .nsb-media-seek {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
+  gap: 8px;
+  padding: 0 2px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
 }
-.nsb-media-seek input {
-  flex: 1;
-  min-width: 0;
-  height: 12px;
-  margin: 0;
-  accent-color: var(--accent);
+/* Played so far in ink; the accent while it is being handled. */
+.nsb-media-seek .ui-slider {
+  --slider-on: var(--text-primary);
+  --slider-thumb: 10px;
+}
+.nsb-media-seek .ui-slider:is(:hover, :focus-within) {
+  --slider-on: var(--accent);
 }
 
 /* Tab groups: folders with a colour; a tab held over another; a group dragged as a unit. */

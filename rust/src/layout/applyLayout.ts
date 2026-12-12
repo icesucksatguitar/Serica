@@ -17,6 +17,9 @@ let covered = '';
 const SLIDE_OUT_MS = 240;
 const SLIDE_OUT_EASE = [...bezier.out] as [number, number, number, number];
 
+/** The sites' rounded corners in px (Settings > Appearance > Corners). */
+let pageRadius = 0;
+
 function apply(force = false) {
   const api = window.serica;
   if (!api?.setViewport) return;
@@ -29,18 +32,19 @@ function apply(force = false) {
   const coverKey = sc ? `${sc.x},${sc.w}` : '';
   if (sc && coverKey !== covered && api.uiHole) {
     const onRight = sc.x > 0;
-    const gone: [number, number, number, number] = onRight ? [sc.x + sc.w + 24, 0, -24, sc.h] : [0, 0, -24, sc.h];
+    // As far as the CSS slide goes (40px past the edge), less the 8px frame beside the sidebar.
+    const gone: [number, number, number, number] = onRight ? [sc.x + sc.w + 32, 0, -32, sc.h] : [0, 0, -32, sc.h];
     void api.uiHole('sidebar-slide', gone, { from: [sc.x, sc.y, sc.w, sc.h], ms: reduceMotion() ? 0 : SLIDE_OUT_MS, ease: SLIDE_OUT_EASE, remove: true }).catch(() => undefined);
   }
   covered = coverKey;
   const c = l.content;
-  const key = `${c.x},${c.y},${c.w},${c.h}`;
+  const r = layoutStore.get().fullscreen ? 0 : pageRadius;
+  const key = `${c.x},${c.y},${c.w},${c.h},${r}`;
   if (!force && key === last) return;
   last = key;
   // Already on the device-pixel grid (computeLayout); the host multiplies by
-  // the scale factor and lands on whole pixels. No corner radius: the page is
-  // a plain rectangle (DECISIONS D3).
-  void api.setViewport(c.x, c.y, c.w, c.h, 0);
+  // the scale factor and lands on whole pixels.
+  void api.setViewport(c.x, c.y, c.w, c.h, r);
 }
 
 /** Re-sends the current rect even if unchanged (a new native view may start at stale bounds). */
@@ -49,7 +53,11 @@ export function reassertContentBounds(): void {
 }
 
 /** Mount once (App): applies the layout to the platform whenever it changes. */
-export function useApplyLayout(): void {
+export function useApplyLayout(radius: number): void {
+  useEffect(() => {
+    pageRadius = radius;
+    apply();
+  }, [radius]);
   useEffect(() => {
     apply(true);
     const off = layoutStore.subscribe(() => apply());

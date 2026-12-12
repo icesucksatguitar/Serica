@@ -1,0 +1,75 @@
+/* Serica's slider (src/components/Slider.tsx): a thin track, filled up to the
+   thumb. The track stops half a thumb short at each end,
+   where the native thumb's centre does. */
+
+.ui-slider {
+  --slider-thumb: 14px;
+  position: relative;
+  display: block;
+  flex: 1 1 160px;
+  min-width: 0;
+  height: 22px;
+}
+
+.ui-slider > i {
+  position: absolute;
+  top: calc(50% - 2px);
+  right: calc(var(--slider-thumb) / 2);
+  left: calc(var(--slider-thumb) / 2);
+  height: 4px;
+  border-radius: 2px;
+  background: var(
+    --slider-paint,
+    linear-gradient(to right, var(--slider-on, var(--accent)) var(--pct), color-mix(in srgb, var(--text-primary) 24%, transparent) var(--pct))
+  );
+}
+
+.ui-slider > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none; /* the thumb shows focus */
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ui-slider > input::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+
+.ui-slider > input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  margin-top: calc((22px - var(--slider-thumb)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--text-primary);
+  transition: scale var(--dur-fast) var(--ease-out);
+}
+
+.ui-slider > input:hover::-webkit-slider-thumb {
+  scale: 1.15;
+}
+
+.ui-slider > input:active::-webkit-slider-thumb {
+  scale: 1;
+}
+
+.ui-slider > input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--focus-ring, var(--accent));
+}
+
+.ui-slider:has(> input:disabled) {
+  opacity: 0.4;
+}
+
+.ui-slider > input:disabled {
+  cursor: default;
+}

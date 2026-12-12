@@ -56,6 +56,8 @@ import { GuideTour, type GuideStep } from './GuideTour';
 import { addSettledBlurListener } from '../utils/settledBlur';
 import { liveChrome, prewarmPageUnderlay, setViewportHole, useElementHole, useViewportCovered, useViewportOverlay, type HoleRect } from '../hooks/useViewportOverlay';
 import { layoutStore, useLayoutState } from '../layout/store';
+import { SHELL_PAD } from '../layout/computeLayout';
+import { bezier } from '../ui/tokens';
 import { clampWidth } from '../layout/machine';
 
 /** How long the pointer must be away before the sidebar hides. */
@@ -329,8 +331,6 @@ const clampMenu = (x: number, y: number, width = MENU_WIDTH, height = 300) => ({
 });
 
 const MENU_WIDTH = 210;
-/** Gap between the floating sidebar and the window's edges. */
-const SIDEBAR_INSET = 8;
 /** Width of the sidebar while the Library is open. */
 const LIBRARY_WIDTH = 400;
 
@@ -681,7 +681,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const pageCovered = useViewportCovered();
   const shown = !autoHide || (phase !== 'closed' && phase !== 'closing' && (phase !== 'peeking' || !livePage || live || pageCovered));
   const webpage = Boolean(onWebpage ?? livePage);
-  const edgeInset = SIDEBAR_INSET;
   // The slide (a CSS transform) has finished: the machine settles, and a
   // closed sidebar gives its room back to the page.
   const onSlideEnd = (e: React.TransitionEvent<HTMLElement>) => {
@@ -738,22 +737,23 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // immediately if switching to the docked collapsed rail (`!autoHide`).
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--sidebar-cover-right', autoHide && side === 'right' && shown ? `${effWidth + edgeInset + 8}px` : '0px');
+    root.style.setProperty('--sidebar-cover-right', autoHide && side === 'right' && shown ? `${effWidth + SHELL_PAD}px` : '0px');
+    root.classList.toggle('sidebar-covering-right', autoHide && side === 'right' && shown);
     if (!autoHide || side === 'right') {
       root.style.removeProperty('--sidebar-cover');
       root.classList.remove('sidebar-covering');
       onShownChange?.(side === 'right' ? shown : false);
       return;
     }
-    root.style.setProperty('--sidebar-cover', shown ? `${effWidth + edgeInset}px` : '0px');
+    root.style.setProperty('--sidebar-cover', shown ? `${effWidth}px` : '0px');
     root.classList.toggle('sidebar-covering', shown);
     onShownChange?.(shown);
-  }, [autoHide, side, shown, effWidth, edgeInset, onShownChange]);
+  }, [autoHide, side, shown, effWidth, onShownChange]);
   useEffect(
     () => () => {
       document.documentElement.style.removeProperty('--sidebar-cover');
       document.documentElement.style.removeProperty('--sidebar-cover-right');
-      document.documentElement.classList.remove('sidebar-covering');
+      document.documentElement.classList.remove('sidebar-covering', 'sidebar-covering-right');
     },
     [],
   );
@@ -878,8 +878,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const full: HoleRect = side === 'right' ? [vw - w, 0, w, vh] : [0, 0, w, vh];
-    // Where the CSS slide starts and ends: past the edge by its shadow's 24px.
-    const gone: HoleRect = side === 'right' ? [vw + 24, 0, -24, vh] : [0, 0, -24, vh];
+    // Where the CSS slide starts and ends: 40px past the edge (sidebar3.css). The same
+    // distance, time and curve as the CSS, or the part over the page parts from the rest.
+    const gone: HoleRect = side === 'right' ? [vw + 39, 0, -39, vh] : [0, 0, -39, vh];
     if (shown) {
       setPlate(true);
       const first = !holeOpen.current;
@@ -888,7 +889,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         raf = requestAnimationFrame(() => {
           raf = 0;
           holeOpen.current = true;
-          void setViewportHole('sidebar', full, first ? { from: gone, ms: 320, ease: [0.32, 0.72, 0, 1] } : undefined);
+          void setViewportHole('sidebar', full, first ? { from: gone, ms: 320, ease: [...bezier.out] } : undefined);
         });
       });
       return () => {
@@ -901,7 +902,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     }
     holeOpen.current = false;
     let alive = true;
-    void setViewportHole('sidebar', gone, { remove: true, ms: 240, ease: [0.4, 0, 0.2, 1] }).finally(() => {
+    void setViewportHole('sidebar', gone, { remove: true, ms: 240, ease: [...bezier.out] }).finally(() => {
       if (alive) setPlate(false);
     });
     return () => {
@@ -1644,7 +1645,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         )}
         {/* The toolbar row: the top bar's left controls rest here while the
             left-side sidebar is open (see chrome.css, "absorption"). */}
-        {autoHide && side === 'left' && <div className="nsb-chrome-row" aria-hidden="true" />}
+        {autoHide && <div className="nsb-chrome-row" aria-hidden="true" />}
         {siteControls && <div className="nsb-site-controls">{siteControls}</div>}
         {/* Active space: name, icon and color (R13.6) */}
         <div className="nsb-header">

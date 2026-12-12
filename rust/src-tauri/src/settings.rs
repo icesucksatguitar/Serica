@@ -264,7 +264,6 @@ impl BrowserSettings {
             ("newTabStyle", Value::is_string),
             ("searchBarQol", Value::is_object),
             ("customSearchShortcuts", Value::is_array),
-            ("settingsSweep", Value::is_boolean),
             ("pinnedExtensions", Value::is_array),
             ("preferredAi", Value::is_string),
             ("preferredAiUrl", Value::is_string),
@@ -388,8 +387,9 @@ impl BrowserSettings {
         }
         // Migration: the frame-rate overlay was removed (B12); drop its saved key.
         self.extra.remove("fpsOverlay");
-        // Migration: glassPanels (never used) is replaced by glassIntensity (§5.4).
+        // Migration: glass is gone; surfaces are solid.
         self.extra.remove("glassPanels");
+        self.extra.remove("glassIntensity");
     }
 
     /// Applies a partial update: top-level keys in `patch` replace existing ones;
@@ -490,9 +490,9 @@ impl BrowserSettings {
 mod tests {
     #[test]
     fn spacious_density_is_kept_and_glass_panels_is_dropped() {
-        let s = BrowserSettings::from_value(serde_json::json!({ "interfaceDensity": "spacious", "glassPanels": true }));
+        let s = BrowserSettings::from_value(serde_json::json!({ "interfaceDensity": "spacious", "glassPanels": true, "glassIntensity": 58 }));
         assert_eq!(s.interface_density, "spacious");
-        assert!(!s.extra.contains_key("glassPanels"));
+        assert!(!s.extra.contains_key("glassPanels") && !s.extra.contains_key("glassIntensity"));
     }
 
     #[test]

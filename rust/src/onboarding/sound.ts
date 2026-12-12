@@ -1,96 +1,77 @@
-// Sound for first-run setup, synthesized with Web Audio (no audio files).
-//
-// Everything runs through one bus: a gentle low-shelf trim, a soft limiter
-// (so stacked sounds never clip) and a short generated room. Every gain change
-// is scheduled on the audio clock with exponential ramps, never set
-// instantly, so nothing clicks.
+// Sound for first launch, synthesized with Web Audio (no audio files).
+// Everything runs through one soft limiter, so stacked notes never clip.
 
-type Ctx = AudioContext;
+const MUTE_KEY = 'serica_setup_muted';
 
-let ctx: Ctx | null = null;
-let bus: GainNode | null = null;
-let room: ConvolverNode | null = null;
+let ctx: AudioContext | null = null;
+let out: DynamicsCompressorNode | null = null;
 let muted = false;
+try {
+  muted = localStorage.getItem(MUTE_KEY) === '1';
+} catch {
+  // Storage unavailable: sound starts on.
+}
 
-/** A small, dark room: decaying stereo noise, 1.6 s. */
-function makeRoom(c: Ctx): AudioBuffer {
-  const len = Math.floor(c.sampleRate * 1.6);
-  const buf = c.createBuffer(2, len, c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch);
-    let lp = 0;
-    for (let i = 0; i < len; i++) {
-      const t = i / len;
-      // One-pole low-pass on the noise keeps the tail warm instead of hissy.
-      lp += 0.18 * ((Math.random() * 2 - 1) - lp);
-      d[i] = lp * Math.pow(1 - t, 3.2);
-    }
+/** Starts (or resumes) the audio clock. Call it from a click or key press: browsers block it before one. */
+function wake(): void {
+  if (muted) return;
+  if (!ctx) {
+    const C: typeof AudioContext | undefined = window.AudioContext ?? (window as any).webkitAudioContext;
+    if (!C) return;
+    ctx = new C({ latencyHint: 'interactive' });
+    out = ctx.createDynamicsCompressor();
+    out.threshold.value = -10;
+    out.connect(ctx.destination);
   }
-  return buf;
+  if (ctx.state === 'suspended') void ctx.resume();
 }
 
-function audio(): { c: Ctx; out: GainNode; wet: ConvolverNode } | null {
-  if (muted) return null;
-  try {
-    if (!ctx) {
-      const C: typeof AudioContext | undefined = window.AudioContext ?? (window as any).webkitAudioContext;
-      if (!C) return null;
-      ctx = new C({ latencyHint: 'interactive' });
-      const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -10;
-      limiter.knee.value = 8;
-      limiter.ratio.value = 12;
-      limiter.attack.value = 0.002;
-      limiter.release.value = 0.18;
-      const master = ctx.createGain();
-      master.gain.value = 0.9;
-      bus = ctx.createGain();
-      bus.gain.value = 1;
-      room = ctx.createConvolver();
-      room.buffer = makeRoom(ctx);
-      const wetGain = ctx.createGain();
-      wetGain.gain.value = 0.22;
-      bus.connect(limiter);
-      room.connect(wetGain).connect(limiter);
-      limiter.connect(master).connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') void ctx.resume();
-    return { c: ctx, out: bus!, wet: room! };
-  } catch {
-    return null;
-  }
-}
-
-/** Starts the audio clock early so the first sound has no start-up delay. */
-export function primeAudio(): void {
-  audio();
-}
-
-/** Resumes audio after the first key press or click, where autoplay isn't allowed. */
-export function resumeOnInteraction(): () => void {
-  const go = () => {
-    if (ctx && ctx.state === 'suspended') void ctx.resume();
-  };
-  window.addEventListener('pointerdown', go, true);
-  window.addEventListener('keydown', go, true);
+/** Wakes the audio on every click or key press. Returns the cleanup. */
+export function wakeOnInteraction(): () => void {
+  window.addEventListener('pointerdown', wake, true);
+  window.addEventListener('keydown', wake, true);
   return () => {
-    window.removeEventListener('pointerdown', go, true);
-    window.removeEventListener('keydown', go, true);
+    window.removeEventListener('pointerdown', wake, true);
+    window.removeEventListener('keydown', wake, true);
   };
 }
 
+/** A plucked string: a triangle and its octave, the brightness falling away. Silent before the first gesture. */
+export function pluck(freq: number, vol = 0.12, delay = 0): void {
+  if (muted || !ctx || !out) return;
+  const t = ctx.currentTime + delay;
+  const gain = ctx.createGain();
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowpass';
+  low.frequency.setValueAtTime(3200, t);
+  low.frequency.exponentialRampToValueAtTime(420, t + 1.4);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 2);
+  low.connect(gain).connect(out);
+  for (const [type, f] of [['triangle', freq], ['sine', freq * 2.001]] as const) {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = f;
+    o.connect(low);
+    o.start(t);
+    o.stop(t + 2.1);
+  }
+}
+
+/** Notes 70ms apart. */
+export const chord = (freqs: readonly number[], vol = 0.12): void => freqs.forEach((f, i) => pluck(f, vol, i * 0.07));
+
+export const isMuted = (): boolean => muted;
+
+/** Remembered on this computer. Muting stops what is ringing. */
 export function setMuted(m: boolean): void {
   muted = m;
-  if (m && ctx && bus) {
-    const now = ctx.currentTime;
-    bus.gain.cancelScheduledValues(now);
-    bus.gain.setTargetAtTime(0.0001, now, 0.05);
-  } else if (!m && ctx && bus) {
-    bus.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
+  try {
+    localStorage.setItem(MUTE_KEY, m ? '1' : '0');
+  } catch {
+    // It holds until the window closes.
   }
+  if (m) void ctx?.suspend();
+  else wake();
 }
-
-export function isMuted(): boolean {
-  return muted;
-}
-

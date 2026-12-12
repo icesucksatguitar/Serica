@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { normalizeSettings } from '../../src/shared/settings';
 import { hexToOklch } from '../../src/shared/theme';
-import { parseThemeFile, THEME_PRESETS, themeFromSettings } from '../../src/shared/themeFile';
+import { parseThemeFile, THEME_PRESETS, themeFromSettings, themePatch } from '../../src/shared/themeFile';
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -26,20 +26,26 @@ test('§5.9 a theme file is checked: wrong version, bad accent and junk are refu
   assert.equal(parseThemeFile('not json'), null);
   assert.equal(parseThemeFile(JSON.stringify({ 'serica-theme': 2, accent: '#3b6fe0' })), null);
   assert.equal(parseThemeFile(JSON.stringify({ 'serica-theme': 1, accent: 'red' })), null);
-  const t = parseThemeFile(JSON.stringify({ 'serica-theme': 1, accent: 'rgb(59 111 224)', glass: 900, radius: -1, uiFont: 'Comic Sans', background: { mode: 'image', image: { file: 'bg-1.png' } }, extra: 1 }))!;
+  const t = parseThemeFile(JSON.stringify({ 'serica-theme': 1, accent: 'rgb(59 111 224)', radius: -1, uiFont: 'Comic Sans', background: { mode: 'image', image: { file: 'bg-1.png' } }, extra: 1 }))!;
   assert.equal(t.accent, '#3b6fe0');
-  assert.equal(t.glass, 100);
   assert.equal(t.radius, 0);
   assert.equal(t.uiFont, 'geist');
   assert.equal(t.background.mode, 'theme');
   assert.ok(!('extra' in t));
 });
 
+test('§5.9 a theme reaches the open space even when that space has its own background', () => {
+  const [ember, paper] = THEME_PRESETS;
+  const p = themePatch(ember, [], { a: paper.background, b: paper.background }, 'a');
+  assert.deepEqual(p.spaceBackgrounds, { a: ember.background, b: paper.background });
+  assert.equal(themePatch(ember, [], { b: paper.background }, 'a').spaceBackgrounds, undefined);
+});
+
 test('§5.9 exporting the current look gives a valid version-1 file', () => {
-  const s = normalizeSettings({ themeMode: 'dark', glassIntensity: 30, cornerRadius: 14, uiFont: 'outfit' });
+  const s = normalizeSettings({ themeMode: 'dark', cornerRadius: 14, uiFont: 'outfit' });
   const t = themeFromSettings(s, '#2f7556', 'Mine');
   assert.equal(t['serica-theme'], 1);
-  assert.deepEqual([t.mode, t.accent, t.glass, t.radius, t.uiFont], ['dark', '#2f7556', 30, 14, 'outfit']);
+  assert.deepEqual([t.mode, t.accent, t.radius, t.uiFont], ['dark', '#2f7556', 14, 'outfit']);
 });
 
 console.log(`\n${passed} passed`);

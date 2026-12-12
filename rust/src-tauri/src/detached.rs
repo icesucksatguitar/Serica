@@ -139,6 +139,7 @@ pub fn detach(app: &Shared, tab_id: &str, at: Option<(f64, f64)>) -> Result<(), 
                 crate::webview_win::set_background(&page, false);
             }
             TabHost::apply_bounds(&page, page_bounds);
+            crate::ui_layer::round_page(&page, false);
             let _ = page.show();
             let _ = page.set_focus();
         }

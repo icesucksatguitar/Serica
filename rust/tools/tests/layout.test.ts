@@ -19,21 +19,18 @@ test('legacy new-tab widget/background payloads normalize cleanly without crashi
   assert.equal(s.homeGreeting, true);
 });
 
-test('setup, tour, glass, and search QOL defaults', () => {
+test('setup, tour, and search QOL defaults', () => {
   const s = normalizeSettings({});
   assert.equal(s.setupVersion, 0);
   assert.equal(s.tourDone, false);
-  assert.equal(s.glassIntensity, 58);
   assert.equal(s.cornerRadius, 10);
-  assert.equal(normalizeSettings({ glassIntensity: 140, cornerRadius: -3 }).glassIntensity, 100);
-  assert.equal(normalizeSettings({ glassIntensity: 140, cornerRadius: -3 }).cornerRadius, 0);
+  assert.equal(normalizeSettings({ cornerRadius: -3 }).cornerRadius, 0);
   assert.equal(s.reduceMotion, false);
   assert.equal(s.searchBarQol?.inlineAnswers, true);
   assert.equal(s.searchBarQol?.clipboardUrl, true);
   assert.deepEqual(s.customSearchShortcuts, []);
 
   assert.equal(normalizeSettings({ setupVersion: 2, tourDone: true }).tourDone, true);
-  assert.equal(normalizeSettings({ glassPanels: true }).glassPanels, true);
   assert.equal(normalizeSettings({ reduceMotion: true }).reduceMotion, true);
   // §5.7 an old profile's reduceMotion becomes 'reduced'; a saved motionMode wins and sets reduceMotion.
   assert.equal(normalizeSettings({ reduceMotion: true }).motionMode, 'reduced');

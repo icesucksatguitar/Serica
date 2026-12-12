@@ -1,195 +1,76 @@
-/* The opening (Intro.tsx) and the light behind all of setup (Glow).
-   Black window; a luminous light rises from the bottom middle and fills it:
-   cobalt and indigo at the edge, violet and magenta inside, a cyan-white
-   core. Big gradient discs that only scale and fade (compositor-only). */
+/* The welcome and the final greeting (Intro.tsx), in 1280 x 800 design pixels. */
 
-.glow {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: #000000;
-  transition: opacity 900ms var(--ease-out);
+.intro {
+  font-family: var(--font-silk);
+  user-select: none;
 }
-.glow.dim {
-  opacity: 0.5;
-}
-.glow i {
+
+.intro-title {
   position: absolute;
-  left: 50%;
-  bottom: 0;
-  border-radius: 50%;
-  translate: -50% 50%;
-  scale: 0.02;
-  opacity: 0;
-  will-change: scale, opacity;
-  animation: glow-rise 2600ms var(--ease-out) forwards;
-}
-/* Edge: deep cobalt into electric indigo. */
-.glow-a {
-  width: 240vmax;
-  height: 240vmax;
-  background: radial-gradient(closest-side, rgba(70, 70, 255, 0.62), rgba(46, 58, 214, 0.42) 38%, rgba(24, 28, 120, 0.22) 60%, transparent 78%);
-}
-.glow .glow-a {
-  animation-delay: 160ms;
-}
-/* Inside: violet and magenta, turning slowly. */
-.glow-b {
-  width: 150vmax;
-  height: 150vmax;
-  background: conic-gradient(from 0deg, #4a5bff, #8b3dff, #d43cf0, #7a35ff, #3d7bff, #6a4bff, #4a5bff);
-  mask: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 72%);
-}
-.glow .glow-b {
-  animation:
-    glow-rise 2600ms var(--ease-out) 80ms forwards,
-    glow-turn 24s linear infinite;
-}
-/* Core: bright cyan-white. */
-.glow-c {
-  width: 70vmax;
-  height: 70vmax;
-  background: radial-gradient(closest-side, #ffffff 0%, #dff8ff 16%, rgba(130, 214, 255, 0.75) 34%, rgba(110, 120, 255, 0.3) 56%, transparent 74%);
-}
-@keyframes glow-rise {
-  0% {
-    scale: 0.02;
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
-  100% {
-    scale: 1;
-    opacity: 1;
-  }
-}
-@keyframes glow-turn {
-  to {
-    rotate: 360deg;
-  }
-}
-/* The finale: back down into the bottom middle, leaving black. */
-.glow.retract {
-  opacity: 1;
-}
-.glow.retract i {
-  animation: glow-retract 1100ms var(--ease-in) forwards;
-}
-@keyframes glow-retract {
-  0% {
-    scale: 1;
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    scale: 0.02;
-    opacity: 0;
-  }
-}
-
-.iv5 {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: transparent;
-  transition: opacity 450ms var(--ease-out);
-}
-.iv5.leaving {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.iv5-start {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 36px;
-}
-
-.iv5-title {
+  top: 292px;
+  left: 0;
+  right: 0;
   margin: 0;
-  /* Room for the italic's overhang, which the text clip would cut. */
-  padding: 0 0.14em 0.08em;
+  color: inherit;
+  font: 600 66px/1 var(--font-silk);
+  letter-spacing: -0.035em;
   text-align: center;
-  font-family: 'Anthropic Sans', var(--font-display);
-  font-size: clamp(34px, 4.4vw, 64px);
-  font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
   white-space: nowrap;
-  background: linear-gradient(100deg, #ffffff 0%, #d9ecff 34%, #c9b8ff 62%, #ffc4f1 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  opacity: 0;
-  transform: translateY(18px);
-  animation: iv5-in 900ms var(--ease-out) var(--in) forwards;
-}
-/* No italic file ships for Anthropic Sans: the browser slants the upright. */
-.iv5-title em {
-  font-style: italic;
-  font-synthesis-style: auto;
+  opacity: var(--fade, 1);
 }
 
-/* Black, with a thin bright edge and a halo so it holds against the light. */
-.iv5-go {
-  width: 56px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 10px;
-  background: #000000;
-  color: #ffffff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 28px rgba(120, 140, 255, 0.55);
+.intro-you {
+  margin-left: 0.04em;
+  font-size: 1.2em;
+  transform: scale(0.86);
+  animation-duration: 1.1s;
+  animation-delay: 0.95s;
+}
+
+.intro-foot {
+  position: absolute;
+  top: 604px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  opacity: var(--fade, 1);
+}
+
+.intro-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 52px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--silk-ink);
+  color: var(--silk-bg);
   cursor: pointer;
   opacity: 0;
-  transform: translateY(16px);
-  animation: iv5-in 700ms var(--ease-spring) var(--in) forwards;
-  outline: none;
+  animation: intro-late 1s var(--ease-fade) 3.3s forwards;
+  transition: transform 0.3s var(--ease-silk);
 }
-.iv5-go svg {
-  transition: transform 200ms var(--ease-spring);
+.intro-go svg {
+  transition: transform 0.35s var(--ease-silk);
 }
-.iv5-go:hover svg {
+.intro-go:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 30px -12px var(--silk-ink);
+}
+.intro-go:hover svg {
   transform: translateX(3px);
 }
-.iv5-go:active {
-  scale: 0.97;
+.intro-go:focus-visible {
+  outline: 2px solid var(--silk-ink);
+  outline-offset: 4px;
 }
-.iv5-go:focus-visible {
-  box-shadow: 0 0 0 2px #000000, 0 0 0 4px #ffffff, 0 0 28px rgba(120, 140, 255, 0.55);
+@keyframes intro-late {
+  to { opacity: 1; }
 }
-@keyframes iv5-in {
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.is-still .intro-go {
+  animation: none;
+  opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  /* The light is simply there, and fades out at the end. */
-  .glow i,
-  .glow .glow-a,
-  .glow .glow-b,
-  .iv5-title,
-  .iv5-go {
-    animation: none;
-    scale: 1;
-    opacity: 1;
-    transform: none;
-  }
-  .glow.retract {
-    opacity: 0;
-    transition-duration: 600ms;
-  }
-}

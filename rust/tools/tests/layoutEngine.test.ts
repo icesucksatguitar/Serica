@@ -13,7 +13,7 @@ import {
   type SidebarPhase,
   type SidebarState,
 } from '../../src/layout/machine';
-import { checkInvariants, computeLayout, snap, type LayoutState, type TopBarMode } from '../../src/layout/computeLayout';
+import { checkInvariants, computeLayout, homeInsets, snap, type LayoutState, type TopBarMode } from '../../src/layout/computeLayout';
 import { cycleTopBar, parseTopBarMode, persisted } from '../../src/layout/store';
 import { normalizeSettings } from '../../src/shared/settings';
 
@@ -124,19 +124,19 @@ test('full top bar, sidebar closed: page under the bar, 8px frame', () => {
 
 test('open sidebar takes its width from the page', () => {
   const l = computeLayout(base({ sidebar: sb('open') }));
-  assert.equal(l.content.x, 8 + 260 + 8);
-  assert.deepEqual(l.sidebar, { x: 8, y: 40, w: 260, h: 752 });
+  assert.equal(l.content.x, 260 + 8);
+  assert.deepEqual(l.sidebar, { x: 0, y: 0, w: 260, h: 800 });
 });
 
 test('right-side sidebar docks on the right and keeps content non-overlapping', () => {
   const l = computeLayout(base({ sidebar: sb('open', { side: 'right' }) }));
-  assert.deepEqual(l.content, { x: 8, y: 40, w: 1280 - 8 - (8 + 260 + 8), h: 752 });
-  assert.deepEqual(l.sidebar, { x: 1280 - 8 - 260, y: 40, w: 260, h: 752 });
+  assert.deepEqual(l.content, { x: 8, y: 40, w: 1280 - 8 - (260 + 8), h: 752 });
+  assert.deepEqual(l.sidebar, { x: 1280 - 260, y: 0, w: 260, h: 800 });
   const peek = computeLayout(base({ sidebar: sb('peeking', { side: 'right' }) }));
   assert.equal(peek.content.x, 8);
   assert.equal(peek.content.w, 1264);
   assert.equal(peek.contentFrozen, true);
-  assert.equal(peek.sidebar?.x, 1280 - 8 - 260);
+  assert.equal(peek.sidebar?.x, 1280 - 260);
 });
 
 test('slim is 32px and hidden starts the page at the frame', () => {
@@ -147,7 +147,7 @@ test('slim is 32px and hidden starts the page at the frame', () => {
 
 test('opening and closing both keep the room (reserve-then-reveal)', () => {
   for (const p of ['opening', 'closing'] as const) {
-    assert.equal(computeLayout(base({ sidebar: sb(p) })).content.x, 276, p);
+    assert.equal(computeLayout(base({ sidebar: sb(p) })).content.x, 268, p);
   }
 });
 
@@ -156,7 +156,7 @@ test('peek and resize freeze the page instead of moving it', () => {
   assert.equal(peek.content.x, 8);
   assert.equal(peek.contentFrozen, true);
   const resize = computeLayout(base({ sidebar: { ...sb('resizing'), width: 400 } }));
-  assert.equal(resize.content.x, 276);
+  assert.equal(resize.content.x, 268);
   assert.equal(resize.sidebar?.w, 400);
   assert.equal(resize.contentFrozen, true);
 });
@@ -298,6 +298,16 @@ test('10,000 random sequences keep every invariant and always settle', () => {
     s = { ...s, sidebar: sidebarReducer(s.sidebar, { type: 'TICK', now: now + WATCHDOG_MS + 1 }) };
     assert.ok(!TRANSITIONAL.has(s.sidebar.phase), `seq ${seq} never settled`);
   }
+});
+
+test('the new tab keeps its place whatever the sidebar does, and clear of it on either side', () => {
+  for (const side of ['left', 'right'] as const)
+    for (const width of [200, 240, 420]) {
+      const at = (phase: SidebarPhase, style: SidebarState['style']) => base({ sidebar: sb(phase, { side, width, committedWidth: width, style }) });
+      const open = homeInsets(at('open', 'full'));
+      assert.ok(open[side] >= width, `${side} ${width}`);
+      for (const phase of Object.keys(TABLE) as SidebarPhase[]) for (const style of ['full', 'rail'] as const) assert.deepEqual(homeInsets(at(phase, style)), open);
+    }
 });
 
 console.log(`\n${passed} passed`);

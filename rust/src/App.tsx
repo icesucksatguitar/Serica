@@ -5,7 +5,8 @@ import { useBrowser } from './hooks/useBrowser';
 import { useProfiles } from './hooks/useProfiles';
 import { Sidebar } from './components/Sidebar';
 import { startGuide } from './components/GuideTour';
-import { spaceOrderOf } from './utils/sidebarModel';
+import { Stars } from './components/Silk';
+import { buildSidebarView, favoriteActivation, spaceOrderOf, type SidebarItemRef } from './utils/sidebarModel';
 import { selectSpaceByIndex } from './shared/layout';
 import { FloatingUrlPill, type FloatingUrlPillProps } from './components/FloatingUrlPill';
 import { SiteControls, type SiteControlsProps, type SiteControlsVariant } from './components/SiteControls';
@@ -35,7 +36,7 @@ import { prewarmSettingsPage } from './components/BrowserViewport';
 import { layoutStore, parseTopBarMode, useLayout, useLayoutState } from './layout/store';
 import { useApplyLayout } from './layout/applyLayout';
 import { isOpenish } from './layout/machine';
-import { SHELL_PAD, topBarHeight } from './layout/computeLayout';
+import { homeInsets, SHELL_PAD, topBarHeight } from './layout/computeLayout';
 import { useEdgeRelay } from './hooks/useEdgeRelay';
 import { isMediaSiteUrl, migrateSpacePalettes, resolveReducedEffectsActive, SETUP_VERSION, type ThemeMode } from './shared/settings';
 import { getOsPrefersDark } from './utils/applySpaceTheme';
@@ -66,6 +67,7 @@ import './styles/foundation.css';
 import './styles/features.css';
 import './styles/sheets.css';
 import './styles/chrome.css';
+import './styles/silk.css';
 import './styles/home.css';
 import './styles/setup.css';
 import './styles/window-controls.css';
@@ -232,7 +234,7 @@ export function App() {
   // the toolbar button, Ctrl+S / Ctrl+E or (peeking) the left edge.
   const layoutState = useLayoutState();
   const layout = useLayout();
-  useApplyLayout();
+  useApplyLayout(settings.cornerRadius);
   // The VPN opened from a Library pin sits where the sidebar panel is (B10).
   const vpnDock = vpnDocked && layout.sidebar ? layout.sidebar : null;
   // Only an auto-hide sidebar over the page needs the page frozen under it.
@@ -316,8 +318,8 @@ export function App() {
     setIsMcpModalOpen(false);
     if (newTabAsPage) {
       setIsCommandBarOpen(false);
-      // The new tab is an empty canvas: the command bar takes the typing.
-      void Promise.resolve(createTab(undefined, state.activeSpaceId)).then(() => setIsCommandBarOpen(true));
+      // The new tab page's own search field takes the typing.
+      void createTab(undefined, state.activeSpaceId);
       return;
     }
     setIsCommandBarNewTab(true);
@@ -528,16 +530,16 @@ export function App() {
         ? systemAccent ?? ACCENT_PRESET_HEX.cobalt
         : ACCENT_PRESET_HEX[settings.accentPreset ?? 'cobalt'] ?? ACCENT_PRESET_HEX.cobalt;
   const spaceBackground = settings.spaceBackgrounds[state.activeSpaceId] ?? settings.homeBackground;
-  const bgLayers = useMemo(() => backgroundLayers(spaceBackground), [JSON.stringify(spaceBackground)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bgLayers = useMemo(() => backgroundLayers(spaceBackground, isDarkMode), [JSON.stringify(spaceBackground), isDarkMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const [accentAdjusted, setAccentAdjusted] = useState(false);
   // One place writes the look to :root (§5): palette, backdrop, data-theme.
   useEffect(() => {
     // Low tier: the background picture is never blurred (§5.3).
-    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors, glass: isReducedEffects ? 0 : settings.glassIntensity, radius: settings.cornerRadius, uiFont: settings.uiFont, monoFont: settings.monoFont }));
+    setAccentAdjusted(applyAppearance({ accent: accentHex, dark: isDarkMode, background: bgLayers.css, backgroundBlur: isReducedEffects ? 0 : bgLayers.blur, backgroundColors: bgLayers.colors, radius: settings.cornerRadius, uiFont: settings.uiFont, monoFont: settings.monoFont }));
     try {
       localStorage.setItem('serica_dark_theme', isDarkMode ? 'true' : 'false');
     } catch {}
-  }, [accentHex, isDarkMode, bgLayers, isReducedEffects, settings.glassIntensity, settings.cornerRadius, settings.uiFont, settings.monoFont]);
+  }, [accentHex, isDarkMode, bgLayers, isReducedEffects, settings.cornerRadius, settings.uiFont, settings.monoFont]);
   const lastIpcThemeModeRef = useRef<string | null>(null);
   useEffect(() => {
     if (!settingsLoaded) return;
@@ -546,6 +548,19 @@ export function App() {
     lastIpcThemeModeRef.current = ipc;
     void window.serica?.setThemeMode?.(ipc);
   }, [settingsLoaded, settings.themeMode, isDarkMode]);
+
+  // Setup is waiting in front of this window for its interface to be drawn. A
+  // covered window may get no animation frames, hence the timeout.
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const ready = () => void window.serica?.onboardingBrowserReady?.();
+    const frame = requestAnimationFrame(() => requestAnimationFrame(ready));
+    const t = window.setTimeout(ready, 500);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(t);
+    };
+  }, [settingsLoaded]);
 
   // §5 migration: space palettes (also what setup still writes) become space backgrounds.
   useEffect(() => {
@@ -1239,6 +1254,7 @@ useLayoutEffect(() => {
 }, [sidebarSide]);
 const pageInsetLeft = layout.content.x;
 const pageInsetRight = Math.max(0, layoutState.window.w - layout.content.x - layout.content.w);
+const homeInset = homeInsets(layoutState);
 const pageInsetBottom = isHtmlFullscreen ? 0 : SHELL_PAD;
 useEdgeRelay(isWebpage && !isHtmlFullscreen);
 const [extPopupOpen, setExtPopupOpen] = useState(false);
@@ -1375,12 +1391,12 @@ useLayoutEffect(() => {
     const shift = Math.max(0, pill.offsetWidth - 28);
     cluster.style.setProperty('--pill-shift', `${shift}px`);
     const left = cluster.offsetLeft + (cluster.offsetParent as HTMLElement | null ?? cluster).offsetLeft;
-    const rightBeforeSpread = left + 4 + cluster.scrollWidth - shift;
+    const rightBeforeSpread = left + cluster.scrollWidth - shift;
     const compact = rightBeforeSpread + 8 > drawnSidebarWidth;
     setAbsorbCompact(compact);
     // Spread the six controls across the sidebar's toolbar row up to an 8px
-    // inner right margin (sidebar right edge is 8 + drawnSidebarWidth).
-    const room = drawnSidebarWidth - rightBeforeSpread;
+    // inner right margin.
+    const room = drawnSidebarWidth - 8 - rightBeforeSpread;
     const gap = compact ? 0 : Math.max(0, Math.floor(room / 5));
     cluster.style.setProperty('--absorb-gap', `${gap}px`);
   };
@@ -1440,6 +1456,21 @@ const vpNavigate = useEvent(navigate);
 const vpOpenCommandBar = useEvent(() => setIsCommandBarOpen(true));
 const vpOpenNewTab = useEvent((url: string) => void createTab(url, state.activeSpaceId));
 const vpSelectTab = useEvent((tabId: string) => selectTab(tabId));
+// The new tab's thread: the active space's favourites, then its pinned sites.
+const homePins = useMemo(() => {
+  if (isWebpage) return undefined;
+  const view = buildSidebarView(state);
+  return [...view.favorites, ...view.pinned];
+}, [state, isWebpage]);
+const vpOpenPin = useEvent((pin: SidebarItemRef) => {
+  const target = pin.favorite ? favoriteActivation(pin.favorite, state.tabs, state.activeSpaceId) : ({ type: 'select', tabId: pin.id } as const);
+  if (target.type === 'select') selectTab(target.tabId);
+  else void createTab(target.url, target.spaceId);
+});
+const vpPinSite = useEvent((site: { url: string; title: string }) => {
+  const same = (url: string) => url.replace(/\/$/, '') === site.url.replace(/\/$/, '');
+  if (!homePins?.some((p) => same(p.url))) void window.serica?.addPinnedSites?.([site], state.activeSpaceId);
+});
 const vpReopenClosed = useEvent((tabId: string) => void reopenClosedEntry(tabId));
 const vpDismissClosed = useEvent((tabId: string) => void dismissClosedEntry(tabId));
 const vpReopenAllClosed = useEvent(() => void reopenAllClosed());
@@ -1726,8 +1757,9 @@ return (
           onMediaStateChange={handleMediaStateChange}
           mediaCommand={mediaCommand}
           userName={userProfile?.name}
-          homeSearch={!topTabs}
-          homeGreeting={settings.homeGreeting !== false}
+          homePins={homePins}
+          onOpenPin={vpOpenPin}
+          onPinSite={vpPinSite}
           trackersBlocked={shieldsBlockedWeek}
           searchSuggestions={settings.searchSuggestions !== false}
           searchEngine={settings.searchEngine}
@@ -1749,7 +1781,9 @@ return (
           insetLeft={pageInsetLeft}
           insetRight={pageInsetRight}
           insetBottom={pageInsetBottom}
-          frameRadius={0}
+          homeLeft={homeInset.left}
+          homeRight={homeInset.right}
+          frameRadius={isHtmlFullscreen ? 0 : settings.cornerRadius}
           captureAhead={showSidebar || topBarHidden}
           onOpenNewTab={vpOpenNewTab}
           onSelectTab={vpSelectTab}
@@ -1794,8 +1828,10 @@ return (
     {/* Settings: a sheet over the browser, which stays rendered (dimmed) underneath;
         panels it opens (Theme Studio) sit above it. */}
     <Presence open={settingsSection !== null} exitMs={200} coversPage variant="sheet">
-      <div className="settings2-overlay settings-scrim" aria-hidden="true" onMouseDown={() => setSettingsSection(null)} />
-      <div className="settings2 settings-sheet" role="dialog" aria-modal="true" aria-label="Settings">
+      <div className="settings2-overlay settings-scrim" data-silk="night" aria-hidden="true" onMouseDown={() => setSettingsSection(null)}>
+        <Stars top={0} minO={0.1} spanO={0.35} />
+      </div>
+      <div className="settings2 settings-sheet" data-silk="night" role="dialog" aria-modal="true" aria-label="Settings">
         <Suspense fallback={null}>
           <SettingsPage
             tabUrl={buildSettingsUrl(settingsSection ?? 'general')}
@@ -1815,8 +1851,8 @@ return (
             insetBottom={0}
           />
         </Suspense>
-        <button type="button" className="settings-sheet-close" onClick={() => setSettingsSection(null)} aria-label="Close settings (Esc)" title="Close (Esc)">
-          <X size={18} aria-hidden="true" />
+        <button type="button" className="settings-sheet-close" onClick={() => setSettingsSection(null)} aria-label="Close settings" title="Close (Esc)">
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
     </Presence>

@@ -152,8 +152,6 @@ export interface Appearance {
   backgroundBlur: number;
   /** Representative colours of the background, for glows and tints. */
   backgroundColors: string[];
-  /** §5.4 0 (solid) to 100 (most see-through); 58 is the default look. */
-  glass: number;
   /** §5.4 radius of the large surfaces in px; the smaller ones follow it. */
   radius: number;
   /** §5.5 interface and code fonts (all bundled, or the OS's own). */
@@ -184,11 +182,6 @@ const alpha = (hex: string, a: number) => {
 export function appearanceVars(a: Appearance): { vars: Record<string, string>; adjusted: boolean } {
   const { vars: palette, adjusted } = buildPalette(a.accent, a.dark);
   const d = a.dark;
-  const elevated = palette['--bg-elevated'];
-  // Glass is translucency only (no blur): how much of the backdrop shows through.
-  const g = Math.max(0, Math.min(100, a.glass)) / 100;
-  const surfaceA = Number((1 - g * (d ? 0.45 : 0.28)).toFixed(3));
-  const sidebarA = Number((1 - g * (d ? 0.24 : 0.17)).toFixed(3));
   const r = Math.max(0, Math.min(20, a.radius));
   const [c1, c2 = c1, c3 = c2] = a.backgroundColors.length ? a.backgroundColors : [palette['--accent']];
   const vars: Record<string, string> = {
@@ -196,10 +189,10 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
     // The older stylesheets' names, pointed at the same palette.
     '--bg': 'var(--bg-app)',
     '--bg-card': 'var(--bg-elevated)',
-    '--bg-sidebar': alpha(elevated, sidebarA),
+    '--bg-sidebar': 'var(--bg-elevated)',
     '--bg-sidebar-hover': `var(--gray-${d ? 4 : 3})`,
     '--bg-input': d ? 'rgb(255 255 255 / 0.07)' : 'rgb(29 29 31 / 0.055)',
-    '--surface': alpha(elevated, surfaceA),
+    '--surface': 'var(--bg-elevated)',
     '--surface-solid': 'var(--bg-elevated)',
     '--surface-hover': `var(--gray-${d ? 4 : 3})`,
     '--text': 'var(--text-primary)',
@@ -212,7 +205,7 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
     '--theme-fg-muted': 'var(--text-secondary)',
     '--theme-fg-faint': 'var(--text-tertiary)',
     '--theme-fg-shadow': d ? '0 4px 28px rgba(0, 0, 0, 0.48)' : '0 1px 12px rgba(255, 255, 255, 0.28)',
-    '--theme-surface': alpha(elevated, surfaceA),
+    '--theme-surface': 'var(--bg-elevated)',
     '--theme-surface-solid': 'var(--bg-elevated)',
     '--theme-surface-hover': `var(--gray-${d ? 4 : 3})`,
     '--theme-bg-canvas': 'var(--bg-app)',
@@ -235,17 +228,28 @@ export function appearanceVars(a: Appearance): { vars: Record<string, string>; a
     '--font-mono-stack': MONO_FONT_STACK[a.monoFont],
     '--app-bg': a.background,
     '--app-bg-blur': `${a.backgroundBlur}px`,
+    // Over a picture, text needs a ground; colours are already fitted to the mode.
+    '--app-veil': a.background.includes('url(') ? 'color-mix(in srgb, var(--bg-app) 62%, transparent)' : 'transparent',
   };
   return { vars, adjusted };
 }
 
-/** The window's backdrop as CSS image layers, from a background setting. */
-export function backgroundLayers(bg: {
+/** A backdrop colour on the mode's own side: one picked in dark mode turns pale in light mode, and back, in the same hue. */
+function backdropColor(hex: string, dark: boolean): string {
+  const { l, c, h } = hexToOklch(hex);
+  if (dark ? l <= 0.45 : l >= 0.88) return hex;
+  return oklchToHex({ l: dark ? Math.max(0.16, Math.min(0.4, 1 - l)) : Math.max(0.9, 1 - l * 0.4), c: Math.min(c, 0.05), h });
+}
+
+/** The window's backdrop as CSS image layers, from a background setting; `dark` fits its colours to that mode. */
+export function backgroundLayers(saved: {
   mode: string;
   solid: string;
   gradient: { type: 'linear' | 'radial'; angle: number; stops: { color: string; at: number }[] };
   image: { file: string; dim: number; blur: number };
-}): { css: string; blur: number; colors: string[] } {
+}, dark?: boolean): { css: string; blur: number; colors: string[] } {
+  const fit = (hex: string) => (dark === undefined ? hex : backdropColor(hex, dark));
+  const bg = { ...saved, solid: fit(saved.solid), gradient: { ...saved.gradient, stops: saved.gradient.stops.map((s) => ({ ...s, color: fit(s.color) })) } };
   if (bg.mode === 'solid') return { css: `linear-gradient(${bg.solid}, ${bg.solid})`, blur: 0, colors: [bg.solid] };
   if (bg.mode === 'gradient') {
     const stops = bg.gradient.stops.map((s) => `${s.color} ${s.at}%`).join(', ');
@@ -363,6 +367,22 @@ export function formatColor(hex: string, format: ColorFormat): string {
 export const ACCENT_SWATCHES: readonly string[] = Object.freeze([
   '#3b6fe0', '#4d5b6f', '#2f7556', '#9a5b13', '#9e4156', '#0f7c86',
   '#c2410c', '#5b7a1f', '#b3263c', '#a1700d', '#7e4a8c', '#2f3a4a',
+]);
+
+/** The twelve colours first-run setup offers. `fill` is the swatch when it isn't the colour itself. */
+export const SETUP_COLORS: readonly { name: string; hex: string; fill?: string }[] = Object.freeze([
+  { name: 'Graphite', hex: '#7d8595' },
+  { name: 'Slate', hex: '#6e8ba6' },
+  { name: 'Moss', hex: '#8db060' },
+  { name: 'Jade', hex: '#4fb38a' },
+  { name: 'Lagoon', hex: '#3fb3c2' },
+  { name: 'Cobalt', hex: '#3a74d8' },
+  { name: 'Iris', hex: '#6b4fc6' },
+  { name: 'Orchid', hex: '#b06db8' },
+  { name: 'Rose', hex: '#c94e6b' },
+  { name: 'Clay', hex: '#c9734f' },
+  { name: 'Saffron', hex: '#d4a53a' },
+  { name: 'Spectrum', hex: '#8f7cff', fill: 'conic-gradient(from 200deg, #ff7a7a, #ffd36e, #6ee7a8, #6ec8ff, #b18cff, #ff7a7a)' },
 ]);
 
 /** Whether a theme mode is dark right now. */

@@ -4,24 +4,24 @@
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
   '0.6.0': [
     {
-      title: 'Sites load again',
-      text: 'Google searches, sites and PDFs open without getting stuck, and Ctrl+T, Ctrl+W and the other shortcuts work every time.',
+      title: 'A new look',
+      text: 'Setup, the new tab, Settings and the Ask panel are redesigned around one silk thread, and all of them follow your theme in light and dark.',
     },
     {
-      title: 'A sidebar that slides over the page',
-      text: 'The sidebar, menus and the hidden top bar now appear over a live page, with no flash, no frozen picture and nothing left behind when they close.',
+      title: 'A calmer new tab',
+      text: 'A greeting, one line to search on, and your pinned sites strung along it. It fills the window and stays still when the sidebar moves.',
     },
     {
-      title: 'A simpler new tab',
-      text: 'Search, the date, and your pinned sites under the search bar. The dock on the right edge is gone; your pinned sites moved here.',
+      title: 'A sidebar that fills its side',
+      text: 'The sidebar runs the full height of the window and slides over a live page, with nothing left behind when it closes.',
     },
     {
       title: 'Ask about the page you’re on',
-      text: 'Add page gives Claude, ChatGPT or Gemini the page’s text, and local models can read it too, without anything leaving your PC.',
+      text: 'Add page gives Claude, ChatGPT or Gemini the page’s text, and Ctrl+Shift+S puts a summary request in the message box. Nothing is sent until you send it.',
     },
     {
-      title: 'A new opening',
-      text: 'Serica opens with a short film after each update, then shows what changed, like this.',
+      title: 'Themes to pick and share',
+      text: 'Five built-in themes, your own colours and backgrounds, and themes you can export as a file.',
     },
   ],
   '0.5.9': [

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bot, Check, Cpu, ExternalLink, FileText, RefreshCw, Sparkles, Square, TriangleAlert, X } from 'lucide-react';
+import { ArrowUp, Check, ExternalLink, FileText, RefreshCw, Square, TriangleAlert, X } from 'lucide-react';
 import type { LocalAiChunk, LocalAiScan, LocalAiStart, LocalRuntimeStart, PageText } from '../adapter/tauriBridge';
 import { appIcon } from '../shared/appIcons';
 import { summaryPrompt, type PreferredAi } from '../shared/pageSummary';
 import { McpConnectCard } from './McpConnectCard';
+import { waveMask } from './Silk';
 import { TabState } from '../types';
 import { layoutStore } from '../layout/store';
 import '../styles/ai.css';
@@ -44,9 +45,9 @@ const ASSISTANTS: Assistant[] = [
 ];
 
 const AI_TABS = [
-  ['assistants', 'Assistants', Sparkles],
-  ['local', 'Local', Cpu],
-  ['tools', 'Agents', Bot],
+  ['assistants', 'Assistants'],
+  ['local', 'Local'],
+  ['tools', 'Agents'],
 ] as const;
 
 const WIDTH_KEY = 'serica_ai_panel_width';
@@ -426,16 +427,19 @@ export const McpModal: React.FC<McpModalProps> = ({
     };
   }, []);
   const summarize = async (auto: boolean) => {
-    if (!isWebPage(activeTab)) {
-      if (!auto) setPageNote({ ok: false, text: 'Open a web page to summarize it.' });
-      return;
-    }
+    // What happened is told on the Assistants tab, wherever the shortcut was pressed.
+    const tell = (ok: boolean, text: string) => {
+      if (auto) return;
+      setTab('assistants');
+      setPageNote({ ok, text });
+    };
+    if (!isWebPage(activeTab)) return tell(false, 'Open a web page to summarize it.');
+    if (preferredAi !== 'ollama') tell(true, 'Reading the page…');
     let p: PageText | undefined;
     try {
       p = await window.serica?.readPageText?.(activeTab!.id);
     } catch (err) {
-      if (!auto) setPageNote({ ok: false, text: String(err) });
-      return;
+      return tell(false, String(err));
     }
     if (!p || !alive.current) return;
     if (auto && p.password) {
@@ -495,19 +499,12 @@ export const McpModal: React.FC<McpModalProps> = ({
   return (
     <>
       <div className="mcp-drawer-overlay ai-backdrop" onMouseDown={onClose} />
-      <aside className={`mcp-drawer ai-panel${resizing ? ' is-resizing' : ''}`} style={{ width }} role="dialog" aria-label="AI">
+      <aside className={`mcp-drawer ai-panel${resizing ? ' is-resizing' : ''}`} data-silk="theme" style={{ width, '--wave': waveMask(3), '--strand': waveMask(choices.length) } as React.CSSProperties} role="dialog" aria-label="AI">
         <div className="ai-edge" onPointerDown={onEdgeDown} onPointerMove={onEdgeMove} onPointerUp={onEdgeUp} onPointerCancel={onEdgeUp} onLostPointerCapture={onEdgeUp} title="Drag to resize" />
         <header className="ai-head">
-          <div
-            className="seg seg2 ai-tabs"
-            role="tablist"
-            aria-label="AI"
-            style={{ '--n': AI_TABS.length, '--i': Math.max(0, AI_TABS.findIndex(([id]) => id === tab)) } as React.CSSProperties}
-          >
-            <span className="seg2-pill" aria-hidden="true" />
-            {AI_TABS.map(([id, label, Icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-                <Icon size={13} aria-hidden="true" />
+          <div className="ai-tabs" role="tablist" aria-label="AI">
+            {AI_TABS.map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
                 {label}
               </button>
             ))}
@@ -520,23 +517,9 @@ export const McpModal: React.FC<McpModalProps> = ({
         {tab === 'assistants' && (
           <div className="ai-body ai-assistants">
             <div className="ai-toolbar">
-              <div className="ai-logos" role="radiogroup" aria-label="Assistant">
-                {choices.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={a.id === assistant.id}
-                    aria-label={a.name}
-                    title={a.name}
-                    className={`ai-logo${a.id === assistant.id ? ' on' : ''}`}
-                    onClick={() => pickAssistant(a.id)}
-                  >
-                    <img src={appIcon(new URL(a.url).hostname)} alt="" width={18} height={18} draggable={false} />
-                  </button>
-                ))}
-              </div>
-              <span className="ai-spacer" />
+              <h2 className="ai-title">
+                Ask <em className="silk-italic">{assistant.name}</em>
+              </h2>
               {isWebPage(activeTab) && (
                 <button
                   type="button"
@@ -553,6 +536,14 @@ export const McpModal: React.FC<McpModalProps> = ({
                 <ExternalLink size={15} />
               </button>
             </div>
+            {/* The assistants, strung on the thread like the new tab's pinned sites. */}
+            <div className="ai-strand" role="radiogroup" aria-label="Assistant">
+              {choices.map((a) => (
+                <button key={a.id} type="button" role="radio" aria-checked={a.id === assistant.id} aria-label={a.name} title={a.name} onClick={() => pickAssistant(a.id)}>
+                  <img src={appIcon(new URL(a.url).hostname)} alt="" width={18} height={18} draggable={false} />
+                </button>
+              ))}
+            </div>
             <p className={`ai-page-note${pageNote && !pageNote.ok ? ' error' : ''}`} role="status">
               {pageNote ? (
                 <>
@@ -561,7 +552,6 @@ export const McpModal: React.FC<McpModalProps> = ({
                 </>
               ) : (
                 <>
-                  <FileText size={13} aria-hidden="true" />
                   <span>
                     Needs only your {assistant.name} sign-in. Add page puts the page's text and address in the message box; they go to {assistant.company} when you send
                     the message.
@@ -578,6 +568,11 @@ export const McpModal: React.FC<McpModalProps> = ({
         {tab === 'local' && (
           <div className="ai-body ai-local">
             <div className="ai-toolbar">
+              <h2 className="ai-title">
+                Ask <em className="silk-italic">this PC</em>
+              </h2>
+            </div>
+            <div className="ai-toolbar ai-runtimes">
               <span className={`ai-runtime${ollama ? ' on' : ''}`} title="Ollama, on port 11434">
                 <span className="ai-dot" aria-hidden="true" />
                 Ollama
@@ -610,7 +605,6 @@ export const McpModal: React.FC<McpModalProps> = ({
               </div>
             ) : models.length === 0 ? (
               <div className="ai-empty">
-                <Cpu size={22} aria-hidden="true" />
                 {ollama || lmStudio ? (
                   <>
                     <h3>{ollama ? 'Ollama' : 'LM Studio'} is running, with no models yet</h3>
@@ -719,9 +713,11 @@ export const McpModal: React.FC<McpModalProps> = ({
 
         {tab === 'tools' && (
           <div className="ai-body ai-tools">
+            <h2 className="ai-title">
+              Let agents <em className="silk-italic">use Serica</em>
+            </h2>
             <McpConnectCard />
             <p className="ai-page-note">
-              <FileText size={13} aria-hidden="true" />
               <span>
                 A connected agent can read the text of an open page (the get_page_text tool). That text goes to the agent's app and whoever runs its model. Private tabs
                 are never read.

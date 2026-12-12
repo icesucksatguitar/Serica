@@ -1275,21 +1275,26 @@ body.light .nsb-preview-url {
 }
 
 /* Under the auto-hidden sidebar while it slides over a live page: the
-   sidebar's own colour, so the native region that uncovers it never shows an
+   sidebar's own colour and shape, so the native region that uncovers it never shows an
    empty area when it lands a frame before or after the CSS slide
-   (src-tauri/src/ui_layer.rs). Invisible otherwise: it is under the page. */
+   (src-tauri/src/ui_layer.rs). Clipped to the page's own area: outside it
+   nothing covers the plate, and it would stay behind as the sidebar leaves. */
 .nsb-backplate {
   position: fixed;
   top: 0;
   bottom: 0;
   left: 0;
   z-index: 10099;
-  background: var(--theme-bg-canvas, var(--bg-sidebar));
+  background: var(--bg-sidebar);
+  clip-path: inset(var(--sb-top, 40px) 0 var(--shell-pad, 8px) var(--shell-pad, 8px));
+  border-radius: 0 calc(var(--radius-lg) * 1.4) calc(var(--radius-lg) * 1.4) 0;
   pointer-events: none;
 }
 .nsb-backplate[data-side='right'] {
   left: auto;
   right: 0;
+  clip-path: inset(var(--sb-top, 40px) var(--shell-pad, 8px) var(--shell-pad, 8px) 0);
+  border-radius: calc(var(--radius-lg) * 1.4) 0 0 calc(var(--radius-lg) * 1.4);
 }
 
 /* The Library rendered once off screen to warm it up (Sidebar.tsx). */

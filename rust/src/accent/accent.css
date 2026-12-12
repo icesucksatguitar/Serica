@@ -260,47 +260,6 @@ body,
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-/* Lightness: the track shows the colour from dark to light. */
-.acc-light {
-  width: 100%;
-  height: 20px;
-  margin: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  cursor: pointer;
-}
-
-.acc-light::-webkit-slider-runnable-track {
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(
-    90deg,
-    hsl(var(--acc-h) var(--acc-s) 20%),
-    hsl(var(--acc-h) var(--acc-s) 50%),
-    hsl(var(--acc-h) var(--acc-s) 80%)
-  );
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
-}
-
-.acc-light::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -4px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.3);
-}
-
-.acc-light:focus-visible {
-  outline: none;
-}
-
-.acc-light:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
 .acc-note {
   margin: 0;
   font-size: var(--text-11, 11px);

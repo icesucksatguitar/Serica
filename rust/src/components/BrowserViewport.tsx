@@ -22,6 +22,9 @@ import { reassertContentBounds } from '../layout/applyLayout';
 import { acquireViewportOverlay, prewarmPageUnderlay, setViewportCovered, setViewportPrewarmHandler, useReservedPageBottom, useViewportOverlayCount } from '../hooks/useViewportOverlay';
 import { animate } from '../ui/motion';
 import { reduceMotion } from '../ui/tokens';
+import type { SidebarItemRef } from '../utils/sidebarModel';
+
+const NO_PINS: readonly SidebarItemRef[] = [];
 
 interface BrowserViewportProps {
   activeTab?: TabState;
@@ -37,10 +40,6 @@ interface BrowserViewportProps {
   onMediaStateChange?: (state: ActiveMediaState | null) => void;
   mediaCommand?: { action: string; tabId?: string; value?: number; timestamp: number } | null;
   userName?: string;
-  /** The new tab's magnifier search (sidebar layout). */
-  homeSearch?: boolean;
-  /** New tabs are real tabs (Settings › New tab page): the search starts open. */
-  homeSearchBox?: boolean;
   searchEngine?: import('../shared/settings').SearchEngineId;
   onTopHover?: (isHovering: boolean) => void;
   onFullscreenChange?: (isFullscreen: boolean) => void;
@@ -55,9 +54,15 @@ interface BrowserViewportProps {
   insetRight?: number;
   /** Padding below the framed webpage canvas (window bottom margin). */
   insetBottom?: number;
+  /** The new tab's own side insets (homeInsets): the same whatever the sidebar does. */
+  homeLeft?: number;
+  homeRight?: number;
   /** Outer corner radius of the framed webpage card (0 in fullscreen). */
   frameRadius?: number;
-  homeGreeting?: boolean;
+  /** Favourites and pinned sites of the active space, for the new tab's thread. */
+  homePins?: readonly SidebarItemRef[];
+  onOpenPin?: (pin: SidebarItemRef) => void;
+  onPinSite?: (site: { url: string; title: string }) => void;
   /** Shields' blocks this week, for the new tab (undefined: Shields is off). */
   trackersBlocked?: number;
   searchSuggestions?: boolean;
@@ -246,15 +251,18 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   onMediaStateChange,
   mediaCommand,
   userName,
-  homeSearch = true,
   searchEngine = 'google',
   onFullscreenChange,
   onPageColor,
   insetLeft = 0,
   insetRight = 0,
   insetBottom = 0,
+  homeLeft = 0,
+  homeRight = 0,
   frameRadius = 0,
-  homeGreeting = true,
+  homePins = NO_PINS,
+  onOpenPin,
+  onPinSite,
   trackersBlocked,
   searchSuggestions = true,
   searchQol,
@@ -280,6 +288,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
   split = null,
   partnerTab,
 }) => {
+  const homeKey = useRef({ id: '', key: 0 });
   const pageAreaRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<TabState | undefined>(activeTab);
   activeTabRef.current = activeTab;
@@ -854,6 +863,12 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
 
   const isSettings = isSettingsUrl(activeTab.url);
   const isNewTab = !isWebUrl(activeTab.url) && !isSettings;
+  // Each new tab is its own page (entrance, empty search). A new tab's placeholder
+  // id turning into its real one is still the same page.
+  if (isNewTab && homeKey.current.id !== activeTab.id) {
+    const settled = homeKey.current.id.startsWith('__pending_') && !activeTab.id.startsWith('__pending_');
+    homeKey.current = { id: activeTab.id, key: homeKey.current.key + (settled ? 0 : 1) };
+  }
 
   return (
     <div className="webview-host">
@@ -943,14 +958,26 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
 
       {isNewTab && (
         <Homescreen
+          key={homeKey.current.key}
+          tabId={activeTab.id}
           spaces={spaces}
           activeSpaceId={activeSpaceId}
-          insetLeft={insetLeft}
-          insetRight={insetRight}
+          insetLeft={homeLeft}
+          insetRight={homeRight}
           insetTop={contentTop}
           insetBottom={effectiveBottom}
+          userName={userName}
+          pins={homePins}
+          tabs={tabs}
+          searchEngine={searchEngine}
+          searchSuggestions={searchSuggestions}
+          onNavigate={onNavigate}
+          onSelectTab={onSelectTab}
+          onOpenPin={onOpenPin}
+          onPinSite={onPinSite}
           blockedThisWeek={settings.homeShieldsLine ? trackersBlocked : undefined}
           clock={settings.homeClock}
+          solar={settings.homeSolar}
         />
       )}
 

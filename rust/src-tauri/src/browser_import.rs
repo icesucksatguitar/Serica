@@ -1300,7 +1300,10 @@ pub async fn import_from_browser(request: ImportRequest, app: tauri::State<'_, S
                     continue;
                 }
                 match app.extensions.install(&id).await {
-                    Ok(_) => report.extensions.push(name),
+                    Ok(_) => {
+                        app.extensions.mark_imported(&id);
+                        report.extensions.push(name);
+                    }
                     Err(e) => {
                         tracing::warn!("import: extension {id} ({name}): {e}");
                         report.extensions_failed.push(name);

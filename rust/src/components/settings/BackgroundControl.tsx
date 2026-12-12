@@ -9,6 +9,7 @@ import type { HomeBackground } from '../../shared/settings';
 import { hexToHsl, hslToHex } from '../../shared/spaceTheme';
 import type { BrowserSettings } from '../../types';
 import { Segmented } from '../Segmented';
+import { Slider } from '../Slider';
 
 type Mode = 'theme' | 'solid' | 'gradient' | 'image';
 
@@ -104,8 +105,7 @@ export const BackgroundControl: React.FC<{
           <div className="ap-accent-side">
             <label className="ap-accent-light">
               <span>Lightness</span>
-              <input
-                type="range"
+              <Slider
                 min={4}
                 max={96}
                 value={Math.round(l)}
@@ -136,8 +136,7 @@ export const BackgroundControl: React.FC<{
                 />
                 <label className="ap-accent-light">
                   <span>Angle</span>
-                  <input
-                    type="range"
+                  <Slider
                     min={0}
                     max={359}
                     value={bg.gradient.angle}
@@ -162,8 +161,7 @@ export const BackgroundControl: React.FC<{
           </div>
           <label className="ap-accent-light">
             <span>Blur</span>
-            <input
-              type="range"
+            <Slider
               min={0}
               max={40}
               disabled={lowTier}
@@ -177,8 +175,7 @@ export const BackgroundControl: React.FC<{
           {lowTier && <p className="ap-note">Blur is off on this PC to keep it fast.</p>}
           <label className="ap-accent-light">
             <span>Dim</span>
-            <input
-              type="range"
+            <Slider
               min={0}
               max={60}
               value={Math.round(bg.image.dim * 100)}

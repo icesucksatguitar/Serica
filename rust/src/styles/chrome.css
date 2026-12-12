@@ -90,8 +90,19 @@
   transition: transform var(--absorb-out), opacity 180ms var(--ease-out);
 }
 
-html.sidebar-covering .floating-top-chrome-capsule {
+/* Resting above the page it shows the window's backdrop, like the frame beside
+   it; only a hidden bar peeking over a live page needs a ground of its own. */
+.floating-top-chrome-capsule.on-webpage:not(.topbar-autohide)::before {
+  background: var(--app-veil);
+}
+
+html:is(.sidebar-covering, .sidebar-covering-right) .floating-top-chrome-capsule {
   z-index: 10110;
+}
+
+html.sidebar-covering-right .floating-top-chrome-capsule.on-webpage::before {
+  transform: translate3d(calc(8px - var(--sidebar-cover-right, 0px)), 0, 0); /* 8px: the cover's gap (Sidebar.tsx) */
+  transition: transform var(--absorb-in), opacity 180ms var(--ease-out);
 }
 
 html.sidebar-covering .floating-top-chrome-capsule.on-webpage::before {
@@ -105,11 +116,10 @@ html.sidebar-covering .floating-top-chrome-capsule.on-webpage::before {
   transition: transform var(--absorb-out);
 }
 
-/* Move the absorbed controls down and slightly right inside the floating sidebar's
-   toolbar row so they sit cleanly clear of its top border and rounded corner. */
+/* The sidebar is flush with the window's corner, so its toolbar row is where
+   the controls already are. */
 html.sidebar-covering .floating-top-chrome-capsule .macos-window-controls-cluster {
-  transform: translate3d(4px, 10px, 0);
-  transition: transform var(--absorb-in);
+  transform: none;
 }
 
 /* ---- Absorption: the space pill folds to its icon ---------------------- */

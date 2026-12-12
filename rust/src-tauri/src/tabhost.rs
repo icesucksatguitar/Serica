@@ -864,6 +864,12 @@ impl TabHost {
         });
     }
 
+    /// `apply_bounds` for a page inside the main window, with its rounded corners.
+    fn place_page(wv: &Webview, b: Bounds) {
+        Self::apply_bounds(wv, b);
+        crate::ui_layer::round_page(wv, true);
+    }
+
     /// Brings native webviews in line with the store.
     pub fn reconcile(app: &Shared) {
         let _perf = crate::perf::span("reconcile");
@@ -1003,7 +1009,7 @@ impl TabHost {
             let should_show = visible && on_screen(id) && !is_held;
             if should_show {
                 if let Some(b) = pane(id) {
-                    Self::apply_bounds(&v.webview, b);
+                    Self::place_page(&v.webview, b);
                 }
                 if !v.shown {
                     let was_held = focus_pending_id.as_deref() == Some(id.as_str());
@@ -1309,7 +1315,7 @@ impl TabHost {
                 Some(sp) if sp.has(id) => pane_bounds(b, sp.ratio, &sp.left == id, z),
                 _ => b,
             };
-            Self::apply_bounds(&v.webview, r);
+            Self::place_page(&v.webview, r);
         }
         drop(host);
         crate::ui_layer::kick();
@@ -1548,7 +1554,7 @@ impl TabHost {
                     if a.target_host.is_some() {
                         a.loaded = true;
                         if a.want_shown && !a.shown {
-                            Self::apply_bounds(&a.webview, a.bounds);
+                            Self::place_page(&a.webview, a.bounds);
                             let _ = a.webview.show();
                             a.shown = true;
                             crate::app::ui_emit(&app_load.handle, "serica:assistant-ready", true);
@@ -1565,7 +1571,7 @@ impl TabHost {
         #[cfg(windows)]
         crate::webview_win::attach_permissions(app, "assistant", &wv);
         #[cfg(windows)]
-        crate::webview_win::attach_escape(app, &wv);
+        crate::webview_win::attach_assistant_keys(app, &wv);
         Ok(wv)
     }
 
@@ -1627,7 +1633,7 @@ impl TabHost {
                     a.bounds = b;
                     a.want_shown = true;
                     a.seq += 1;
-                    Self::apply_bounds(&a.webview, b);
+                    Self::place_page(&a.webview, b);
                     if a.target_host == host_key && a.loaded {
                         let _ = a.webview.show();
                         a.shown = true;
@@ -1658,7 +1664,7 @@ impl TabHost {
         let target = app.host.lock().assistant_resume(&profile, parsed);
         let blank = url::Url::parse("about:blank").map_err(|e| e.to_string())?;
         let wv = Self::build_assistant(app, blank, &profile)?;
-        Self::apply_bounds(&wv, b);
+        Self::place_page(&wv, b);
         let seq = {
             let mut host = app.host.lock();
             let next_seq = 1;
@@ -1689,7 +1695,7 @@ impl TabHost {
             let mut host = app2.host.lock();
             if let Some(a) = host.assistant.as_mut() {
                 if a.seq == seq && a.want_shown && !a.shown {
-                    Self::apply_bounds(&a.webview, a.bounds);
+                    Self::place_page(&a.webview, a.bounds);
                     let _ = a.webview.show();
                     a.shown = true;
                     a.loaded = true;
@@ -1703,7 +1709,7 @@ impl TabHost {
         let mut host = app.host.lock();
         if let Some(a) = host.assistant.as_mut() {
             a.bounds = b;
-            Self::apply_bounds(&a.webview, b);
+            Self::place_page(&a.webview, b);
         }
     }
 

@@ -1,7 +1,7 @@
 // §5.2: OKLCH conversions and the accent-generated palette.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { appearanceVars, buildPalette, formatColor, hexToOklch, msToNextSwitch, oklchToHex, parseColor, scheduledDark } from '../../src/shared/theme';
+import { appearanceVars, backgroundLayers, buildPalette, formatColor, hexToOklch, msToNextSwitch, oklchToHex, parseColor, scheduledDark } from '../../src/shared/theme';
 import { contrastRatio, hslToHex } from '../../src/shared/spaceTheme';
 
 let passed = 0;
@@ -100,16 +100,22 @@ test('§5.2 colour text: hex, rgb() and oklch() in, any format out', () => {
   assert.equal(parseColor('oklch(160% 0.1 20)'), null);
 });
 
-test('§5.4 the default glass and radius reproduce today\'s look; 0 glass is solid', () => {
-  const look = (dark: boolean, glass: number, radius = 10) =>
-    appearanceVars({ accent: '#3b6fe0', dark, background: 'none', backgroundBlur: 0, backgroundColors: [], glass, radius, uiFont: 'geist', monoFont: 'geist' }).vars;
-  assert.match(look(true, 58)['--surface'], / \/ 0\.73\d?\)$/);
-  assert.match(look(true, 58)['--bg-sidebar'], / \/ 0\.86\d?\)$/);
-  assert.match(look(false, 58)['--surface'], / \/ 0\.83\d?\)$/);
-  assert.match(look(true, 0)['--surface'], / \/ 1\)$/);
-  const r = look(true, 58);
+test('§5.4 surfaces are solid and the small radii follow the large one', () => {
+  const look = (dark: boolean, radius = 10) =>
+    appearanceVars({ accent: '#3b6fe0', dark, background: 'none', backgroundBlur: 0, backgroundColors: [], radius, uiFont: 'geist', monoFont: 'geist' }).vars;
+  for (const k of ['--surface', '--bg-sidebar', '--theme-surface']) assert.equal(look(true)[k], 'var(--bg-elevated)');
+  const r = look(true);
   assert.deepEqual([r['--radius-sm'], r['--radius-md'], r['--radius-lg'], r['--radius-xl']], ['4px', '6px', '10px', '14px']);
-  assert.equal(look(true, 58, 0)['--radius-xl'], '0px');
+  assert.equal(look(true, 0)['--radius-xl'], '0px');
+});
+
+test('a backdrop follows light and dark mode, and stays readable in both', () => {
+  for (const solid of ['#1c120d', '#5c2a12', '#0a0f1a', '#1a4838', '#f3eee4', '#ff0000', '#808080', '#000000', '#ffffff'])
+    for (const dark of [true, false]) {
+      const [c] = backgroundLayers({ mode: 'solid', solid, gradient: { type: 'linear', angle: 0, stops: [] }, image: { file: '', dim: 0, blur: 0 } }, dark).colors;
+      const ink = buildPalette('#3b6fe0', dark).vars['--text-primary'];
+      assert.ok(contrastRatio(ink, c) >= 4.5, `${solid} ${dark ? 'dark' : 'light'} -> ${c} ${contrastRatio(ink, c)}`);
+    }
 });
 
 console.log(`\n${passed} passed`);
