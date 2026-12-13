@@ -135,7 +135,9 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: "{macos,rust}/package-lock.json"
+          cache-dependency-path: |
+            macos/package-lock.json
+            rust/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
