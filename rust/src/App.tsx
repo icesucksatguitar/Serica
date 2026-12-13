@@ -27,6 +27,8 @@ import { ProductTour } from './components/ProductTour';
 import { SafeBoundary } from './components/SafeBoundary';
 import { ExtensionsButton } from './components/ExtensionsButton';
 import { useSettings } from './hooks/useSettings';
+import { IS_MAC } from './shared/platform';
+import { useMacWindowState, useSidebarCovering, useTrafficLights } from './hooks/useMacWindow';
 import { liveChrome, prewarmPageUnderlay, setViewportHole, useViewportCovered, useViewportOverlay } from './hooks/useViewportOverlay';
 import { Presence } from './ui/motion';
 import type { SettingsSectionId } from './components/settings/settingsData';
@@ -76,6 +78,7 @@ import './styles/toptabs.css';
 import './styles/sidebar3.css';
 import './styles/panels2.css';
 import './styles/motion2.css';
+import './styles/macos.css';
 // Last: the design tokens win over the older stylesheets.
 import './ui/tokens.css';
 
@@ -833,8 +836,10 @@ export function App() {
       setSettingsSection(null);
     });
     // Ctrl+Comma while a webview has focus (main process before-input-event)
-    const unsubIpcSettings = window.serica?.onOpenSettings?.(() => {
-      shortcutRef.current.toggleSettings();
+    const unsubIpcSettings = window.serica?.onOpenSettings?.((section) => {
+      // The Mac's menu bar can ask for a section (About).
+      if (section) openSettings(section);
+      else shortcutRef.current.toggleSettings();
     });
     const unsubIpcHistory = window.serica?.onOpenHistory?.(() => {
       setIsHistoryModalOpen(true);
@@ -1130,7 +1135,7 @@ useEffect(() => {
     } else if (matchesShortcut(e, 'zoom-reset', cs)) {
       e.preventDefault();
       window.dispatchEvent(new CustomEvent('neutrino:zoom-action', { detail: 'reset' }));
-    } else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    } else if (!IS_MAC && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       e.preventDefault();
@@ -1390,6 +1395,21 @@ const updateSidebarSettings = useCallback((patch: Partial<SidebarState>) => {
 // left when the space pill folds to its icon, and whether the new-tab button
 // still fits on a narrow sidebar. Measured only when the pill's size changes.
 const clusterRef = useRef<HTMLElement>(null);
+// Mac: the traffic lights sit at the window's top left. The bar's controls
+// start clear of them, and they hide with a hidden top bar.
+const macWindow = useMacWindowState();
+const sidebarCovering = useSidebarCovering();
+useTrafficLights(topBarShown || sidebarCovering);
+useLayoutEffect(() => {
+  const cluster = clusterRef.current;
+  const bar = cluster?.parentElement;
+  const shell = cluster?.closest('.arc-app-shell') as HTMLElement | null;
+  if (!IS_MAC || !cluster || !bar || !shell) return;
+  const clear = macWindow.fullscreen ? 0 : macWindow.trafficLightsRight + 10;
+  const start = bar.offsetLeft + (parseFloat(getComputedStyle(bar).paddingLeft) || 0);
+  shell.style.setProperty('--traffic-lights-inset', `${clear}px`);
+  cluster.style.setProperty('--traffic-lights-inset', `${Math.max(0, Math.ceil(clear - start))}px`);
+}, [macWindow, isWebpage, topTabs, pageInsetLeft]);
 const [absorbCompact, setAbsorbCompact] = useState(false);
 useLayoutEffect(() => {
   const cluster = clusterRef.current;
@@ -1413,7 +1433,7 @@ useLayoutEffect(() => {
   ro.observe(pill);
   ro.observe(cluster);
   return () => ro.disconnect();
-}, [drawnSidebarWidth, topTabs, isWebpage]);
+}, [drawnSidebarWidth, topTabs, isWebpage, macWindow]);
 
 // Single-row top tabs: reserve the real width of the site buttons and the
 // right-hand tools (which grow when Extensions, Downloads or VPN appear), so
@@ -1562,7 +1582,8 @@ const siteControlsProps = (variant: SiteControlsVariant): SiteControlsProps => (
 
 // Minimize, maximize and close: on the tab row in top-tabs mode, at the end
 // of the top bar otherwise. Maximize reads Restore while the window is maximized.
-const windowControls = (
+// The Mac has its own (the traffic lights).
+const windowControls = IS_MAC ? null : (
   <div className="wctl window-controls-right" role="group" aria-label="Window controls">
     {(
       [

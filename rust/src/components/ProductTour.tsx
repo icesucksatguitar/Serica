@@ -1,3 +1,4 @@
+import { IS_MAC } from '../shared/platform';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useViewportOverlay } from '../hooks/useViewportOverlay';
 
@@ -37,7 +38,7 @@ export const ProductTour: React.FC<{
   }, []);
   useViewportOverlay(running);
 
-  const mod = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
+  const mod = IS_MAC ? '⌘' : 'Ctrl';
   const all: Callout[] = useMemo(
     () => [
       onNewTab && !topTabs

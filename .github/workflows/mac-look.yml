@@ -1,0 +1,46 @@
+# The Mac app, run on real Macs: macos/look.py drives the test copy through
+# its main screens and keeps a picture of each (the run's artifacts).
+name: Mac look
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mac-*"]
+
+concurrency:
+  group: mac-look-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: "{macos,rust}/package-lock.json"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: macos/src-tauri
+          cache-directories: macos/src-tauri/target-test
+      - run: npm ci
+      - run: python3 build_mac.py --test --automation --no-launch
+      - run: python3 look.py look
+      - if: always()
+        run: cp ~/Library/Logs/DiagnosticReports/*erica* look/ 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-${{ matrix.os }}
+          path: macos/look

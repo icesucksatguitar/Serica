@@ -208,6 +208,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({ isOpen, onClos
                     <span className="extension-version">{x.version}</span>
                   </div>
                   {x.description && <div className="extension-desc">{x.description}</div>}
+                  {x.runtimeStatus && <div className={`extension-desc extension-runtime ${x.runtime ?? ''}`}>{x.runtimeStatus}</div>}
                   <div className="extension-actions">
                     {(x.popup || x.panel) && (
                       <button type="button" className="history-clear-chip" disabled={!x.enabled} onClick={() => openPage(x, 'popup')}>

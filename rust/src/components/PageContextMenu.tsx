@@ -125,7 +125,7 @@ export function PageContextMenu() {
   // Place the menu at the click, inside the window.
   useLayoutEffect(() => {
     if (!req || !el) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = req.clientWidth ? req.clientWidth / window.innerWidth : window.devicePixelRatio || 1;
     const x = req.x / dpr;
     const y = req.y / dpr;
     const h = el.offsetHeight;

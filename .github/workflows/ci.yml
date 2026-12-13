@@ -59,13 +59,14 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: macos/package-lock.json
+          cache-dependency-path: "{macos,rust}/package-lock.json"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: macos/src-tauri
       - run: npm ci
       - run: npx tsc --noEmit
+        working-directory: rust
       - run: npm run build
       - run: npm test
       - run: cargo test

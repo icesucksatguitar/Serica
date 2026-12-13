@@ -259,6 +259,9 @@ export interface ExtensionInfo {
   permissions: string[];
   source: string;
   installedAt: number;
+  /** Mac: how WebKit runs it, and one line about that. */
+  runtime?: 'webkit' | 'content-scripts' | 'unsupported';
+  runtimeStatus?: string;
 }
 
 export type SiteAction = 'back' | 'forward' | 'reload' | 'hard-reload' | 'stop' | 'home' | 'open-find';
@@ -443,14 +446,17 @@ export interface SericaAPI {
   getTabPreview?: (tabId: string) => Promise<string | null>;
   registerTabWebview?: (tabId: string, webContentsId: number) => Promise<boolean>;
   sampleTabTopColor?: (tabId: string) => Promise<{ r: number; g: number; b: number; a: number } | null>;
-  windowControl: (action: 'minimize' | 'maximize' | 'close' | 'drag') => Promise<void>;
+  windowControl: (action: 'minimize' | 'maximize' | 'close' | 'drag' | 'titlebar-double-click') => Promise<void>;
+  getWindowState?: () => Promise<{ fullscreen: boolean; trafficLights?: { right?: number; windowWidth?: number } | null }>;
+  onWindowState?: (cb: () => void) => () => void;
+  setTrafficLights?: (visible: boolean) => Promise<void>;
   setThemeMode?: (mode: 'dark' | 'light' | 'system') => Promise<{ success: boolean; isDark?: boolean }>;
   getSettings?: () => Promise<BrowserSettings>;
   getPerformanceStatus?: () => Promise<PerformanceStatus>;
   updateSettings?: (patch: Partial<BrowserSettings>) => Promise<BrowserSettings>;
   onSettingsUpdated?: (cb: (settings: BrowserSettings) => void) => () => void;
   onPerformanceStatusUpdated?: (cb: (status: PerformanceStatus) => void) => () => void;
-  onOpenSettings?: (cb: () => void) => () => void;
+  onOpenSettings?: (cb: (section?: string) => void) => () => void;
   onStateUpdate: (cb: (state: BrowserAppState) => void) => () => void;
   onTrackerBlocked: (cb: (item: BlockedTrackerItem) => void) => () => void;
   onCloseActiveTab?: (cb: () => void) => () => void;
@@ -619,6 +625,8 @@ export interface PageContextMenuRequest {
   /** Physical pixels in the window's client area. */
   x: number;
   y: number;
+  /** Mac: the window's width in the units of x and y. */
+  clientWidth?: number;
   context: 'page' | 'link' | 'image' | 'selection' | 'editable';
   link: string | null;
   image: string | null;

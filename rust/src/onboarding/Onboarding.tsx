@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, CornerDownLeft, Loader2, Volume2, VolumeX } from 'lucide-react';
 import type { ImportReport, ImportSource, ImportStage } from '../adapter/tauriBridge';
 import { Stars, stillMotion, useDesignFit } from '../components/Silk';
+import { IS_MAC } from '../shared/platform';
 import { dayPart, type DayPart } from '../shared/greetings';
 import { notesFor } from '../shared/releaseNotes';
 import { SETUP_VERSION } from '../shared/settings';
@@ -38,7 +39,6 @@ function spaceTheme(hex: string, mode: Appearance, dark: boolean): SpaceTheme {
 type Step = 'name' | 'colour' | 'import' | 'keys';
 const STEPS: Step[] = ['name', 'colour', 'import', 'keys'];
 
-const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 const MOD = IS_MAC ? '⌘' : 'Ctrl';
 const THIS_COMPUTER = IS_MAC ? 'this Mac' : 'this PC';
 

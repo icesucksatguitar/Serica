@@ -1,3 +1,5 @@
+import { IS_MAC } from './platform';
+
 export interface ShortcutDef {
   id: string;
   label: string;
@@ -62,9 +64,11 @@ export function normalizeCombo(combo: string): string {
   return [...(ctrl ? ['Ctrl'] : []), ...(alt ? ['Alt'] : []), ...(shift ? ['Shift'] : []), key].join('+');
 }
 
-export function formatKeyEventCombo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): string | null {
+/** On the Mac, Command is the stored `Ctrl`; Control belongs to text editing (⌃A, ⌃K…) except with Tab and Page Up/Down. */
+export function formatKeyEventCombo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>, mac = IS_MAC): string | null {
   const raw = e.key;
   if (!raw || ['Control', 'Meta', 'Alt', 'Shift'].includes(raw)) return null;
+  if (mac && e.ctrlKey && !e.metaKey && !/^(Tab|Page)/.test(raw)) return null;
   if (!e.ctrlKey && !e.metaKey && !e.altKey) return null;
   const low = raw.toLowerCase();
   const key = KEY_ALIASES[low] ?? (raw.length === 1 ? raw.toUpperCase() : raw[0].toUpperCase() + raw.slice(1).toLowerCase());

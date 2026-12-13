@@ -5,6 +5,7 @@
 // hue. The accent is moved in lightness only as far as it takes to read at
 // WCAG AA (4.5:1) on the app background and the raised surfaces, with its
 // own text on it at 4.5:1 too; `adjusted` says when that happened.
+import { IS_MAC } from './platform';
 import { contrastRatio } from './spaceTheme';
 
 /** The colour each named accent starts from (tokens.css's light values); theme.ts fits it to the mode. */
@@ -258,7 +259,7 @@ export function backgroundLayers(saved: {
   }
   if (bg.mode === 'image' && bg.image.file) {
     const dim = `rgb(0 0 0 / ${bg.image.dim})`;
-    return { css: `linear-gradient(${dim}, ${dim}), url("http://sericabg.localhost/${bg.image.file}")`, blur: bg.image.blur, colors: [] };
+    return { css: `linear-gradient(${dim}, ${dim}), url("${IS_MAC ? 'sericabg://localhost' : 'http://sericabg.localhost'}/${bg.image.file}")`, blur: bg.image.blur, colors: [] };
   }
   return { css: 'none', blur: 0, colors: [] };
 }

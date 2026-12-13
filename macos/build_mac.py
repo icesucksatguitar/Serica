@@ -508,7 +508,7 @@ def build_ui_patch(notes: str, publish: bool, force: bool) -> bool:
             print(f"   {c}")
         log_info("If you're sure the UI doesn't depend on them, pass --force.")
         return False
-    if not run_cmd(["npx", "tsc", "--noEmit", "-p", "."], cwd=MACOS_DIR):
+    if not run_cmd(["npx", "tsc", "--noEmit"], cwd=ROOT_DIR / "rust"):
         log_error("TypeScript errors: not shipping a broken UI.")
         return False
     if not run_cmd(["npm", "run", "build"], cwd=MACOS_DIR):

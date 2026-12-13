@@ -1,0 +1,49 @@
+/* ==========================================================================
+   The Mac's window chrome. Loads last; nothing here applies on Windows.
+
+   The traffic lights (close, minimize, full screen) sit at the top left, in
+   the top bar's row. What shares that row starts clear of them: App.tsx sets
+   --traffic-lights-inset from where macOS draws them (0 in full screen, where
+   they live in the menu bar).
+   ========================================================================== */
+
+[data-platform='mac'] .floating-top-chrome-capsule .macos-window-controls-cluster {
+  margin-left: var(--traffic-lights-inset, 0px);
+}
+
+/* Tabs across the top: the lights start the tab row, and there are no drawn
+   window buttons at its end. */
+[data-platform='mac'] .arc-app-shell.top-tabs-mode {
+  --tt-wctl-w: 8px;
+  --tt-nav-left: calc(var(--traffic-lights-inset, 78px) + 58px);
+}
+[data-platform='mac'] .arc-app-shell.top-tabs-mode .top-tab-strip.top-tab-strip {
+  padding-left: calc(var(--traffic-lights-inset, 78px) + 6px);
+}
+
+/* A tab in a window of its own: room for the lights, and the controls centred
+   on their line (16px from the top, see detached.rs). */
+[data-platform='mac'] .dwin-bar {
+  padding: 0 8px 8px 80px;
+}
+
+/* The accent picker: the window's own close button, top left. */
+[data-platform='mac'] .acc-head {
+  justify-content: center;
+}
+[data-platform='mac'] .acc-close {
+  display: none;
+}
+[data-platform='mac'] .acc-root {
+  border: 0;
+}
+
+/* Extensions WebKit can't run say so. */
+.extension-runtime.unsupported {
+  color: var(--warning);
+}
+
+/* The save-password card, clear of the top bar. */
+[data-platform='mac'] .password-prompt {
+  position: fixed;
+}

@@ -1,3 +1,4 @@
+import { IS_MAC } from '../../shared/platform';
 import { DEFAULT_SETTINGS } from '../../shared/settings';
 import type { BrowserSettings } from '../../types';
 
@@ -82,6 +83,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchItem[] = Object.freez
 
   { id: 'privacy.shields', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Shields', description: 'Blocks ads, trackers and fingerprinting', keywords: 'tracker ad blocker tracking protection shields adblock trackers fingerprint' },
   { id: 'privacy.cookies', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Cookies & site data', description: 'Clear cookies on exit, protect signed-in domains, and inspect cookies', keywords: 'cookies exit whitelist delete site data' },
+  ...(IS_MAC ? [{ id: 'privacy.passwords', section: 'privacy' as const, sectionLabel: 'Privacy & Shields', title: 'Saved passwords', description: 'Sign-ins Serica saved, and forgetting one', keywords: 'passwords logins accounts keychain' }] : []),
   { id: 'privacy.permissions', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Site permissions', description: 'Manage remembered camera, microphone, and location decisions', keywords: 'permissions camera microphone location notifications' },
   { id: 'privacy.clear', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Clear browsing data', description: 'Delete recent browsing history with inline confirmation', keywords: 'clear history delete browsing data' },
   { id: 'privacy.tunnel', section: 'privacy', sectionLabel: 'Privacy & Shields', title: 'Privacy tunnel', description: 'Encrypted DNS, a proxy or Tor, with a kill switch', keywords: 'dns over https vpn doh proxy tor kill switch' },

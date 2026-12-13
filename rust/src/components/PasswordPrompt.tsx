@@ -14,6 +14,7 @@ import {
   type PromptQueue,
 } from '../utils/passwordPrompts';
 import { displayOrigin } from '../utils/passwordSettings';
+import { useElementHole } from '../hooks/useViewportOverlay';
 
 export interface PasswordPromptViewProps {
   entry: PromptEntry;
@@ -21,10 +22,12 @@ export interface PasswordPromptViewProps {
   pendingCount: number;
   onAction: (action: Exclude<PromptAction, 'dismiss'>) => void;
   onClose: () => void;
+  /** The card's element, shown over the live page. */
+  boxRef?: (el: HTMLDivElement | null) => void;
 }
 
 /** Presentational prompt: origin, username, the action buttons and any error (R6.2, R6.3, R7.2). */
-export const PasswordPromptView: React.FC<PasswordPromptViewProps> = ({ entry, pendingCount, onAction, onClose }) => {
+export const PasswordPromptView: React.FC<PasswordPromptViewProps> = ({ entry, pendingCount, onAction, onClose, boxRef }) => {
   const { info, status, message } = entry;
   const titleId = `password-prompt-title-${info.promptId}`;
   const busy = status === 'busy';
@@ -36,7 +39,7 @@ export const PasswordPromptView: React.FC<PasswordPromptViewProps> = ({ entry, p
   };
 
   return (
-    <div className="password-prompt" role="dialog" aria-modal="false" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+    <div ref={boxRef} className="password-prompt" role="dialog" aria-modal="false" aria-labelledby={titleId} onKeyDown={onKeyDown}>
       <KeyRound size={16} className="password-prompt-icon" aria-hidden="true" />
       <div className="password-prompt-body">
         <p className="password-prompt-title" id={titleId}>
@@ -96,6 +99,7 @@ export const PasswordPromptView: React.FC<PasswordPromptViewProps> = ({ entry, p
  */
 export const PasswordPrompt: React.FC = () => {
   const [queue, setQueue] = useState<PromptQueue>([]);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const api = window.serica;
@@ -110,6 +114,7 @@ export const PasswordPrompt: React.FC = () => {
   }, []);
 
   const entry = visiblePrompt(queue);
+  useElementHole('password-prompt', entry ? el : null, 0);
 
   const respond = useCallback(async (promptId: string, action: Exclude<PromptAction, 'dismiss'>) => {
     setQueue((q) => markBusy(q, promptId));
@@ -138,6 +143,7 @@ export const PasswordPrompt: React.FC = () => {
       pendingCount={queue.length - 1}
       onAction={(action) => void respond(entry.info.promptId, action)}
       onClose={() => close(entry)}
+      boxRef={setEl}
     />
   );
 };

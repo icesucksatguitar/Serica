@@ -30,6 +30,8 @@ import {
   type ShortcutDef,
 } from '../../shared/shortcuts';
 import type { BrowserSettings, ExtensionInfo } from '../../types';
+import { IS_MAC, comboLabel } from '../../shared/platform';
+import { SavedPasswords } from './SavedPasswords';
 import type { ToolActions } from '../../shared/tools';
 import { PERMISSION_COPY } from '../PermissionPrompt';
 import { Segmented } from '../Segmented';
@@ -1081,6 +1083,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               </div>
             )}
 
+            {IS_MAC && matchesRow('privacy.passwords') && (
+              <div className="set-group" data-setting="privacy.passwords">
+                <h2 className="set-group-title">Saved passwords</h2>
+                <SavedPasswords />
+              </div>
+            )}
+
             {matchesRow('privacy.permissions') && (
               <div className="set-group" data-setting="privacy.permissions">
                 <h2 className="set-group-title">Site permissions</h2>
@@ -1521,7 +1530,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
               {conflictPrompt && (
                 <div className="set-inline-confirm-row" role="alert">
                   <span>
-                    <strong className="set-mono">{conflictPrompt.combo}</strong> is already assigned to “{conflictPrompt.conflict.label}”. Reassign?
+                    <strong className="set-mono">{comboLabel(conflictPrompt.combo)}</strong> is already assigned to “{conflictPrompt.conflict.label}”. Reassign?
                   </span>
                   <button
                     type="button"
@@ -1562,7 +1571,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                           className={`set-btn${isCustom ? '' : ' set-slot-empty'}`}
                           tabIndex={isCustom ? 0 : -1}
                           aria-hidden={!isCustom}
-                          title={`Restore default (${def.defaultCombo})`}
+                          title={`Restore default (${comboLabel(def.defaultCombo)})`}
                           onClick={() => {
                             const next = { ...customMap };
                             delete next[def.id];
@@ -1580,7 +1589,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                           setCapturingId(isCapturing ? null : def.id);
                         }}
                       >
-                        {isCapturing ? 'Press keys… (Esc)' : activeCombo}
+                        {isCapturing ? 'Press keys… (Esc)' : comboLabel(activeCombo)}
                       </button>
                     </div>
                   </div>
@@ -1616,11 +1625,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
                             ? `Serica ${updateStatus.newVersion} is ready to install.`
                             : updateStatus?.state === 'error'
                               ? (updateStatus.error ?? 'Could not check for updates.')
+                              : updateStatus?.state === 'needs-move'
+                                ? 'Serica is running from a disk image or your Downloads folder, where it can’t update itself. Move it to Applications to get updates.'
                               : 'Checks for updates when it opens.'}
                     </div>
                   </div>
                   <div className="set-row-control">
-                    {ready ? (
+                    {updateStatus?.state === 'needs-move' ? (
+                      <button type="button" className="set-btn primary" onClick={() => void tauriBridge.moveToApplications().catch(() => {})}>
+                        Move to Applications
+                      </button>
+                    ) : ready ? (
                       <button type="button" className="set-btn primary" onClick={() => void tauriBridge.installUpdate().catch(() => {})}>
                         Restart to update
                       </button>

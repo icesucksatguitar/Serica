@@ -13,17 +13,21 @@
 // interface got through (the page didn't make room for the sidebar, which
 // slid in under it). Starting the drag from here costs nothing until a press.
 
+import { IS_MAC } from './platform';
+
 const region = (el: Element | null): string => (el ? getComputedStyle(el).getPropertyValue('--app-region').trim() : '');
 
 /** Mount once per window that has draggable chrome (not first-run setup). */
 export function installWindowDrag(): () => void {
   const onDown = (e: MouseEvent) => {
-    if (e.button !== 0 || e.defaultPrevented) return;
+    // Control-click is the Mac's right-click.
+    if (e.button !== 0 || e.defaultPrevented || (IS_MAC && e.ctrlKey)) return;
     const target = e.target instanceof Element ? e.target : null;
     if (region(target) !== 'drag') return;
     e.preventDefault();
-    // A double press on the title area maximizes (or restores), as before.
-    void window.serica?.windowControl?.(e.detail === 2 ? 'maximize' : 'drag')?.catch(() => {});
+    // A double press on the title area maximizes (or restores); on the Mac it
+    // does what System Settings says (zoom or minimize).
+    void window.serica?.windowControl?.(e.detail !== 2 ? 'drag' : IS_MAC ? 'titlebar-double-click' : 'maximize')?.catch(() => {});
   };
   window.addEventListener('mousedown', onDown);
   return () => window.removeEventListener('mousedown', onDown);

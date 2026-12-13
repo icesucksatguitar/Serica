@@ -4,9 +4,11 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { DetachedWindow } from './components/DetachedWindow';
 import { installSpringTokens } from './shared/motion';
+import { IS_MAC } from './shared/platform';
 import { installWindowDrag } from './shared/windowDrag';
 
 installSpringTokens();
+if (IS_MAC) document.documentElement.dataset.platform = 'mac';
 
 // A tab in a window of its own loads this bundle for its toolbar.
 const params = new URLSearchParams(window.location.search);

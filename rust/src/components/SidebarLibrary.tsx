@@ -33,6 +33,7 @@ import { useDownloads, describeDownload } from '../hooks/useDownloads';
 import type { DownloadItem, Space, TabState } from '../types';
 import { SiteIcon } from './SiteIcon';
 import { useRailPins, pinToRail, unpinFromRail } from '../utils/libraryPins';
+import { IS_MAC } from '../shared/platform';
 
 export type LibrarySection = 'downloads' | 'history' | 'media' | 'spaces' | 'ai' | 'extensions';
 
@@ -56,7 +57,7 @@ export const RAIL_SHORTCUTS: { id: string; label: string; icon: LucideIcon; run:
   { id: 'vpn', label: 'VPN', icon: Network, run: () => emit('serica:open-vpn', { docked: true }) },
   { id: 'shields', label: 'Shields', icon: Shield, run: () => emit('serica:open-shields') },
   { id: 'theme', label: 'Appearance', icon: Palette, run: () => emit('serica:open-theme-studio') },
-  { id: 'passwords', label: 'Passwords', icon: KeyRound, run: () => emit('serica:open-settings', 'passwords') },
+  { id: 'passwords', label: 'Passwords', icon: KeyRound, run: () => emit('serica:open-settings', IS_MAC ? 'privacy' : 'passwords') },
   { id: 'privacy', label: 'Privacy', icon: Lock, run: () => emit('serica:open-settings', 'privacy') },
   { id: 'appearance', label: 'Appearance', icon: Paintbrush, run: () => emit('serica:open-settings', 'appearance') },
   { id: 'private', label: 'Private tab', icon: EyeOff, run: () => void window.serica?.createPrivateTab?.() },

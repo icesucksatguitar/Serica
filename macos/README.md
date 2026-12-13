@@ -79,12 +79,11 @@ entries into the release's `latest.json`, next to Windows. Mac UI patches use
 **Tests:**
 
 ```bash
-cd macos && npx tsc --noEmit && npm run build && npm test
+cd macos && npm ci && npm run build && npm test
 cd macos/src-tauri && cargo test
 ```
 
-`npm test` includes `tools/tests/macos.test.ts`, which fails if Windows wording,
-Ctrl/Alt shortcut hints, Windows fonts or window buttons come back into the UI.
+`npm run build` and `npm test` run in `../rust`, where the interface lives.
 
 `python3 build_mac.py --test --automation` builds the test copy with verification
 hooks (`src-tauri/src/automation.rs`, Cargo feature `automation`, never in a
@@ -93,7 +92,12 @@ through `NSApp.sendEvent`, window geometry and composited snapshots.
 
 ## How it maps to the Windows build
 
-The UI (`src/`) and most of the Rust core (`src-tauri/src/`: store, sidebar model,
+The UI is the same source: `npm run build` builds `../rust/src` in Vite's `mac`
+mode, which turns the Windows wording and shortcuts (`Ctrl+T`, "this PC") into the
+Mac's (`macText` in `shared/platform.ts`). What behaves differently asks `IS_MAC`,
+and Mac-only styles are in `styles/macos.css`. A change there reaches both apps.
+
+Most of the Rust core (`src-tauri/src/`: store, sidebar model,
 Shields engine, Focus, VPN, downloads, history, bookmarks, MCP, updater…) are the
 same code. What WebView2 did is done with WebKit and AppKit:
 

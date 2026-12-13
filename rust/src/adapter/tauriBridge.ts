@@ -3,12 +3,12 @@
 // backend emits to the main webview. No browser logic lives here.
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { GeoPlace, GithubContributions, PageContextMenuRequest, PageDialogRequest, WeatherNow } from '../types';
+import type { GeoPlace, GithubContributions, PageContextMenuRequest, PageDialogRequest, PromptAction, PromptInfo, WeatherNow } from '../types';
 
 type Unsubscribe = () => void;
 
 export interface UpdateStatus {
-  state: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'installing' | 'error';
+  state: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'installing' | 'error' | 'needs-move';
   currentVersion: string;
   newVersion?: string | null;
   notes?: string | null;
@@ -23,6 +23,14 @@ export interface UiPatchStatus {
   /** A newer fix, downloaded and waiting for a reload. */
   readyBuild?: number | null;
   notes?: string | null;
+}
+
+/** What the window does: its drag regions and buttons. */
+export type WindowAction = 'minimize' | 'maximize' | 'close' | 'drag' | 'titlebar-double-click';
+
+export interface MacWindowInfo {
+  fullscreen: boolean;
+  trafficLights?: { right?: number; windowWidth?: number } | null;
 }
 
 /** Subscribes to a backend event; safe to unsubscribe before `listen` resolves. */
@@ -201,7 +209,12 @@ export const tauriBridge = {
   accentWindowReady: () => invoke<void>('accent_window_ready'),
   closeAccentWindow: () => invoke<void>('close_accent_window'),
   setThemeMode: (mode: 'dark' | 'light' | 'system') => invoke<any>('set_theme_mode', { mode }),
-  windowControl: (action: 'minimize' | 'maximize' | 'close' | 'drag') => invoke<void>('window_control', { action }),
+  windowControl: (action: WindowAction) => invoke<void>('window_control', { action }),
+  /** Mac: full screen, and where the traffic lights end. */
+  getWindowState: () => invoke<MacWindowInfo>('get_window_state'),
+  onWindowState: (cb: () => void) => on('serica:window-state', () => cb()),
+  /** Mac: shows or hides the traffic lights (hidden with a hidden top bar). */
+  setTrafficLights: (visible: boolean) => invoke<void>('set_traffic_lights', { visible }),
 
   // Previews
   captureTabPreview: (tabId: string) => invoke<string | null>('capture_tab_preview', { tabId }),
@@ -265,11 +278,18 @@ export const tauriBridge = {
   // Passwords (not available in this build; the backend says so)
   getPasswordStatus: () => invoke<any>('passwords_status'),
   listPasswords: () => invoke<any[]>('passwords_list'),
+  // Mac: WebKit has no password manager, so Serica saves passwords itself and asks.
+  deletePassword: (id: string) => invoke<boolean>('delete_password', { id }).then((ok) => ({ ok })),
+  onPasswordPrompt: (cb: (p: PromptInfo) => void) => on('serica:password-prompt', cb),
+  onPasswordPromptClosed: (cb: (p: { promptId: string }) => void) => on('serica:password-prompt-closed', cb),
+  respondToPasswordPrompt: (promptId: string, action: PromptAction) => invoke<any>('respond_to_password_prompt', { promptId, action }),
 
   // Updates
   getUpdateStatus: () => invoke<UpdateStatus>('get_update_status'),
   checkForUpdate: () => invoke<UpdateStatus>('check_for_update'),
   installUpdate: () => invoke<void>('install_update'),
+  /** Mac: out of the disk image or Downloads, where updates can't install. */
+  moveToApplications: () => invoke<void>('move_to_applications'),
   getUiPatchStatus: () => invoke<UiPatchStatus>('get_ui_patch_status'),
   confirmUiPatch: () => invoke<void>('confirm_ui_patch'),
   applyUiPatch: () => invoke<void>('apply_ui_patch'),
@@ -296,7 +316,7 @@ export const tauriBridge = {
   closeExtensionPopup: () => invoke<void>('close_extension_popup'),
   onExtensionPopup: (cb: (e: { id: string; open: boolean }) => void) => on('serica:ext-popup', cb),
   onExtensionInstalled: (cb: (ext: any) => void) => on('serica:extension-installed', cb),
-  onOpenSettings: (cb: () => void) => on('serica:open-settings', () => cb()),
+  onOpenSettings: (cb: (section?: string) => void) => on<string | null>('serica:open-settings', (s) => cb(typeof s === 'string' ? s : undefined)),
   onOpenHistory: (cb: () => void) => on('serica:open-history', () => cb()),
   onOpenCommandBar: (cb: (opts?: { newTab?: boolean }) => void) => on('serica:open-command-bar', cb),
   onToggleTabs: (cb: () => void) => on('serica:toggle-tabs', () => cb()),

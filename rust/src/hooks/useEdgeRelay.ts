@@ -11,6 +11,7 @@
 // pointer events the strips used to give it.
 import { useEffect } from 'react';
 import { SIDEBAR_EDGE_PX } from '../shared/layout';
+import { IS_MAC } from '../shared/platform';
 /** The top edge strip that peeks a hidden top bar (inside the 8px frame). */
 const TOP_BAR_REVEAL_STRIP = 6;
 
@@ -74,7 +75,8 @@ export function useEdgeRelay(enabled: boolean): void {
       const now = performance.now();
       let moved = false;
       if (c) {
-        const dpr = window.devicePixelRatio || 1;
+        // Windows reports physical px, the Mac points: the window's width says which.
+        const dpr = IS_MAC ? c[2] / window.innerWidth : window.devicePixelRatio || 1;
         const x = c[0] / dpr;
         const y = c[1] / dpr;
         const w = window.innerWidth;
