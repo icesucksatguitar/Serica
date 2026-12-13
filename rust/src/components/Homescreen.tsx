@@ -63,7 +63,7 @@ const BEADS_X = 830;
 const MAX_BEADS = 10;
 
 /**
- * The new tab: a greeting, and a silk thread that is the search field's
+ * The new tab: a greeting in the corner, and a silk thread that is the search field's
  * underline on the left and carries the pinned sites as beads on the right.
  * It waves, leans toward the pointer, and pulls straight while something is
  * typed or a bead is being aimed at. Colours come from the chosen theme.
@@ -103,7 +103,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   // The thread runs to the window's edges, behind the sidebar too.
   const reach = pad + Math.max(insetLeft, insetRight) / k;
   const name = userName?.trim() ?? '';
-  const size = useFitLine(titleRef, 56, 1088, `${part} ${name}`);
+  const size = useFitLine(titleRef, 56, 560, `${part} ${name}`);
 
   const [query, setQuery] = useState('');
   /** The "+" turns the search field into "pin a site" until Enter or Escape. */

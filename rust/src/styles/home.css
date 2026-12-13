@@ -20,17 +20,21 @@
 .home-fit {
   position: absolute;
   inset: 0 var(--home-right) 0 var(--home-left);
+  container-type: size; /* the greeting finds this box's corner with cqw and cqh */
 }
 
-.home-title,
 .home-search,
 .home-suggestions {
   position: absolute;
   left: 32px;
 }
 
+/* In the lower right corner of what the sidebar leaves free: 32px in, and 48px
+   up to clear the Shields line. Screen pixels, so divided by the stage's scale. */
 .home-title {
-  top: 350px;
+  position: absolute;
+  right: calc(640px - (50cqw - 32px) / var(--silk-k));
+  bottom: calc(400px - (50cqh - 48px - var(--home-bottom)) / var(--silk-k));
   margin: 0;
   color: inherit;
   font: 400 56px/64px var(--font-serif);

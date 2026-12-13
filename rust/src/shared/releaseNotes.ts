@@ -2,6 +2,24 @@
 // version's notes after the opening on the first launch after an update.
 /** What changed in each version, shown once after Serica updates to it. */
 export const RELEASE_NOTES: Record<string, { title: string; text: string }[]> = {
+  '0.6.2': [
+    {
+      title: 'Quicker tabs, less memory',
+      text: 'Serica reacts to a tab click straight away, and tabs you leave give back memory sooner.',
+    },
+    {
+      title: 'A new tab that holds still',
+      text: 'The new tab appears faster, its greeting sits in the corner, and nothing on it moves while you resize the sidebar.',
+    },
+    {
+      title: 'Split view stays together',
+      text: 'Split tabs come back as a pair after a restart, and neither side goes to sleep or gets archived while you can see it.',
+    },
+    {
+      title: 'Private tabs stay private',
+      text: 'Duplicating a private tab, or opening a link from its right-click menu, now keeps the new tab private too.',
+    },
+  ],
   '0.6.1': [
     {
       title: 'Every space keeps its own look',
