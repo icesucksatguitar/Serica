@@ -2,7 +2,7 @@
 // item 8). Pure and synchronous. Every value is snapped to device pixels here
 // and only here, so the interface and the native page round the same way.
 
-import { RAIL_WIDTH, isShown, reservesWidth, type SidebarState } from './machine';
+import { RAIL_WIDTH, SIDEBAR_MAX, isShown, reservesWidth, type SidebarState } from './machine';
 
 export type TopBarMode = 'full' | 'slim' | 'hidden';
 export type TabLayout = 'sidebar' | 'top';
@@ -88,14 +88,12 @@ export function siteControlsHost(s: LayoutState): SiteControlsHost {
 }
 
 /**
- * The strips the new tab keeps its content out of. They depend on the sidebar's
- * side and width, never on its state (pinned, hidden, peeking, rail), so
- * nothing on the new tab moves when the sidebar does.
+ * Allow for the widest sidebar on its chosen side, even when hidden.
+ * Committing a drag must not resize the greeting or search field.
  */
 export function homeInsets(s: LayoutState): { left: number; right: number } {
   const room = Math.max(0, s.window.w - 2 * SHELL_PAD - MIN_PAGE);
-  // 240: the default width, so a sidebar narrower than that changes nothing either.
-  const w = SHELL_PAD + (s.tabLayout === 'sidebar' ? Math.min(Math.max(240, s.sidebar.committedWidth), room) : 0);
+  const w = SHELL_PAD + (s.tabLayout === 'sidebar' ? Math.min(SIDEBAR_MAX, room) : 0);
   return s.sidebar.side === 'right' ? { left: SHELL_PAD, right: w } : { left: w, right: SHELL_PAD };
 }
 
@@ -131,7 +129,7 @@ export function computeLayout(s: LayoutState): Layout {
   // slide for it) and the sidebar slides out on top of it.
   const covering = sidebarOn && Boolean(s.liveCover) && sb.style === 'full' && sb.phase === 'closing';
   const reservedW = sidebarOn && reservesWidth(sb) && !covering ? fit(sb.style === 'rail' ? RAIL_WIDTH : sb.committedWidth) : 0;
-  const frozen = sidebarOn && sb.style === 'full' && (sb.phase === 'peeking' || sb.phase === 'resizing' || covering);
+  const frozen = sidebarOn && sb.style === 'full' && (sb.phase === 'peeking' || sb.phase === 'resizingPeek' || sb.phase === 'resizing' || covering);
   // Over a frozen page the sidebar may be wider than its room (peek, drag).
   const drawnW = sb.style === 'rail' ? fit(RAIL_WIDTH) : frozen ? sb.width : fit(sb.width);
 

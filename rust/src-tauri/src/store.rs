@@ -369,6 +369,7 @@ impl Store {
     /// or marks restored inactive web tabs unloaded (lazy session restore) while keeping active panes live.
     fn apply_startup_behavior(&mut self) {
         if self.settings.startup_behavior == "newtab" {
+            self.splits.clear();
             self.tabs.retain(|t| t.section() == Section::Pinned);
             for t in &mut self.tabs {
                 t.unloaded = true;
@@ -539,6 +540,19 @@ impl Store {
 
     // ---------------------------------------------------------------- activation
 
+    fn active_partner(&self) -> Option<String> {
+        self.active_tab_id.as_deref().and_then(|id| self.split_partner(id))
+    }
+
+    /// Both panes have been in use until now, even if only one had focus.
+    fn mark_visible_used(&mut self, now: i64) {
+        for id in [self.active_tab_id.clone(), self.active_partner()].into_iter().flatten() {
+            if let Some(t) = self.tab_mut(&id) {
+                t.last_active_at = Some(now);
+            }
+        }
+    }
+
     /// Makes `id` the active tab (switching space if needed). Wakes it and
     /// reloads a closed pinned tab.
     pub fn activate_tab(&mut self, id: &str) -> bool {
@@ -550,15 +564,11 @@ impl Store {
         // as the active tab at startup and never re-activated): without this
         // it could look idle for hours and be archived right after the switch.
         let now = now_ms();
-        if let Some(prev) = self.active_tab_id.clone().filter(|p| p != id) {
-            if let Some(t) = self.tab_mut(&prev) {
-                t.last_active_at = Some(now);
-            }
-        }
+        self.mark_visible_used(now);
         let Some(tab) = self.tab_mut(id) else { return false };
         tab.is_sleeping = false;
         tab.unloaded = false;
-        tab.last_active_at = Some(now_ms());
+        tab.last_active_at = Some(now);
         let space = tab.space_id.clone();
         self.active_space_id = space;
         self.active_tab_id = Some(id.to_string());
@@ -675,7 +685,8 @@ impl Store {
         for s in splits {
             let valid = match (self.tab(&s.left), self.tab(&s.right)) {
                 (Some(a), Some(b)) => {
-                    a.id != b.id && a.space_id == b.space_id && !self.detached.contains_key(&a.id) && !self.detached.contains_key(&b.id) && !is_internal_url(&a.url) && !is_internal_url(&b.url) && !a.unloaded && !b.unloaded
+                    // Lazy session restore unloads both panes. An explicit close unpairs them in close_tab.
+                    a.id != b.id && a.space_id == b.space_id && !self.detached.contains_key(&a.id) && !self.detached.contains_key(&b.id) && !is_internal_url(&a.url) && !is_internal_url(&b.url)
                 }
                 _ => false,
             };
@@ -697,13 +708,6 @@ impl Store {
         // Like `activate_tab`: the tab being left was in use until now, or a
         // tab used only through space switches would look idle and be put to
         // sleep (then rebuilt, blank, on the way back) right after leaving it.
-        let now = now_ms();
-        if let Some(prev) = self.active_tab_id.clone() {
-            if let Some(t) = self.tab_mut(&prev) {
-                t.last_active_at = Some(now);
-            }
-        }
-        self.active_space_id = space_id.to_string();
         let order = self.visible_order(space_id);
         let best = order
             .iter()
@@ -713,13 +717,11 @@ impl Store {
             .map(|t| t.id.clone());
         match best {
             Some(id) => {
-                self.active_tab_id = Some(id.clone());
-                if let Some(t) = self.tab_mut(&id) {
-                    t.is_sleeping = false;
-                    t.last_active_at = Some(now);
-                }
+                self.activate_tab(&id);
             }
             None => {
+                self.mark_visible_used(now_ms());
+                self.active_space_id = space_id.to_string();
                 let tab = TabState::new(space_id, None);
                 let id = tab.id.clone();
                 self.place(tab, space_id, Section::Today, None);
@@ -735,6 +737,8 @@ impl Store {
     pub fn create_tab(&mut self, url: Option<String>, space_id: Option<String>, activate: bool, after: Option<&str>) -> TabState {
         let space_id = space_id.filter(|s| self.space(s).is_some()).unwrap_or_else(|| self.active_space_id.clone());
         let mut tab = TabState::new(&space_id, url);
+        // Links opened from a private page (including its context menu) stay private.
+        tab.private = after.and_then(|id| self.tab(id)).is_some_and(|t| t.private);
         // The site's remembered zoom, else the default (text size).
         tab.zoom_factor = Some(self.settings.zoom_for(&tab.url));
         let index = after.and_then(|a| {
@@ -799,6 +803,8 @@ impl Store {
         } else {
             None
         };
+        // Activating the surviving pane would otherwise wake a just-closed pin.
+        self.unsplit(id);
         if tab.section() == Section::Pinned {
             if let Some(t) = self.tab_mut(id) {
                 t.unloaded = true;
@@ -900,6 +906,7 @@ impl Store {
     pub fn duplicate_tab(&mut self, id: &str, space_id: Option<String>) -> Option<TabState> {
         if let Some(src) = self.tab(id).cloned() {
             let mut copy = TabState::new(&src.space_id, Some(src.url.clone()));
+            copy.private = src.private;
             copy.title = src.title.clone();
             copy.favicon = src.favicon.clone();
             let after = if src.section() == Section::Today { Some(src.id.as_str()) } else { None };
@@ -1363,12 +1370,14 @@ impl Store {
     fn sleep_lru(&mut self, min_idle_ms: i64, limit: usize, live: Option<&std::collections::HashSet<String>>) -> usize {
         let now = now_ms();
         let active = self.active_tab_id.clone();
+        let partner = self.active_partner();
         let mut eligible: Vec<(i64, usize)> = self
             .tabs
             .iter()
             .enumerate()
             .filter(|(_, t)| {
                 Some(&t.id) != active.as_ref()
+                    && Some(&t.id) != partner.as_ref()
                     && live.is_none_or(|l| l.contains(&t.id))
                     && !t.is_sleeping
                     && !t.unloaded
@@ -1398,10 +1407,12 @@ impl Store {
         let Some(hours) = self.settings.archive_after_hours() else { return 0 };
         let cutoff = now_ms() - hours * 3_600_000;
         let active = self.active_tab_id.clone();
+        let partner = self.active_partner();
         let mut archived = Vec::new();
         for t in &self.tabs {
             if t.section() == Section::Today
                 && Some(&t.id) != active.as_ref()
+                && Some(&t.id) != partner.as_ref()
                 && !self.detached.contains_key(&t.id)
                 && !t.has_active_media
                 && !t.private
@@ -1535,6 +1546,75 @@ mod tests {
     fn web_tabs(s: &mut Store, n: usize) -> Vec<String> {
         let space = s.active_space_id.clone();
         (0..n).map(|i| s.create_tab(Some(format!("https://example.com/{i}")), Some(space.clone()), true, None).id).collect()
+    }
+
+    #[test]
+    fn closing_the_focused_pin_ends_its_split_without_reopening_it() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 2);
+        assert!(s.set_pinned(&ids[0], true));
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        assert!(s.close_tab(&ids[0]));
+        s.prune_splits();
+        assert_eq!(s.active_tab_id.as_ref(), Some(&ids[1]));
+        assert!(s.tab(&ids[0]).unwrap().unloaded);
+        assert!(s.splits.is_empty());
+    }
+
+    #[test]
+    fn both_visible_panes_survive_memory_pressure_and_zen() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 3);
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        let live = ids.iter().cloned().collect();
+        assert_eq!(s.sleep_least_recent(0, 3, &live), 1);
+        assert!(s.tab(&ids[2]).unwrap().is_sleeping);
+        assert_eq!(s.sleep_inactive(0), 0);
+        assert!(s.tab(&ids[1]).unwrap().wants_webview());
+    }
+
+    #[test]
+    fn both_visible_panes_survive_archiving_and_are_recent_when_left() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 2);
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        s.tab_mut(&ids[1]).unwrap().last_active_at = Some(now_ms() - 48 * 3_600_000);
+        assert_eq!(s.archive_sweep(), 0);
+        s.activate_space("space-work");
+        assert_eq!(s.archive_sweep(), 0);
+        s.sleep_inactive(0);
+        s.activate_space("space-study");
+        assert!(ids.iter().all(|id| s.tab(id).unwrap().wants_webview()));
+    }
+
+    #[test]
+    fn background_splits_restore_lazily_as_a_pair() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 3);
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        s.set_split_ratio(&ids[0], 0.65);
+        s.activate_tab(&ids[2]);
+        s.save();
+        let mut r = Store::load(s.data_dir.clone());
+        r.prune_splits();
+        assert!(ids[..2].iter().all(|id| !r.tab(id).unwrap().wants_webview()));
+        r.activate_tab(&ids[1]);
+        assert_eq!(r.split_of(&ids[1]).map(|sp| sp.ratio), Some(0.65));
+        assert!(ids[..2].iter().all(|id| r.tab(id).unwrap().wants_webview()));
+    }
+
+    #[test]
+    fn duplicates_and_context_menu_links_stay_private() {
+        let mut s = store();
+        let tab = s.create_private_tab(Some("https://private.example/".into()));
+        let copy = s.duplicate_tab(&tab.id, None).unwrap();
+        let link = s.create_tab(Some("https://private.example/link".into()), None, false, Some(&tab.id));
+        assert!(link.private);
+        assert_eq!(s.active_tab_id.as_ref(), Some(&tab.id));
+        assert!(s.serialized().iter().all(|(_, bytes)| !String::from_utf8_lossy(bytes).contains(&tab.url)));
+        assert!(copy.private);
+        s.close_tab(&copy.id);
+        assert!(s.closed.is_empty());
     }
 
     #[test]

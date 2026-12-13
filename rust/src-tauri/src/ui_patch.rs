@@ -71,6 +71,11 @@ pub struct UiPatchStatus {
 }
 
 fn root() -> Option<PathBuf> {
+    // A test window also calls confirm() on mount. It must never clear
+    // the installed browser's rollback marker or apply its staged patch.
+    if cfg!(debug_assertions) {
+        return None;
+    }
     let base = std::env::var_os("LOCALAPPDATA")?;
     Some(PathBuf::from(base).join("com.serica.browser").join("ui-patch"))
 }
@@ -117,9 +122,6 @@ fn valid(dir: &Path, root: &Path) -> Option<Meta> {
 /// Runs before the app is built: picks the patch to serve (promoting a staged
 /// one), applies the safety net, and wraps the embedded assets.
 pub fn install<R: Runtime>(context: &mut tauri::Context<R>) {
-    if cfg!(debug_assertions) {
-        return;
-    }
     let Some(root) = root() else { return };
     let active = root.join("active");
     let staged = root.join("staged");
@@ -340,6 +342,12 @@ fn extract(zip: &[u8], dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn test_builds_cannot_access_the_installed_patch_directory() {
+        assert!(root().is_none());
+    }
 
     /// Checks a patch made by `build.py --ui-patch` against the real key:
     /// UI_PATCH_TEST=release/ui-patch cargo test --lib ui_patch

@@ -6,6 +6,7 @@
 //   open --TOGGLE/CLOSE--> closing --ANIMATION_END--> closed
 //   closed --HOVER_EDGE--> peeking --LEAVE--> closed
 //   peeking --TOGGLE/OPEN--> opening (pins the peek open)
+//   peeking --DRAG_START--> resizingPeek --DRAG_END--> peeking
 //   open --DRAG_START--> resizing --DRAG_END--> open
 //
 // Mid-transition events retarget (opening <-> closing): the chrome animates
@@ -13,7 +14,7 @@
 
 import { duration } from '../ui/tokens';
 
-export type SidebarPhase = 'closed' | 'opening' | 'open' | 'closing' | 'peeking' | 'resizing';
+export type SidebarPhase = 'closed' | 'opening' | 'open' | 'closing' | 'peeking' | 'resizing' | 'resizingPeek';
 export type SidebarStyle = 'full' | 'rail';
 export type SidebarSide = 'left' | 'right';
 
@@ -109,7 +110,12 @@ export const TABLE: Record<SidebarPhase, Record<SidebarEventType, Next>> = {
   },
   peeking: {
     TOGGLE: 'opening', OPEN: 'opening', CLOSE: 'closed', HOVER_EDGE: null, LEAVE: 'closed',
-    DRAG_START: null, DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
+    DRAG_START: 'resizingPeek', DRAG_MOVE: null, DRAG_END: null, SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
+    FULLSCREEN_ENTER: 'closed', WINDOW_RESIZE: null, ANIMATION_END: null, TICK: null,
+  },
+  resizingPeek: {
+    TOGGLE: null, OPEN: null, CLOSE: 'closed', HOVER_EDGE: null, LEAVE: null,
+    DRAG_START: null, DRAG_MOVE: null, DRAG_END: 'peeking', SET_STYLE: null, SET_SIDE: null, TOPBAR_CHANGED: null,
     FULLSCREEN_ENTER: 'closed', WINDOW_RESIZE: null, ANIMATION_END: null, TICK: null,
   },
   resizing: {
@@ -122,7 +128,7 @@ export const TABLE: Record<SidebarPhase, Record<SidebarEventType, Next>> = {
 export function sidebarReducer(s: SidebarState, e: SidebarEvent): SidebarState {
   if (e.type === 'SET_SIDE') {
     if (e.side === s.side) return s;
-    const settled = settledPhase(s.phase);
+    const settled = s.phase === 'resizingPeek' ? 'closed' : settledPhase(s.phase);
     return { ...s, side: e.side, phase: settled === 'resizing' ? 'open' : settled, committedWidth: s.width, since: e.now };
   }
   if (e.type === 'SET_STYLE') {
@@ -141,8 +147,9 @@ export function sidebarReducer(s: SidebarState, e: SidebarEvent): SidebarState {
     }
     return s;
   }
+  const resizing = s.phase === 'resizing' || s.phase === 'resizingPeek';
   if (e.type === 'DRAG_MOVE') {
-    if (s.phase !== 'resizing') return s;
+    if (!resizing) return s;
     const width = clampWidth(e.width);
     return width === s.width ? s : { ...s, width };
   }
@@ -150,7 +157,7 @@ export function sidebarReducer(s: SidebarState, e: SidebarEvent): SidebarState {
   if (next === null || next === s.phase) return s;
   // Leaving a resize commits the width (DRAG_END) or, if it was cut short,
   // keeps it too: the page then makes room for what the user dragged to.
-  const committedWidth = s.phase === 'resizing' ? s.width : s.committedWidth;
+  const committedWidth = resizing ? s.width : s.committedWidth;
   return { ...s, phase: next, committedWidth, since: e.now };
 }
 

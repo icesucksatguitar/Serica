@@ -434,33 +434,41 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
             await window.serica?.freezeViewport?.(false).catch(() => null);
             setFrozenImage(null);
           } else if (isWebPageRef.current && window.serica?.captureViewport) {
-            const ready = takePrewarmed();
-            let img: string | null = ready;
+            const key = pageKey();
+            const tabId = activeTabRef.current?.id;
+            let img = takePrewarmed();
+            let decoded = !!img;
+            const pending = prewarmBusy.current;
             if (!img) {
               // Wait for a fresh capture so the snapshot matches what the user
               // was just looking at; only fall back to the cached preview if
               // capture times out, and avoid swapping mid-entrance.
-              const fresh = window.serica.captureViewport().catch(() => null);
+              // A quick click can arrive before the hover capture has decoded.
+              const fresh = pending?.key === key
+                ? pending.done.then(() => takePrewarmed())
+                : window.serica.captureViewport().catch(() => null);
               const quick = await Promise.race([fresh, sleep(450).then(() => SLOW)]);
               if (quick === SLOW) {
-                const tabId = activeTabRef.current?.id;
                 const cached = tabId ? await window.serica.getTabPreview?.(tabId).catch(() => null) : null;
                 // Never wait long: a page that can't be captured (still
                 // loading, GPU busy) is covered without a picture rather than
                 // leaving the freeze (and every thaw queued behind it) stuck.
                 img = cached ?? ((await Promise.race([fresh, sleep(350).then(() => null)])) as string | null);
+                decoded = !cached && pending?.key === key;
                 if (cached) {
                   void fresh.then((late) => {
-                    if (late) {
-                      cachePreview(activeTabRef.current?.id, late);
+                    if (late && pageKey() === key) {
+                      cachePreview(tabId, late);
                       void decodeImage(late);
                     }
                   });
                 }
               } else {
                 img = quick as string | null;
+                decoded = pending?.key === key;
               }
             }
+            if (!wantFrozenRef.current || pageKey() !== key) continue;
             // The other pane of a split: its last capture, or a fresh one.
             const partner = partnerRef.current;
             const partnerImg = partner
@@ -470,9 +478,10 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
                 ])
               : null;
             if (img && wantFrozenRef.current) {
-              if (!ready) await decodeImage(img);
+              if (!decoded) await decodeImage(img);
               if (partnerImg) await decodeImage(partnerImg);
-              cachePreview(activeTabRef.current?.id, img);
+              if (!wantFrozenRef.current || pageKey() !== key) continue;
+              cachePreview(tabId, img);
               setFrozenImage(img);
               setFrozenPartner(partnerImg ?? null);
               await nextPaint();
@@ -959,6 +968,7 @@ const BrowserViewportImpl: React.FC<BrowserViewportProps> = ({
       {isNewTab && (
         <Homescreen
           key={homeKey.current.key}
+          covered={wantFrozen}
           tabId={activeTab.id}
           spaces={spaces}
           activeSpaceId={activeSpaceId}

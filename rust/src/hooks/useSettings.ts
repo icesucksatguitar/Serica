@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/settings';
+import { applySettingsPatch, DEFAULT_SETTINGS, normalizeSettings } from '../shared/settings';
 import type { BrowserSettings } from '../types';
 
 export interface UseSettingsResult {
@@ -85,14 +85,7 @@ export function useSettings(): UseSettingsResult {
   const updateSettings = useCallback(async (patch: Partial<BrowserSettings>) => {
     // Optimistic local update & cache write; the main process re-normalizes and broadcasts the saved result.
     setSettings((prev) => {
-      const mergedPatch: Partial<BrowserSettings> = { ...patch };
-      if (patch.spaceThemes && typeof patch.spaceThemes === 'object' && !Array.isArray(patch.spaceThemes)) {
-        mergedPatch.spaceThemes = {
-          ...(prev.spaceThemes || {}),
-          ...patch.spaceThemes,
-        };
-      }
-      const next = normalizeSettings({ ...prev, ...mergedPatch });
+      const next = applySettingsPatch(prev, patch);
       writeCachedSettings(next);
       return next;
     });

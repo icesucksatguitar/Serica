@@ -76,10 +76,10 @@ pub struct AssistantView {
 /// (a trimmed tab repaints from scratch, a frozen one wakes its scripts);
 /// memory grows linearly with the tabs used recently, and Memory saver
 /// still frees tabs unused for longer.
-const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(20);
+const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(8);
 const SUSPEND_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// The same steps while system memory runs low (`LOW_MEMORY_LOAD`% in use).
-const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(8);
+const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(3);
 const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 const LOW_MEMORY_LOAD: u32 = 75;
 /// With Memory saver off, hidden tabs are only wound down above this load.
@@ -781,13 +781,8 @@ impl TabHost {
                 let target = url.to_string();
                 let id2 = id.clone();
                 a.mutate(move |s| {
-                    // A private page's links stay private.
-                    if s.tab(&id2).is_some_and(|t| t.private) {
-                        s.create_private_tab(Some(target));
-                        return;
-                    }
-                    let space = s.tab(&id2).map(|t| t.space_id.clone());
-                    s.create_tab(Some(target), space, true, Some(&id2));
+                    let Some(opener) = s.tab(&id2) else { return };
+                    s.create_tab(Some(target), Some(opener.space_id.clone()), true, Some(&id2));
                 });
                 NewWindowResponse::Deny
             });
@@ -952,6 +947,7 @@ impl TabHost {
         // until the UI's crossfade ends (finish_tab_switch), so the switch
         // never shows a blank page.
         let incoming_painted = active.as_ref().and_then(|id| host.views.get(id)).is_some_and(|v| v.shown || v.hidden_at.is_some());
+        let split_changed = host.split != split;
         host.split = split.clone();
 
         let split_siblings = split.as_ref().is_some_and(|sp| {
@@ -1008,8 +1004,12 @@ impl TabHost {
             let is_held = held_id.as_deref() == Some(id.as_str());
             let should_show = visible && on_screen(id) && !is_held;
             if should_show {
-                if let Some(b) = pane(id) {
-                    Self::place_page(&v.webview, b);
+                // set_bounds handles viewport and radius changes. A title,
+                // favicon or audio update doesn't need another window region.
+                if !v.shown || split_changed {
+                    if let Some(b) = pane(id) {
+                        Self::place_page(&v.webview, b);
+                    }
                 }
                 if !v.shown {
                     let was_held = focus_pending_id.as_deref() == Some(id.as_str());
@@ -1053,16 +1053,18 @@ impl TabHost {
                 Self::pip_on_leave(app, id.clone(), v.webview.clone());
             }
             if !should_show && v.shown {
-                // Snapshot the page we're leaving for hover previews.
-                if previous.as_ref() == Some(id) {
-                    previews_to_capture.push((id.clone(), v.webview.clone()));
+                // Loading and scrolling already refresh the preview. Only
+                // capture here if we left before the first one was taken.
+                if previous.as_ref() == Some(id) && !app.previews.contains(id) {
+                    previews_to_capture.push(id.clone());
                 }
                 let _ = v.webview.hide();
                 v.shown = false;
-                v.hidden_at = Some(std::time::Instant::now());
+                let hidden_at = std::time::Instant::now();
+                v.hidden_at = Some(hidden_at);
                 // Trimmed after a short delay, not now: trimming right away
                 // made quick switching back and forth slow.
-                to_suspend.push(id.clone());
+                to_suspend.push((id.clone(), hidden_at));
             }
         }
         // Switched to a tab without a page on screen (new tab page, or a page
@@ -1106,8 +1108,8 @@ impl TabHost {
             }
         }
         #[cfg(windows)]
-        for id in to_suspend {
-            Self::schedule_suspend(app, id);
+        for (id, hidden_at) in to_suspend {
+            Self::schedule_suspend(app, id, hidden_at);
         }
         #[cfg(not(windows))]
         let _ = to_suspend;
@@ -1117,12 +1119,14 @@ impl TabHost {
             // while the incoming page paints made switches stutter. A page
             // that is back on screen by then is not captured.
             let app = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(350));
-                for (id, wv) in previews_to_capture {
-                    if app.host.lock().views.get(&id).is_none_or(|v| v.shown) {
-                        continue;
-                    }
+            tauri::async_runtime::spawn(async move {
+                let delay = std::time::Duration::from_millis(350);
+                tokio::time::sleep(delay).await;
+                for id in previews_to_capture {
+                    if app.previews.contains(&id) { continue; }
+                    let Some(wv) = app.host.lock().views.get(&id)
+                        .filter(|v| !v.shown && !v.detached && v.hidden_at.is_some_and(|t| t.elapsed() >= delay))
+                        .map(|v| v.webview.clone()) else { continue };
                     let app = app.clone();
                     crate::webview_win::capture(&wv, move |img| {
                         if let Some(img) = img {
@@ -1232,13 +1236,16 @@ impl TabHost {
     /// Showing the tab again in between cancels both. Neither returns the
     /// GPU process's memory (measured): only sleeping the tab does that.
     #[cfg(windows)]
-    fn schedule_suspend(app: &Shared, id: String) {
+    fn schedule_suspend(app: &Shared, id: String, hidden_at: std::time::Instant) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            // The view, if it is still hidden and has been for at least `after`.
-            let still_hidden = |after: std::time::Duration| -> Option<Webview> {
+            // A return visit invalidates this timer even if the tab is hidden again.
+            let still_hidden = || -> Option<Webview> {
                 let protect = {
                     let s = app.store.lock();
+                    if !s.settings.zen_sleep_enabled && !crate::app::memory_load_percent().is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
+                        return None;
+                    }
                     s.tab(&id).is_none_or(|t| {
                         t.has_active_media
                             || t.private
@@ -1252,29 +1259,33 @@ impl TabHost {
                 let host = app.host.lock();
                 host.views
                     .get(&id)
-                    .filter(|v| !v.shown && !v.detached && v.hidden_at.is_some_and(|t| t.elapsed() >= after))
+                    .filter(|v| !v.shown && !v.detached && v.hidden_at == Some(hidden_at))
                     .map(|v| v.webview.clone())
             };
             let load = crate::app::memory_load_percent();
             // Memory saver off: tabs stay fully live (switching back is
             // instant) unless memory is about to run out.
-            let cfg = app.settings();
-            if !cfg.zen_sleep_enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
+            let (enabled, minutes) = {
+                let s = app.store.lock();
+                (s.settings.zen_sleep_enabled, s.settings.tab_sleep_minutes)
+            };
+            if !enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
                 return;
             }
             let low = load.is_some_and(|l| l >= LOW_MEMORY_LOAD);
             let trim_after = if low { TRIM_AFTER_LOW } else { TRIM_AFTER };
-            let configured_suspend = std::time::Duration::from_secs(u64::from(cfg.tab_sleep_minutes) * 30)
+            let configured_suspend = std::time::Duration::from_secs(u64::from(minutes) * 30)
                 .clamp(std::time::Duration::from_secs(90), SUSPEND_AFTER);
             let suspend_after = if low { SUSPEND_AFTER_LOW } else { configured_suspend };
             let slack = std::time::Duration::from_millis(500);
             tokio::time::sleep(trim_after + slack).await;
-            let Some(wv) = still_hidden(trim_after) else { return };
+            let Some(wv) = still_hidden() else { return };
             crate::webview_win::set_background(&wv, true);
+            drop(wv);
             if suspend_after > trim_after {
                 tokio::time::sleep(suspend_after - trim_after).await;
             }
-            if let Some(wv) = still_hidden(suspend_after) {
+            if let Some(wv) = still_hidden() {
                 crate::webview_win::try_suspend(&wv);
             }
         });

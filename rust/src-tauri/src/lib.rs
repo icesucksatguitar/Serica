@@ -46,19 +46,35 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 /// Moves an existing Neutrino profile (tabs, settings, logins, and the UI's
 /// localStorage) to the Serica folders once, before any webview is created.
 #[cfg(windows)]
-fn migrate_legacy_data() {
-    for var in ["APPDATA", "LOCALAPPDATA"] {
-        let Some(base) = std::env::var_os(var).map(std::path::PathBuf::from) else { continue };
-        let old = base.join("com.neutrino.browser");
-        let new = base.join("com.serica.browser");
-        if !old.is_dir() || new.exists() {
-            continue;
-        }
-        match std::fs::rename(&old, &new) {
-            Ok(()) => tracing::info!("migrated {} to {}", old.display(), new.display()),
-            Err(e) => tracing::warn!("could not migrate {}: {e}", old.display()),
-        }
+fn migrate_legacy_data(base: &std::path::Path, identifier: &str) {
+    // An isolated test copy must leave the installed browser's folders alone.
+    if identifier != "com.serica.browser" {
+        return;
     }
+    let old = base.join("com.neutrino.browser");
+    let new = base.join(identifier);
+    if !old.is_dir() || new.exists() {
+        return;
+    }
+    match std::fs::rename(&old, &new) {
+        Ok(()) => tracing::info!("migrated {} to {}", old.display(), new.display()),
+        Err(e) => tracing::warn!("could not migrate {}: {e}", old.display()),
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn only_the_installed_browser_migrates_legacy_data() {
+    let base = std::env::temp_dir().join(format!("serica-migration-{}", uuid::Uuid::new_v4()));
+    let old = base.join("com.neutrino.browser");
+    let new = base.join("com.serica.browser");
+    std::fs::create_dir_all(&old).unwrap();
+    migrate_legacy_data(&base, "com.serica.browser.test");
+    assert!(old.is_dir() && !new.exists());
+    migrate_legacy_data(&base, "com.serica.browser");
+    assert!(new.is_dir() && !old.exists());
+    std::fs::remove_dir(new).unwrap();
+    std::fs::remove_dir(base).unwrap();
 }
 
 pub fn run() {
@@ -66,8 +82,6 @@ pub fn run() {
         .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with(tracing_subscriber::fmt::layer())
         .try_init();
-    #[cfg(windows)]
-    migrate_legacy_data();
     // A second launch (a link opened from another app while Serica is the
     // default browser) holds the foreground right the launching app gave it.
     // Windows only lets the running instance raise its window if this process
@@ -80,6 +94,12 @@ pub fn run() {
 
     // Serve a downloaded UI fix (see ui_patch.rs) instead of the built-in UI.
     let mut context = tauri::generate_context!();
+    #[cfg(windows)]
+    for var in ["APPDATA", "LOCALAPPDATA"] {
+        if let Some(base) = std::env::var_os(var) {
+            migrate_legacy_data(std::path::Path::new(&base), &context.config().identifier);
+        }
+    }
     ui_patch::install(&mut context);
 
     // Apply startup engine flags (hardware acceleration, smooth scrolling) before any WebView2 initializes.

@@ -34,19 +34,21 @@
   user-select: none;
 }
 .home-title .silk-word {
-  transform: translateY(14px);
+  transform: translateY(6px);
+  filter: none;
+  animation-duration: var(--dur-slow);
 }
 .home-title .home-name {
-  animation-delay: 0.18s;
+  animation-delay: 50ms;
 }
 .home-root .silk-draw {
-  animation-duration: 2.4s;
-  animation-delay: 0.5s;
+  animation-duration: 480ms;
+  animation-delay: 0s;
 }
-/* Only faded, never disabled: typing works from the first moment. */
+/* The field is ready on the first frame, including during the entrance. */
 .home-late {
   opacity: 0;
-  animation: home-late 0.8s var(--ease-fade) 1.9s forwards;
+  animation: home-late var(--dur-base) var(--ease-out) forwards;
 }
 @keyframes home-late {
   to { opacity: 1; }
@@ -57,6 +59,10 @@
 .home-root.is-still .home-late {
   animation: none;
   opacity: 1;
+}
+/* Keep the animation clock running so clearing the query won't replay the fade. */
+.home-search:has(input:not(:placeholder-shown)) {
+  opacity: 1 !important;
 }
 
 .home-search {

@@ -1575,8 +1575,8 @@ pub fn finish_page_menu(app: &Shared, id: u64, command: Option<i32>, custom: Opt
     if let Some((url, foreground)) = custom.and_then(|i| menu.custom.get(i).cloned()) {
         let tab_id = menu.tab_id;
         app.mutate(move |s| {
-            let space = s.tab(&tab_id).map(|t| t.space_id.clone());
-            s.create_tab(Some(url), space, foreground, Some(&tab_id));
+            let Some(opener) = s.tab(&tab_id) else { return };
+            s.create_tab(Some(url), Some(opener.space_id.clone()), foreground, Some(&tab_id));
         });
     }
 }

@@ -27,6 +27,8 @@ pub type Shared = Arc<App>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
+    /// A user action such as selecting a tab. Flush the current batch now.
+    Interaction,
     /// Tab/space state changed: broadcast and reconcile webviews.
     State,
     /// Settings changed: broadcast and reconfigure services.
@@ -320,7 +322,7 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
 impl App {
     /// Whether PDFs are shown dark: the setting is on and the UI is dark.
     pub fn pdf_dark_global(&self) -> bool {
-        self.settings().pdf_dark_mode && self.ui_dark.load(std::sync::atomic::Ordering::Relaxed)
+        self.store.lock().settings.pdf_dark_mode && self.ui_dark.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Whether this tab's PDF is shown dark (the global state, unless the
@@ -439,6 +441,7 @@ impl App {
     /// saves with a short debounce.
     fn sync_loop(self: Arc<Self>, rx: mpsc::Receiver<Notice>) {
         let mut dirty_since: Option<Instant> = None;
+        let mut preload_mode = self.store.lock().settings.preload_mode.clone();
         // Blocked-request counters reach the UI at most this often. Ad-heavy
         // pages block hundreds of requests while loading; each used to cost a
         // full state broadcast, a webview reconcile and a save to disk.
@@ -453,15 +456,23 @@ impl App {
             };
             let (mut state, mut settings, mut history, mut quit) = (false, false, false, false);
             let mut take = |n: Notice| match n {
-                Notice::State => state = true,
+                Notice::State | Notice::Interaction => state = true,
                 Notice::Settings => settings = true,
                 Notice::History => history = true,
                 Notice::Blocked => blocked_pending = true,
                 Notice::Quit => quit = true,
             };
-            if let Some(n) = first {
+            if let Some(mut n) = first {
+                // Batch bursts of page events, but never make an interaction
+                // wait for the next frame (even if a batch is in progress).
+                let deadline = Instant::now() + Duration::from_millis(16);
                 take(n);
-                std::thread::sleep(Duration::from_millis(16));
+                while !matches!(n, Notice::Interaction | Notice::Quit) {
+                    let Some(left) = deadline.checked_duration_since(Instant::now()) else { break };
+                    let Ok(next) = rx.recv_timeout(left) else { break };
+                    n = next;
+                    take(n);
+                }
                 while let Ok(n) = rx.try_recv() {
                     take(n);
                 }
@@ -472,7 +483,10 @@ impl App {
                 self.refresh_pdf_dark();
                 self.reduce_motion.store(s.reduce_motion, std::sync::atomic::Ordering::Relaxed);
                 TabHost::sync_cookie_policy(&self, s.block_third_party_cookies);
-                TabHost::sync_preload_mode(&self, &s.preload_mode);
+                if preload_mode != s.preload_mode {
+                    TabHost::sync_preload_mode(&self, &s.preload_mode);
+                    preload_mode.clone_from(&s.preload_mode);
+                }
                 ui_emit(&self.handle, "serica:settings-updated", s);
                 crate::mcp_http::sync(&self);
             }
@@ -562,7 +576,7 @@ impl App {
             partner_of_active.as_deref() == Some(tab_id) && s.activate_tab(tab_id)
         };
         if changed {
-            self.notify(Notice::State);
+            self.notify(Notice::Interaction);
         }
     }
 
@@ -577,7 +591,7 @@ impl App {
     /// Mutates the store and schedules a broadcast. Keep `f` free of webview calls.
     pub fn mutate<T>(&self, f: impl FnOnce(&mut Store) -> T) -> T {
         let out = f(&mut self.store.lock());
-        self.notify(Notice::State);
+        self.notify(Notice::Interaction);
         out
     }
 

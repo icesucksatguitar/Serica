@@ -10,10 +10,6 @@ import { prewarmPageUnderlay } from '../hooks/useViewportOverlay';
  */
 import { prewarmSettingsPage } from './BrowserViewport';
 
-const warmAsk = () => {
-  prewarmPageUnderlay();
-  void window.serica?.assistantPrewarm?.().catch(() => null);
-};
 const warmSettings = () => {
   prewarmPageUnderlay();
   prewarmSettingsPage();
@@ -26,7 +22,7 @@ export const TopBarActions: React.FC<{ onAsk: () => void; onSettings: () => void
   showSettings = true,
 }) => (
   <>
-    <button type="button" className={`minimal-pill-btn topbar-ask${askOpen ? ' active' : ''}`} onPointerEnter={warmAsk} onClick={onAsk} title="Ask about this page (Ctrl+Shift+A)" aria-pressed={askOpen}>
+    <button type="button" className={`minimal-pill-btn topbar-ask${askOpen ? ' active' : ''}`} onPointerEnter={prewarmPageUnderlay} onClick={onAsk} title="Ask about this page (Ctrl+Shift+A)" aria-pressed={askOpen}>
       <MessageCircle size={14} strokeWidth={2} aria-hidden="true" />
       <span>Ask</span>
     </button>

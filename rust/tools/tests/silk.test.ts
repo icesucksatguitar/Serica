@@ -1,7 +1,7 @@
 // The silk thread's geometry and the new tab's search rows.
 // Run: node tools/tests/run.mjs
 import assert from 'node:assert/strict';
-import { homeY, loopThread, noteAt, progressThread, silkStars, threadDistance, toPath, underlineThread } from '../../src/shared/silk';
+import { homeY, loopThread, noteAt, progressThread, silkEase, silkStars, threadDistance, toPath, underlineThread } from '../../src/shared/silk';
 import { homeSuggestions, siteToPin } from '../../src/utils/homeSearch';
 import type { TabState } from '../../src/types';
 
@@ -10,6 +10,14 @@ const test = (name: string, fn: () => void) => {
   console.log('ok -', name);
 };
 const still = { t: 3, cx: 640, cy: -999, inf: 0 };
+
+test('the thread follows the pointer at the same speed after missed or idle frames', () => {
+  for (const rate of [0.12, 0.08, 0.14]) {
+    assert.equal(silkEase(rate, 0), 0);
+    assert.ok(Math.abs(silkEase(rate, 1000 / 60) - rate) < 1e-10);
+    assert.ok(Math.abs(silkEase(rate, 1000 / 30) - (rate + (1 - rate) * rate)) < 1e-10);
+  }
+});
 
 test('stars are the same every time and inside the design', () => {
   const a = silkStars(60, 0.1, 0.35);

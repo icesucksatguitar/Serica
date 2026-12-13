@@ -23,7 +23,7 @@ import {
   matchesShortcut,
   normalizeCombo,
 } from '../../src/shared/shortcuts';
-import { ACCENT_PRESETS, migrateSpacePalettes, normalizeSettings, textScaleToPx } from '../../src/shared/settings';
+import { ACCENT_PRESETS, applySettingsPatch, migrateSpacePalettes, normalizeSettings, textScaleToPx } from '../../src/shared/settings';
 import { SPACE_THEME_PRESETS } from '../../src/shared/spaceTheme';
 
 let passed = 0;
@@ -229,6 +229,9 @@ test('§5 migration: space palettes become space backgrounds, light/dark becomes
   assert.equal(m.spaceBackgrounds.red.mode, 'gradient');
   assert.equal(m.spaceBackgrounds.red.gradient.stops.length, 3);
   assert.equal(m.spaceBackgrounds.kept.solid, '#123456', 'an existing background is kept');
+  const optimistic = applySettingsPatch(normalizeSettings(raw), { ...m, spaceThemes: {}, customThemePresets: [] });
+  assert.equal(migrateSpacePalettes(optimistic, 'red', true), null, 'the migration must stop before the backend replies');
+  assert.equal(optimistic.spaceBackgrounds.red.mode, 'gradient');
   assert.equal(migrateSpacePalettes({ spaceThemes: {} }, 'red', true), null);
   assert.equal(migrateSpacePalettes({ themeMode: 'dark', spaceThemes: { red: coloured } }, 'red', true)!.themeMode, 'dark', 'a saved global mode wins');
   // Normalising no longer invents palettes for the default spaces (which would re-run the migration).

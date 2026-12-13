@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {
   TABLE,
+  SIDEBAR_MAX,
   WATCHDOG_MS,
   TRANSITIONAL,
   initialSidebar,
@@ -76,6 +77,26 @@ test('peek then pin opens; peek then leave closes', () => {
   assert.equal(sidebarReducer(s, { type: 'LEAVE', now: 1 }).phase, 'closed');
   s = sidebarReducer(s, { type: 'TOGGLE', now: 1 });
   assert.equal(s.phase, 'opening');
+});
+
+test('dragging the peeking sidebar keeps it visible without pinning it or resizing the page', () => {
+  for (const side of ['left', 'right'] as const) {
+    let s = sb('peeking', { side });
+    const page = computeLayout(base({ sidebar: s })).content;
+    s = sidebarReducer(s, { type: 'DRAG_START', now: 0 });
+    s = sidebarReducer(s, { type: 'LEAVE', now: 1 });
+    s = sidebarReducer(s, { type: 'DRAG_MOVE', width: 400, now: 2 });
+    const layout = computeLayout(base({ sidebar: s }));
+    assert.equal(layout.sidebar?.w, 400);
+    assert.deepEqual(layout.content, page);
+    assert.equal(layout.contentFrozen, true);
+    assert.equal(s.committedWidth, 260);
+    assert.equal(persisted(base({ sidebar: s })).sidebarOpen, false);
+    s = sidebarReducer(s, { type: 'DRAG_END', now: 3 });
+    assert.equal(s.phase, 'peeking');
+    assert.equal(s.committedWidth, 400);
+    assert.equal(sidebarReducer(s, { type: 'LEAVE', now: 4 }).phase, 'closed');
+  }
 });
 
 test('resizing clamps, and commits the width only when it ends', () => {
@@ -300,14 +321,17 @@ test('10,000 random sequences keep every invariant and always settle', () => {
   }
 });
 
-test('the new tab keeps its place whatever the sidebar does, and clear of it on either side', () => {
-  for (const side of ['left', 'right'] as const)
-    for (const width of [200, 240, 420]) {
+test('the new tab stays put through drags and committed resizes on either side', () => {
+  for (const side of ['left', 'right'] as const) {
+    const initial = homeInsets(base({ sidebar: sb('closed', { side }) }));
+    for (const width of [200, 240, 260, 420, SIDEBAR_MAX]) {
       const at = (phase: SidebarPhase, style: SidebarState['style']) => base({ sidebar: sb(phase, { side, width, committedWidth: width, style }) });
       const open = homeInsets(at('open', 'full'));
       assert.ok(open[side] >= width, `${side} ${width}`);
+      assert.deepEqual(open, initial);
       for (const phase of Object.keys(TABLE) as SidebarPhase[]) for (const style of ['full', 'rail'] as const) assert.deepEqual(homeInsets(at(phase, style)), open);
     }
+  }
 });
 
 console.log(`\n${passed} passed`);

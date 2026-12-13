@@ -894,6 +894,11 @@ function normalizeShieldWhitelist(raw: unknown): string[] {
   return Array.from(seen).sort();
 }
 
+/** Match BrowserSettings::apply_patch. Clearing a map replaces all its old entries. */
+export function applySettingsPatch(prev: BrowserSettings, patch: Partial<BrowserSettings>): BrowserSettings {
+  return normalizeSettings({ ...prev, ...patch });
+}
+
 /** Fills missing or invalid fields with defaults, keeps unknown keys. Idempotent. */
 export function normalizeSettings(raw: unknown): BrowserSettings {
   const source: Record<string, unknown> =

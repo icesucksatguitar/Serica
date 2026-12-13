@@ -663,7 +663,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
 
   // An open context menu keeps an auto-hidden sidebar visible.
   // An active drag keeps it visible too.
-  const isOverOrActive = overSidebar || isMenuOrDragOpen || autoHideRevealed || guideOpen;
+  const isOverOrActive = overSidebar || isResizing || isMenuOrDragOpen || autoHideRevealed || guideOpen;
   const visible = sidebarVisibility(autoHide, pointerX, isOverOrActive);
   // Layout comes from the store (src/layout): open, the sidebar docks
   // beside the page; the pointer at the edge peeks it over a frozen snapshot
@@ -677,9 +677,10 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // interface layer (ui_layer.rs) the page stays live beside it; otherwise
   // the page is frozen meanwhile.
   const live = liveChrome();
-  useViewportOverlay(Boolean(livePage) && !live && autoHide && (phase === 'peeking' || phase === 'resizing'));
+  const peeking = phase === 'peeking' || phase === 'resizingPeek';
+  useViewportOverlay(Boolean(livePage) && !live && autoHide && (peeking || phase === 'resizing'));
   const pageCovered = useViewportCovered();
-  const shown = !autoHide || (phase !== 'closed' && phase !== 'closing' && (phase !== 'peeking' || !livePage || live || pageCovered));
+  const shown = !autoHide || (phase !== 'closed' && phase !== 'closing' && (!peeking || !livePage || live || pageCovered));
   const webpage = Boolean(onWebpage ?? livePage);
   // The slide (a CSS transform) has finished: the machine settles, and a
   // closed sidebar gives its room back to the page.

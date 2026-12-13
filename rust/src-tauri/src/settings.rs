@@ -226,7 +226,7 @@ impl BrowserSettings {
         let typed: &[(&str, fn(&Value) -> bool)] = &[
             ("adblockEnabled", Value::is_boolean),
             ("zenSleepEnabled", Value::is_boolean),
-            ("tabSleepMinutes", Value::is_u64),
+            ("tabSleepMinutes", |v| v.as_u64().is_some_and(|n| n <= u32::MAX as u64)),
             ("searchEngine", Value::is_string),
             ("reducedEffectsMode", Value::is_string),
             ("spaceThemes", Value::is_object),
@@ -244,7 +244,7 @@ impl BrowserSettings {
             ("blockThirdPartyCookies", Value::is_boolean),
             ("clearCookiesOnExit", Value::is_boolean),
             ("cookieKeepSites", Value::is_array),
-            ("mcpServerPort", Value::is_u64),
+            ("mcpServerPort", |v| v.as_u64().is_some_and(|n| n <= u16::MAX as u64)),
             ("reduceMotion", Value::is_boolean),
             ("neverSleepSites", Value::is_array),
             ("hardwareAcceleration", Value::is_boolean),
@@ -274,12 +274,16 @@ impl BrowserSettings {
                 obj.remove(*key);
             }
         }
-        for key in ["shieldWhitelist", "cookieKeepSites", "pinnedExtensions"] {
-            if let Some(Value::Array(list)) = obj.get(key) {
-                if list.iter().any(|v| !v.is_string()) {
-                    obj.remove(key);
-                }
+        for key in ["shieldWhitelist", "cookieKeepSites", "pinnedExtensions", "neverSleepSites"] {
+            if let Some(Value::Array(list)) = obj.get_mut(key) {
+                list.retain(Value::is_string);
             }
+        }
+        if let Some(Value::Object(zoom)) = obj.get_mut("siteZoom") {
+            zoom.retain(|_, v| v.is_number());
+        }
+        if let Some(Value::Object(shortcuts)) = obj.get_mut("customShortcuts") {
+            shortcuts.retain(|_, v| v.is_string());
         }
         // Site permissions: keep only well-formed `origin -> kind -> allow|block`
         // entries, so one bad entry can't make the whole file fall back.
@@ -562,6 +566,32 @@ mod tests {
         s.apply_patch(&json!({ "textScale": 13.0 / 16.0 }));
         assert_eq!(s.text_scale * 16.0, 13.0);
         assert!(s.extra.get("textScale").is_none());
+    }
+
+    #[test]
+    fn malformed_entries_leave_setup_and_space_looks_intact() {
+        for bad in [
+            json!({ "siteZoom": { "example.org": "large" } }),
+            json!({ "customShortcuts": { "new-tab": null } }),
+            json!({ "neverSleepSites": [42] }),
+            json!({ "tabSleepMinutes": 4294967296_u64 }),
+            json!({ "mcpServerPort": 65536 }),
+        ] {
+            let mut s = BrowserSettings::from_value(json!({
+                "setupVersion": 3, "spaceLooks": { "a": { "accentPreset": "sage" } }
+            }));
+            s.apply_patch(&bad);
+            assert_eq!(s.extra.get("setupVersion"), Some(&json!(3)), "{bad}");
+            assert_eq!(s.extra["spaceLooks"]["a"]["accentPreset"], "sage");
+        }
+        let s = BrowserSettings::from_value(json!({
+            "siteZoom": { "bad.org": null, "example.org": 1.25 },
+            "customShortcuts": { "new-tab": null, "close-tab": "Ctrl+W" },
+            "neverSleepSites": [42, "example.org"]
+        }));
+        assert_eq!(s.site_zoom["example.org"], 1.25);
+        assert_eq!(s.custom_shortcuts["close-tab"], "Ctrl+W");
+        assert_eq!(s.never_sleep_sites, ["example.org"]);
     }
 
     #[test]

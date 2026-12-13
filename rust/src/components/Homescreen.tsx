@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import type { HistoryEntry, Space, TabState } from '../types';
 import { dayPart } from '../shared/greetings';
 import type { SearchEngineId } from '../shared/settings';
-import { DESIGN_H, DESIGN_W, SILK_FRAME, homePath, homeY, silkNow } from '../shared/silk';
+import { DESIGN_H, DESIGN_W, SILK_FRAME, homePath, homeY, silkEase, silkNow } from '../shared/silk';
 import { homeSuggestions, siteToPin, type HomeSuggestion } from '../utils/homeSearch';
 import type { SidebarItemRef } from '../utils/sidebarModel';
 import { SafeBoundary } from './SafeBoundary';
@@ -15,6 +15,7 @@ const SolarBackdrop = lazy(() => import('../solar/SolarBackdrop'));
 
 export interface HomescreenProps {
   tabId: string;
+  covered?: boolean;
   spaces: Space[];
   /** The space whose planet the new tab orbits. */
   activeSpaceId?: string;
@@ -69,6 +70,7 @@ const MAX_BEADS = 10;
  */
 export const Homescreen: React.FC<HomescreenProps> = ({
   tabId,
+  covered = false,
   spaces,
   activeSpaceId,
   insetLeft,
@@ -106,12 +108,20 @@ export const Homescreen: React.FC<HomescreenProps> = ({
   const [query, setQuery] = useState('');
   /** The "+" turns the search field into "pin a site" until Enter or Escape. */
   const [pinning, setPinning] = useState(false);
-  const searching = useRef(false);
-  searching.current = query !== '' || pinning;
+  const isSearching = query !== '' || pinning;
+  const searching = useRef(isSearching);
+  searching.current = isSearching;
+  const pauseThread = useRef(covered);
+  pauseThread.current = covered;
+  const wakeThread = useRef<() => void>();
+  useEffect(() => wakeThread.current?.(), [covered, isSearching]);
   const [picked, setPicked] = useState(0);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
 
   useEffect(() => {
+    // Pending new-tab IDs are replaced as soon as the backend replies.
+    const live = new Set(tabs.map((t) => t.id));
+    for (const id of entered) if (!live.has(id)) entered.delete(id);
     entered.add(tabId);
   }, [tabId]);
   useEffect(() => {
@@ -170,6 +180,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     const root = boxRef.current!;
     const s = { t: 0, cx: 640, cy: -999, inf: 0 };
     const pointer = { x: 640, y: -999, inside: false };
+    let pendingMove: PointerEvent | null = null;
     // Without motion the line simply lies flat, so the beads are always lined up.
     let flat = still ? 1 : 0;
     let last = 0;
@@ -179,33 +190,51 @@ export const Homescreen: React.FC<HomescreenProps> = ({
       for (const el of beadsRef.current?.children ?? []) (el as HTMLElement).style.translate = `0 ${homeY(Number((el as HTMLElement).dataset.x), s, flat).toFixed(1)}px`;
     };
     const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      if (now - last < SILK_FRAME) return;
-      s.t += Math.min(0.05, (now - last) / 1000);
-      last = now;
-      s.cx += (pointer.x - s.cx) * 0.12;
-      s.cy += (pointer.y - s.cy) * 0.12;
-      s.inf += ((pointer.inside ? 1 : 0) - s.inf) * 0.08;
+      if (pauseThread.current) return;
+      if (pendingMove) {
+        const r = stageRef.current!.getBoundingClientRect();
+        pointer.x = ((pendingMove.clientX - r.left) * DESIGN_W) / r.width;
+        pointer.y = ((pendingMove.clientY - r.top) * DESIGN_H) / r.height;
+        pointer.inside = true;
+        pendingMove = null;
+      }
       const aiming = pointer.inside && pointer.x > 720 && pointer.x < 1240 && Math.abs(pointer.y - 512) < 80;
-      flat += ((aiming || searching.current ? 1 : 0) - flat) * 0.14;
+      const target = aiming || searching.current ? 1 : 0;
+      const following = pointer.inside && (Math.abs(pointer.x - s.cx) > 1 || Math.abs(pointer.y - s.cy) > 1);
+      const moving = following || Math.abs(Number(pointer.inside) - s.inf) > 0.01 || Math.abs(target - flat) > 0.001;
+      // At rest the wave moves less than half a design pixel in 1/30 s.
+      // Keep interactive motion at full speed and ease by elapsed time.
+      const dt = Math.min(50, now - last);
+      if (dt < (moving ? SILK_FRAME : 31)) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      s.t += dt / 1000;
+      last = now;
+      const follow = silkEase(0.12, dt);
+      s.cx += (pointer.x - s.cx) * follow;
+      s.cy += (pointer.y - s.cy) * follow;
+      s.inf += (Number(pointer.inside) - s.inf) * silkEase(0.08, dt);
+      flat += (target - flat) * silkEase(0.14, dt);
+      if (searching.current && flat > 0.999) flat = 1;
       paint();
+      if (!searching.current || flat < 1) raf = requestAnimationFrame(tick);
     };
     // It only moves while someone can be looking at it: shown, in the focused window.
     const run = () => {
       cancelAnimationFrame(raf);
       last = performance.now();
-      if (!still && !document.hidden && document.hasFocus()) raf = requestAnimationFrame(tick);
+      if (!still && !pauseThread.current && !document.hidden && document.hasFocus()) raf = requestAnimationFrame(tick);
     };
     const onMove = (e: PointerEvent) => {
-      const r = stageRef.current!.getBoundingClientRect();
-      pointer.x = ((e.clientX - r.left) * DESIGN_W) / r.width;
-      pointer.y = ((e.clientY - r.top) * DESIGN_H) / r.height;
-      pointer.inside = true;
+      pendingMove = e;
     };
     const onLeave = () => {
+      pendingMove = null;
       pointer.inside = false;
     };
     paint();
+    wakeThread.current = run;
     run();
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerleave', onLeave);
@@ -213,6 +242,7 @@ export const Homescreen: React.FC<HomescreenProps> = ({
     window.addEventListener('blur', run);
     document.addEventListener('visibilitychange', run);
     return () => {
+      wakeThread.current = undefined;
       cancelAnimationFrame(raf);
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerleave', onLeave);

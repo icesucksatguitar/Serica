@@ -44,6 +44,10 @@ impl Previews {
         url(tab_id, ver)
     }
 
+    pub fn contains(&self, tab_id: &str) -> bool {
+        self.map.lock().contains_key(tab_id)
+    }
+
     /// URL of the latest capture of `tab_id`.
     pub fn url(&self, tab_id: &str) -> Option<String> {
         self.map.lock().get(tab_id).map(|(v, _)| url(tab_id, *v))

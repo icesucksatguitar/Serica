@@ -14,8 +14,13 @@ export interface SilkInput {
 
 export const DESIGN_W = 1280;
 export const DESIGN_H = 800;
-/** ms: the threads draw at about 60 fps on faster screens too; their easing is per frame. */
+/** Minimum time between interactive thread frames, in ms. */
 export const SILK_FRAME = 14;
+
+/** Fraction of the remaining distance to travel in dt ms, given the fraction at 60 Hz. */
+export function silkEase(fraction: number, dt: number): number {
+  return 1 - (1 - fraction) ** (dt * 60 / 1000);
+}
 
 /** The clock the greetings read. Dev builds only: `localStorage.serica_dev_hour` ("0" to "23") forces the hour. */
 export function silkNow(): Date {
