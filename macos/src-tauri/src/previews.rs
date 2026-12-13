@@ -11,6 +11,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+const MAX_PREVIEWS: usize = 16;
+/// And at most this many bytes in all (full-window JPEGs run 150 KB-1 MB):
+/// the oldest go first, the newest always stays.
+const MAX_BYTES: usize = 8 * 1024 * 1024;
+
 #[derive(Default)]
 pub struct Previews {
     /// Tab id -> (version, JPEG bytes). Its own small lock: the protocol
@@ -24,11 +29,24 @@ fn url(tab_id: &str, ver: u64) -> String {
 }
 
 impl Previews {
-    /// Stores a capture of `tab_id`; returns its URL.
+    /// Stores a capture of `tab_id` and evicts the oldest past `MAX_PREVIEWS`
+    /// entries or `MAX_BYTES` in all.
     pub fn put(&self, tab_id: &str, jpeg: Vec<u8>) -> String {
         let ver = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
-        self.map.lock().insert(tab_id.to_string(), (ver, Arc::new(jpeg)));
+        let mut map = self.map.lock();
+        map.insert(tab_id.to_string(), (ver, Arc::new(jpeg)));
+        let total = |m: &HashMap<String, (u64, Arc<Vec<u8>>)>| m.values().map(|(_, b)| b.len()).sum::<usize>();
+        while map.len() > MAX_PREVIEWS || (map.len() > 1 && total(&map) > MAX_BYTES) {
+            let Some(oldest) = map.iter().min_by_key(|(_, (v, _))| *v).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            map.remove(&oldest);
+        }
         url(tab_id, ver)
+    }
+
+    pub fn contains(&self, tab_id: &str) -> bool {
+        self.map.lock().contains_key(tab_id)
     }
 
     /// URL of the latest capture of `tab_id`.

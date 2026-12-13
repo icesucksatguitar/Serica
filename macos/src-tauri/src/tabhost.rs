@@ -16,7 +16,7 @@ use crate::model::is_internal_url;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{LogicalPosition, LogicalSize, Manager, Webview, WebviewBuilder, WebviewUrl};
 
 static LABEL_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -61,6 +61,17 @@ pub struct TabView {
     pub detached: bool,
 }
 
+pub struct AssistantView {
+    pub webview: Webview,
+    pub bounds: Bounds,
+    pub profile: String,
+    pub shown: bool,
+    pub want_shown: bool,
+    pub target_host: Option<String>,
+    pub loaded: bool,
+    pub seq: u64,
+}
+
 /// An extension's own page (`webkit-extension://`).
 pub(crate) fn is_extension_page(url: &str) -> bool {
     url.starts_with("webkit-extension:")
@@ -74,8 +85,8 @@ pub(crate) fn is_extension_page(url: &str) -> bool {
 const TRIM_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 const SUSPEND_AFTER: std::time::Duration = std::time::Duration::from_secs(20 * 60);
 /// The same steps while system memory runs low (`LOW_MEMORY_LOAD`% in use).
-const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(30);
-const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+const TRIM_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(3);
+const SUSPEND_AFTER_LOW: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 const LOW_MEMORY_LOAD: u32 = 75;
 /// With Memory saver off, hidden tabs are only suspended above this load.
 const CRITICAL_MEMORY_LOAD: u32 = 90;
@@ -152,6 +163,44 @@ pub const PIP_EXIT_JS: &str = r#"(() => {
   return true;
 })()"#;
 
+/// Keeps the page's own Media Session handlers (play, pause, next/previous
+/// track) where the sidebar's media controls can call them (`__sericaMS`).
+/// Every frame: players are often embedded from another site.
+pub const MEDIA_SESSION_SCRIPT: &str = r#"(() => {
+  const ms = navigator.mediaSession;
+  if (!ms || window.__sericaMS) return;
+  const handlers = {};
+  Object.defineProperty(window, '__sericaMS', { value: handlers });
+  const set = ms.setActionHandler.bind(ms);
+  ms.setActionHandler = (action, fn) => {
+    handlers[action] = fn || undefined;
+    return set(action, fn);
+  };
+})()"#;
+
+/// Calls the page's Media Session handler for `action` (inside a
+/// `media_action_js` body); `fallback` runs when there is none or it throws.
+fn session_or(action: &str, fallback: &str) -> String {
+    format!("{{ const f = window.__sericaMS && window.__sericaMS['{action}']; let done = false; if (f) {{ try {{ f({{ action: '{action}' }}); done = true; }} catch (e) {{}} }} if (!done) {{ {fallback} }} }}")
+}
+
+/// Script for a media control action, or None for an unknown action.
+/// Play and pause go through the page's Media Session handlers when it set
+/// them (its player then keeps its own state), else the element itself.
+pub fn media_control_js(action: &str, value: Option<f64>) -> Option<String> {
+    Some(match (action, value) {
+        ("play", _) => media_action_js(&session_or("play", "m.play();")),
+        ("pause", _) => media_action_js(&session_or("pause", "m.pause();")),
+        ("toggle", _) => media_action_js(&format!("if (m.paused) {} else {}", session_or("play", "m.play();"), session_or("pause", "m.pause();"))),
+        // No next track without the page's own handler: false lets other frames try.
+        ("next", _) => media_action_js("const f = window.__sericaMS && window.__sericaMS.nexttrack; if (!f) return false; f({ action: 'nexttrack' });"),
+        ("previous", _) => media_action_js(&session_or("previoustrack", "m.currentTime = 0;")),
+        ("seek", Some(v)) if v.is_finite() => media_action_js(&format!("m.currentTime = {};", v.max(0.0))),
+        ("volume", Some(v)) if v.is_finite() => media_action_js(&format!("m.muted = false; m.volume = {};", v.clamp(0.0, 1.0))),
+        _ => return None,
+    })
+}
+
 /// The playing (or last played) media element's state for the mini player
 /// bar, or null when this document has none.
 pub fn media_state_js() -> String {
@@ -161,11 +210,19 @@ pub fn media_state_js() -> String {
   const els = __sericaMedia();
   const m = els.find((e) => !e.paused && !e.ended) || els.find((e) => e.currentTime > 0) || null;
   if (!m) return null;
+  // What the page says is playing (Media Session), for the sidebar's media section.
+  const __sericaMeta = () => {{
+    const md = navigator.mediaSession && navigator.mediaSession.metadata;
+    const art = md && md.artwork && md.artwork.length ? String(md.artwork[md.artwork.length - 1].src || '') : '';
+    const h = window.__sericaMS || {{}};
+    return {{ title: (md && md.title) || '', artist: (md && md.artist) || '', artwork: /^(https?|data):/i.test(art) ? art.slice(0, 4096) : '',
+             hasNext: !!h.nexttrack, hasPrevious: !!h.previoustrack }};
+  }};
   const d = m.duration;
   const live = d === Infinity || isNaN(d);
   return {{ hasVideo: m.tagName === 'VIDEO', isPlaying: !m.paused && !m.ended, currentTime: m.currentTime || 0,
            duration: live ? 0 : (d || 0), volume: m.muted ? 0 : (m.volume ?? 1), tabTitle: (window.top === window ? document.title : '') || 'Media',
-           inPip: !!document.pictureInPictureElement || m.webkitPresentationMode === 'picture-in-picture' }};
+           inPip: !!document.pictureInPictureElement || m.webkitPresentationMode === 'picture-in-picture', ...__sericaMeta() }};
 }})()"#
     )
 }
@@ -236,10 +293,15 @@ pub struct TabHost {
     pub active: Option<String>,
     /// The split on screen (the active tab's), if any.
     pub split: Option<crate::model::Split>,
-    pub assistant: Option<(Webview, Bounds)>,
+    pub assistant: Option<AssistantView>,
+    assistant_creating: bool,
     /// Last page of each assistant (by host), so switching assistants or
     /// closing the panel returns to the same chat instead of its home page.
     assistant_last: HashMap<String, url::Url>,
+    /// Incoming tab held hidden while the UI crossfades the outgoing snapshot.
+    switch_holding: Option<String>,
+    switch_focus_pending: Option<String>,
+    switch_hold_seq: u64,
     data_root: PathBuf,
     proxy_port: Option<u16>,
     /// Network setup the current page webviews were created with:
@@ -261,6 +323,81 @@ pub struct TabHost {
     /// and swipe input, so the sidebar could not swipe again until clicked.
     /// The UI hands focus to the page (`focus_page`) once the sidebar closes.
     pub keep_ui_focus: bool,
+}
+
+/// Hover preconnect and optional Speculation Rules prefetch controlled by `settings.preloadMode`.
+pub const PRELOAD_SCRIPT: &str = r#"(() => {
+  if (window.top !== window || window.__sericaPreloadInstalled) return;
+  Object.defineProperty(window, '__sericaPreloadInstalled', { value: true });
+  let mode = 'hover';
+  let timer = 0;
+  let specAdded = false;
+  const seen = new Set();
+  const warmOrigin = (href) => {
+    if (mode === 'off') return;
+    let url;
+    try { url = new URL(href, location.href); } catch { return; }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin === location.origin) return;
+    if (seen.has(url.origin)) return;
+    if (seen.size >= 24) {
+      const oldest = seen.values().next().value;
+      if (oldest) seen.delete(oldest);
+    }
+    seen.add(url.origin);
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    const dns = document.createElement('link');
+    dns.rel = 'dns-prefetch';
+    dns.href = url.origin;
+    const pre = document.createElement('link');
+    pre.rel = 'preconnect';
+    pre.href = url.origin;
+    pre.crossOrigin = 'anonymous';
+    head.append(dns, pre);
+  };
+  const maybeSpeculate = () => {
+    if (mode !== 'aggressive' || specAdded) return;
+    if (!HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules')) return;
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    specAdded = true;
+    try {
+      const s = document.createElement('script');
+      s.type = 'speculationrules';
+      s.textContent = JSON.stringify({
+        prefetch: [{ source: 'document', where: { href_matches: 'https://*/*' }, eagerness: 'moderate' }],
+      });
+      head.appendChild(s);
+    } catch {}
+  };
+  document.addEventListener('pointerover', (e) => {
+    if (mode === 'off') return;
+    const target = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!target) return;
+    const href = target.getAttribute('href');
+    if (!href) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => warmOrigin(href), mode === 'aggressive' ? 20 : 65);
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerout', () => { clearTimeout(timer); }, { passive: true, capture: true });
+  Object.defineProperty(window, '__sericaSetPreloadMode', {
+    value: (next) => {
+      mode = (next === 'off' || next === 'aggressive') ? next : 'hover';
+      if (mode === 'off') clearTimeout(timer);
+      if (mode === 'aggressive') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', maybeSpeculate, { once: true });
+        else maybeSpeculate();
+      }
+    },
+  });
+})();"#;
+
+pub fn preload_set_js(mode: &str) -> String {
+    let m = match mode {
+        "off" | "aggressive" => mode,
+        _ => "hover",
+    };
+    format!("window.__sericaSetPreloadMode?.({m:?});")
 }
 
 /// A tab webview ready to be built (see `TabHost::prepare`).
@@ -286,7 +423,11 @@ impl TabHost {
             active: None,
             split: None,
             assistant: None,
+            assistant_creating: false,
             assistant_last: HashMap::new(),
+            switch_holding: None,
+            switch_focus_pending: None,
+            switch_hold_seq: 0,
             data_root,
             proxy_port,
             net,
@@ -324,7 +465,7 @@ impl TabHost {
             // space swipe took focus from the sidebar (and with it the
             // touchpad), so the next swipe went to the page.
             .focused(false)
-            .background_color(tauri::webview::Color(255, 255, 255, 255))
+            .background_color(app.page_background())
             .devtools(true);
         if let Some(tab_id) = tab_id {
             let (a, id) = (app.clone(), tab_id.to_string());
@@ -336,13 +477,8 @@ impl TabHost {
                 let target = url.to_string();
                 let id2 = id.clone();
                 a.mutate(move |s| {
-                    // A private page's links stay private.
-                    if s.tab(&id2).is_some_and(|t| t.private) {
-                        s.create_private_tab(Some(target));
-                        return;
-                    }
-                    let space = s.tab(&id2).map(|t| t.space_id.clone());
-                    s.create_tab(Some(target), space, true, Some(&id2));
+                    let Some(opener) = s.tab(&id2) else { return };
+                    s.create_tab(Some(target), Some(opener.space_id.clone()), true, Some(&id2));
                 });
                 NewWindowResponse::Deny
             });
@@ -404,6 +540,12 @@ impl TabHost {
     fn close_view(wv: &Webview) {
         crate::webview_mac::detach(wv);
         let _ = wv.close();
+    }
+
+    /// `apply_bounds` for a page inside the main window, with its rounded corners.
+    fn place_page(wv: &Webview, b: Bounds) {
+        Self::apply_bounds(wv, b);
+        crate::webview_mac::round_page(wv, true);
     }
 
     /// Brings native webviews in line with the store.
@@ -485,7 +627,34 @@ impl TabHost {
         let mut focus_page: Option<Webview> = None;
         let active_shown_before = active.as_ref().and_then(|id| host.views.get(id)).is_some_and(|v| v.shown);
         let fullscreen = host.html_fullscreen;
+        // A page that has painted before (shown now, or hidden since) comes
+        // back at once on a switch; only a page that never painted is held
+        // until the UI's crossfade ends (finish_tab_switch), so the switch
+        // never shows a blank page.
+        let incoming_painted = active.as_ref().and_then(|id| host.views.get(id)).is_some_and(|v| v.shown || v.hidden_at.is_some());
+        let split_changed = host.split != split;
         host.split = split.clone();
+
+        let split_siblings = split.as_ref().is_some_and(|sp| {
+            previous.as_deref().is_some_and(|p| sp.has(p)) && active.as_deref().is_some_and(|a| sp.has(a))
+        });
+        let incoming_is_web = active.as_deref().and_then(|id| wants.get(id)).is_some_and(|w| w.live && !is_internal_url(&w.url));
+        let mut spawn_switch_timeout: Option<u64> = None;
+        if visible && previous.is_some() && previous != active {
+            if incoming_is_web && !split_siblings && !active_shown_before && !incoming_painted && !app.reduce_motion() {
+                host.switch_holding = active.clone();
+                host.switch_focus_pending = active.clone();
+                host.switch_hold_seq += 1;
+                spawn_switch_timeout = Some(host.switch_hold_seq);
+            } else {
+                host.switch_holding = None;
+                host.switch_focus_pending = None;
+                host.switch_hold_seq += 1;
+            }
+        } else if !visible {
+            host.switch_holding = None;
+            host.switch_hold_seq += 1;
+        }
         let pane = |id: &str| -> Option<Bounds> {
             let b = bounds?;
             Some(match &split {
@@ -508,30 +677,34 @@ impl TabHost {
                 }
             }
         }
+        // Pass 1: show incoming views before hiding outgoing views so tab switches
+        // never expose the underlying empty stage for a split second.
+        let held_id = host.switch_holding.clone();
+        let focus_pending_id = host.switch_focus_pending.clone();
+        let mut focus_resumed_id: Option<String> = None;
         for (id, v) in host.views.iter_mut() {
             if v.detached {
                 continue;
             }
-            let should_show = visible && on_screen(id);
-            // Leaving a playing video for another tab: keep watching it in a
-            // mini player (also when the page was under a dialog at the time,
-            // e.g. switching from the command bar). Not when UI only covers
-            // the page for a moment: the tab is still the one in use.
-            // Not gated on the tab's audio flag: a muted or silent video never
-            // sets it, which made the mini player appear only some of the time.
-            // The script itself looks for a playing video.
-            if auto_pip && previous.as_ref() == Some(id) && active.as_ref() != Some(id) && !should_show {
-                Self::pip_on_leave(app, id.clone(), v.webview.clone());
-            }
+            let is_held = held_id.as_deref() == Some(id.as_str());
+            let should_show = visible && on_screen(id) && !is_held;
             if should_show {
-                if let (Some(b), false) = (pane(id), fullscreen) {
-                    Self::apply_bounds(&v.webview, b);
+                // set_bounds handles viewport and radius changes. A title,
+                // favicon or audio update doesn't need another window region.
+                if (!v.shown || split_changed) && !fullscreen {
+                    if let Some(b) = pane(id) {
+                        Self::place_page(&v.webview, b);
+                    }
                 }
                 if !v.shown {
+                    let was_held = focus_pending_id.as_deref() == Some(id.as_str());
+                    if was_held {
+                        focus_resumed_id = Some(id.clone());
+                    }
                     // Not when the page only comes back from under UI that
                     // covered it (menus, previews): moving focus then blurs the
                     // UI, which closes the auto-hide sidebar.
-                    if (previous.as_ref() != Some(id) || v.hidden_at.is_none()) && active.as_ref() == Some(id) {
+                    if (previous.as_ref() != Some(id) || v.hidden_at.is_none() || was_held) && active.as_ref() == Some(id) {
                         focus_page = Some(v.webview.clone());
                     }
                     crate::webview_mac::set_suspended(&v.webview, false);
@@ -542,15 +715,37 @@ impl TabHost {
                     // Returning to a tab brings its mini-player video back into the page.
                     crate::webview_mac::media_eval(&v.webview, id.clone(), PIP_EXIT_JS.to_string(), false, |_| {});
                 }
-            } else if v.shown {
-                // Snapshot the page we're leaving for hover previews.
-                if previous.as_ref() == Some(id) {
-                    previews_to_capture.push((id.clone(), v.webview.clone()));
+            }
+        }
+        if focus_resumed_id.is_some() {
+            host.switch_focus_pending = None;
+        }
+        // Pass 2: move a playing video to the mini player, snapshot the leaving tab, and hide outgoing views.
+        for (id, v) in host.views.iter_mut() {
+            if v.detached {
+                continue;
+            }
+            let should_show = visible && on_screen(id);
+            if auto_pip
+                && previous.as_ref() == Some(id)
+                && active.as_ref() != Some(id)
+                && !should_show
+            {
+                Self::pip_on_leave(app, id.clone(), v.webview.clone());
+            }
+            if !should_show && v.shown {
+                // Loading and scrolling already refresh the preview. Only
+                // capture here if we left before the first one was taken.
+                if previous.as_ref() == Some(id) && !app.previews.contains(id) {
+                    previews_to_capture.push(id.clone());
                 }
                 let _ = v.webview.hide();
                 v.shown = false;
-                v.hidden_at = Some(std::time::Instant::now());
-                to_suspend.push(id.clone());
+                let hidden_at = std::time::Instant::now();
+                v.hidden_at = Some(hidden_at);
+                // Trimmed after a short delay, not now: trimming right away
+                // made quick switching back and forth slow.
+                to_suspend.push((id.clone(), hidden_at));
             }
         }
         // Switched to a tab without a page on screen (new tab page, or a page
@@ -564,6 +759,24 @@ impl TabHost {
         }
         Self::sync_clip_pages(&host, text_scale);
         drop(host);
+        if let Some(seq) = spawn_switch_timeout {
+            let app2 = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(260)).await;
+                let release = {
+                    let mut h = app2.host.lock();
+                    if h.switch_hold_seq == seq && h.switch_holding.is_some() {
+                        h.switch_holding = None;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if release {
+                    let _ = tauri::async_runtime::spawn_blocking(move || Self::reconcile(&app2)).await;
+                }
+            });
+        }
         if !windows_to_close.is_empty() {
             crate::detached::page_gone(app, windows_to_close);
         }
@@ -574,14 +787,29 @@ impl TabHost {
                 let _ = main.set_focus();
             }
         }
-        for id in to_suspend {
-            Self::schedule_suspend(app, id);
+        for (id, hidden_at) in to_suspend {
+            Self::schedule_suspend(app, id, hidden_at);
         }
-        for (id, wv) in previews_to_capture {
+        if !previews_to_capture.is_empty() {
+            // Off the switch's critical path: encoding a full-window JPEG
+            // while the incoming page paints made switches stutter. A page
+            // that is back on screen by then is not captured.
             let app = app.clone();
-            crate::webview_mac::capture(&wv, move |img| {
-                if let Some(img) = img {
-                    app.previews.put(&id, img);
+            tauri::async_runtime::spawn(async move {
+                let delay = std::time::Duration::from_millis(350);
+                tokio::time::sleep(delay).await;
+                for id in previews_to_capture {
+                    if app.previews.contains(&id) { continue; }
+                    let Some(wv) = app.host.lock().views.get(&id)
+                        .filter(|v| !v.shown && !v.detached && v.hidden_at.is_some_and(|t| t.elapsed() >= delay))
+                        .map(|v| v.webview.clone()) else { continue };
+                    let app = app.clone();
+                    crate::webview_mac::capture(&wv, move |img| {
+                        if let Some(img) = img {
+                            let url = app.previews.put(&id, img);
+                            crate::app::ui_emit(&app.handle, "serica:preview-updated", serde_json::json!({ "tabId": id, "url": url }));
+                        }
+                    });
                 }
             });
         }
@@ -672,36 +900,54 @@ impl TabHost {
     /// (music, calls). WebKit already throttles hidden pages' timers and
     /// painting; suspending stops their scripts until the tab is shown
     /// again. Showing the tab in between cancels it.
-    fn schedule_suspend(app: &Shared, id: String) {
+    fn schedule_suspend(app: &Shared, id: String, hidden_at: std::time::Instant) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            // The view, if it is still hidden and has been for at least `after`.
-            let still_hidden = |after: std::time::Duration| -> Option<Webview> {
-                let media = app.store.lock().tab(&id).map(|t| t.has_active_media).unwrap_or(true);
-                if media {
+            // A return visit invalidates this timer even if the tab is hidden again.
+            let still_hidden = || -> Option<Webview> {
+                let protect = {
+                    let s = app.store.lock();
+                    if !s.settings.zen_sleep_enabled && !crate::app::memory_load_percent().is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
+                        return None;
+                    }
+                    s.tab(&id).is_none_or(|t| {
+                        t.has_active_media
+                            || t.private
+                            || t.section() == crate::model::Section::Pinned
+                            || crate::settings::url_matches_sites(&t.url, &s.settings.never_sleep_sites)
+                    })
+                };
+                if protect {
                     return None;
                 }
                 let host = app.host.lock();
                 host.views
                     .get(&id)
-                    .filter(|v| !v.shown && !v.detached && v.hidden_at.is_some_and(|t| t.elapsed() >= after))
+                    .filter(|v| !v.shown && !v.detached && v.hidden_at == Some(hidden_at))
                     .map(|v| v.webview.clone())
             };
             let load = crate::app::memory_load_percent();
             // Memory saver off: tabs stay fully live (switching back is
             // instant) unless memory is about to run out.
-            if !app.settings().zen_sleep_enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
+            let (enabled, minutes) = {
+                let s = app.store.lock();
+                (s.settings.zen_sleep_enabled, s.settings.tab_sleep_minutes)
+            };
+            if !enabled && !load.is_some_and(|l| l >= CRITICAL_MEMORY_LOAD) {
                 return;
             }
             let low = load.is_some_and(|l| l >= LOW_MEMORY_LOAD);
-            let (trim_after, suspend_after) = if low { (TRIM_AFTER_LOW, SUSPEND_AFTER_LOW) } else { (TRIM_AFTER, SUSPEND_AFTER) };
+            let trim_after = if low { TRIM_AFTER_LOW } else { TRIM_AFTER };
+            let configured_suspend = std::time::Duration::from_secs(u64::from(minutes) * 30)
+                .clamp(std::time::Duration::from_secs(90), SUSPEND_AFTER);
+            let suspend_after = if low { SUSPEND_AFTER_LOW } else { configured_suspend };
             let slack = std::time::Duration::from_millis(500);
             tokio::time::sleep(trim_after + slack).await;
-            if still_hidden(trim_after).is_none() {
+            if still_hidden().is_none() {
                 return;
             }
-            tokio::time::sleep(suspend_after - trim_after).await;
-            if let Some(wv) = still_hidden(suspend_after) {
+            tokio::time::sleep(suspend_after.saturating_sub(trim_after)).await;
+            if let Some(wv) = still_hidden() {
                 crate::webview_mac::set_suspended(&wv, true);
             }
         });
@@ -754,12 +1000,11 @@ impl TabHost {
                     Some(sp) if sp.has(id) => pane_bounds(b, sp.ratio, &sp.left == id, z),
                     _ => b,
                 };
-                Self::apply_bounds(&v.webview, r);
+                Self::place_page(&v.webview, r);
             }
         }
+        Self::sync_clip_pages(&host, z);
         drop(host);
-        // Hole positions are relative to the page, which just moved.
-        Self::apply_clips(app);
         if first {
             Self::reconcile(app);
         }
@@ -781,7 +1026,7 @@ impl TabHost {
                     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
                     if !app.host.lock().html_fullscreen {
                         for wv in &views {
-                            Self::apply_bounds(wv, b);
+                            Self::place_page(wv, b);
                         }
                     }
                 });
@@ -796,7 +1041,7 @@ impl TabHost {
         let pages = host
             .views
             .iter()
-            .filter(|(_, v)| v.shown)
+            .filter(|(_, v)| v.shown && !v.detached)
             .map(|(id, v)| {
                 let r = match &host.split {
                     Some(sp) if sp.has(id) => pane_bounds(b, sp.ratio, &sp.left == id, z),
@@ -804,6 +1049,8 @@ impl TabHost {
                 };
                 (v.webview.label().to_string(), (r.x, r.y))
             })
+            // Menus and panels open over the assistant's page too.
+            .chain(host.assistant.iter().filter(|a| a.want_shown).map(|a| (a.webview.label().to_string(), (a.bounds.x, a.bounds.y))))
             .collect();
         host.clipper.set_pages(pages, z)
     }
@@ -848,8 +1095,8 @@ impl TabHost {
             for (_, v) in host.views.drain() {
                 Self::close_view(&v.webview);
             }
-            if let Some((wv, _)) = host.assistant.take() {
-                Self::close_view(&wv);
+            if let Some(a) = host.assistant.take() {
+                Self::close_view(&a.webview);
             }
         }
         crate::webview_mac::set_cookie_policy(&app.handle, block);
@@ -872,8 +1119,8 @@ impl TabHost {
             for (_, v) in host.views.drain() {
                 Self::close_view(&v.webview);
             }
-            if let Some((wv, _)) = host.assistant.take() {
-                Self::close_view(&wv);
+            if let Some(a) = host.assistant.take() {
+                Self::close_view(&a.webview);
             }
             host.net_options().proxy_port
         };
@@ -897,10 +1144,51 @@ impl TabHost {
             let app2 = app.clone();
             crate::webview_mac::capture(&wv, move |img| {
                 if let Some(img) = img {
-                    app2.previews.put(&tab_id, img);
+                    let url = app2.previews.put(&tab_id, img);
+                    crate::app::ui_emit(&app2.handle, "serica:preview-updated", serde_json::json!({ "tabId": tab_id, "url": url }));
                 }
             });
         });
+    }
+
+    /// Captures the tab immediately if it is currently visible on screen.
+    pub fn capture_if_shown(app: &Shared, tab_id: &str) {
+        let wv = {
+            let host = app.host.lock();
+            match host.views.get(tab_id) {
+                Some(v) if host.visible && v.shown => v.webview.clone(),
+                _ => return,
+            }
+        };
+        let app2 = app.clone();
+        let id = tab_id.to_string();
+        crate::webview_mac::capture(&wv, move |img| {
+            if let Some(img) = img {
+                let url = app2.previews.put(&id, img);
+                crate::app::ui_emit(&app2.handle, "serica:preview-updated", serde_json::json!({ "tabId": id, "url": url }));
+            }
+        });
+    }
+
+    /// Ends the tab-switch hold once the UI crossfade finishes, revealing the
+    /// incoming tab's native webview.
+    pub fn finish_tab_switch(app: &Shared) {
+        let changed = {
+            let mut host = app.host.lock();
+            host.switch_hold_seq += 1;
+            host.switch_holding.take().is_some()
+        };
+        if changed {
+            Self::reconcile(app);
+        }
+    }
+
+    /// Updates preload policy across already-open page webviews cleanly without reloading.
+    pub fn sync_preload_mode(app: &Shared, mode: &str) {
+        let js = preload_set_js(mode);
+        for (_, v) in app.host.lock().views.iter() {
+            crate::webview_mac::eval_serica(&v.webview, js.clone());
+        }
     }
 
     /// Applies the dark-PDF setting to every open page (no-op on non-PDFs).
@@ -952,12 +1240,78 @@ impl TabHost {
         for (_, v) in host.views.drain() {
             Self::close_view(&v.webview);
         }
-        if let Some((wv, _)) = host.assistant.take() {
-            Self::close_view(&wv);
+        if let Some(a) = host.assistant.take() {
+            Self::close_view(&a.webview);
         }
     }
 
     // ------------------------------------------------------------- assistant
+
+    fn build_assistant(app: &Shared, target: url::Url, profile: &str) -> Result<Webview, String> {
+        let window = app.handle.get_window("main").ok_or("no window")?;
+        let net = app.host.lock().net_options();
+        let label = format!("assistant-{}", LABEL_SEQ.fetch_add(1, Ordering::Relaxed));
+        let config = crate::webview_mac::configuration(app, profile, false, net, crate::webview_mac::Kind::Assistant).ok_or("no main thread")?;
+        let app_load = app.clone();
+        let builder = Self::builder(app, label, target, config, None).on_page_load(move |_wv, payload| {
+            if !matches!(payload.event(), PageLoadEvent::Finished) || payload.url().as_str() == "about:blank" {
+                return;
+            }
+            let mut host = app_load.host.lock();
+            if let Some(a) = host.assistant.as_mut() {
+                if a.target_host.is_some() {
+                    a.loaded = true;
+                    if a.want_shown && !a.shown {
+                        Self::place_page(&a.webview, a.bounds);
+                        let _ = a.webview.show();
+                        a.shown = true;
+                        crate::app::ui_emit(&app_load.handle, "serica:assistant-ready", true);
+                    }
+                }
+            }
+        });
+        // Never hold the host lock across `add_child`.
+        let wv = window
+            .add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(440.0, 640.0))
+            .map_err(|e| e.to_string())?;
+        let _ = wv.hide();
+        crate::webview_mac::attach(app, "assistant", profile, &wv, None, crate::webview_mac::Kind::Assistant, false);
+        crate::clip_mac::register(&wv);
+        Ok(wv)
+    }
+
+    /// Pre-creates the assistant webview hidden during idle startup so opening
+    /// the AI drawer never creates a process or view on demand.
+    pub fn assistant_prewarm(app: &Shared) -> Result<(), String> {
+        let profile = app.store.lock().active_profile_id();
+        {
+            let mut host = app.host.lock();
+            if host.assistant.is_some() || host.assistant_creating {
+                return Ok(());
+            }
+            host.assistant_creating = true;
+        }
+        let blank = url::Url::parse("about:blank").map_err(|e| e.to_string())?;
+        let built = Self::build_assistant(app, blank, &profile);
+        let mut host = app.host.lock();
+        host.assistant_creating = false;
+        let wv = built?;
+        if host.assistant.is_some() {
+            Self::close_view(&wv);
+            return Ok(());
+        }
+        host.assistant = Some(AssistantView {
+            webview: wv,
+            bounds: Bounds { x: 0.0, y: 0.0, w: 440.0, h: 640.0 },
+            profile,
+            shown: false,
+            want_shown: false,
+            target_host: None,
+            loaded: false,
+            seq: 0,
+        });
+        Ok(())
+    }
 
     pub fn assistant_open(app: &Shared, url: &str, b: Bounds) -> Result<(), String> {
         let parsed = url::Url::parse(url).map_err(|e| e.to_string())?;
@@ -965,60 +1319,123 @@ impl TabHost {
             return Err("unsupported url".into());
         }
         let profile = app.store.lock().active_profile_id();
-        // Read the open view's page outside the host lock: `url()` waits on
-        // the main thread, which may itself be waiting for that lock.
-        let open = app.host.lock().assistant.as_ref().map(|(w, _)| w.clone());
-        if let Some(wv) = open {
-            let current = wv.url().ok();
-            let mut host = app.host.lock();
-            if let Some(u) = &current {
-                host.assistant_remember(&profile, u);
+        let host_key = parsed.host_str().map(str::to_string);
+
+        // Read existing assistant metadata outside lock before calling `url()`.
+        let existing = app.host.lock().assistant.as_ref().map(|a| (a.webview.clone(), a.profile.clone()));
+        if let Some((wv, existing_profile)) = existing {
+            if existing_profile == profile {
+                let current = wv.url().ok();
+                let (already_ready, seq, nav_target) = {
+                    let mut host = app.host.lock();
+                    if let Some(u) = &current {
+                        host.assistant_remember(&profile, u);
+                    }
+                    let resume = host.assistant_resume(&profile, parsed.clone());
+                    let Some(a) = host.assistant.as_mut() else {
+                        return Ok(());
+                    };
+                    a.bounds = b;
+                    a.want_shown = true;
+                    a.seq += 1;
+                    Self::place_page(&a.webview, b);
+                    if a.target_host == host_key && a.loaded {
+                        let _ = a.webview.show();
+                        a.shown = true;
+                        (true, a.seq, None)
+                    } else {
+                        let _ = a.webview.hide();
+                        a.shown = false;
+                        a.loaded = false;
+                        a.target_host = host_key;
+                        (false, a.seq, Some(resume))
+                    }
+                };
+                Self::apply_clips(app);
+                if already_ready {
+                    crate::app::ui_emit(&app.handle, "serica:assistant-ready", true);
+                    return Ok(());
+                }
+                if let Some(target) = nav_target {
+                    crate::webview_mac::load(&wv, target.as_str());
+                }
+                Self::assistant_reveal_fallback(app, seq);
+                return Ok(());
             }
-            // Reopening the same assistant: leave its page as it is.
-            if current.as_ref().and_then(|u| u.host_str()) != parsed.host_str() {
-                let target = host.assistant_resume(&profile, parsed);
-                crate::webview_mac::load(&wv, target.as_str());
+            if let Some(old) = app.host.lock().assistant.take() {
+                Self::close_view(&old.webview);
             }
-            Self::apply_bounds(&wv, b);
-            let _ = wv.show();
-            host.assistant = Some((wv, b));
-            return Ok(());
         }
-        let window = app.handle.get_window("main").ok_or("no window")?;
-        let (target, net) = {
-            let host = app.host.lock();
-            (host.assistant_resume(&profile, parsed), host.net_options())
-        };
-        let label = format!("assistant-{}", LABEL_SEQ.fetch_add(1, Ordering::Relaxed));
-        // Never hold the host lock across `add_child` (see `TabHost::build`).
-        let config = crate::webview_mac::configuration(app, &profile, false, net, crate::webview_mac::Kind::Assistant).ok_or("no main thread")?;
+
+        let target = app.host.lock().assistant_resume(&profile, parsed);
         let blank = url::Url::parse("about:blank").map_err(|e| e.to_string())?;
-        let builder = Self::builder(app, label, blank, config, None);
-        let wv = window
-            .add_child(builder, LogicalPosition::new(b.x, b.y), LogicalSize::new(b.w.max(1.0), b.h.max(1.0)))
-            .map_err(|e| e.to_string())?;
-        crate::webview_mac::attach(app, "assistant", &profile, &wv, Some(target.to_string()), crate::webview_mac::Kind::Assistant, false);
-        if let Some((old, _)) = app.host.lock().assistant.replace((wv, b)) {
-            Self::close_view(&old);
-        }
+        let wv = Self::build_assistant(app, blank, &profile)?;
+        Self::place_page(&wv, b);
+        let seq = {
+            let mut host = app.host.lock();
+            let next_seq = 1;
+            if let Some(old) = host.assistant.replace(AssistantView {
+                webview: wv.clone(),
+                bounds: b,
+                profile,
+                shown: false,
+                want_shown: true,
+                target_host: host_key,
+                loaded: false,
+                seq: next_seq,
+            }) {
+                Self::close_view(&old.webview);
+            }
+            next_seq
+        };
+        Self::apply_clips(app);
+        crate::webview_mac::load(&wv, target.as_str());
+        Self::assistant_reveal_fallback(app, seq);
         Ok(())
+    }
+
+    /// Failsafe reveal if an assistant site takes long to finish loading.
+    fn assistant_reveal_fallback(app: &Shared, seq: u64) {
+        let app2 = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+            let mut host = app2.host.lock();
+            if let Some(a) = host.assistant.as_mut() {
+                if a.seq == seq && a.want_shown && !a.shown {
+                    Self::place_page(&a.webview, a.bounds);
+                    let _ = a.webview.show();
+                    a.shown = true;
+                    a.loaded = true;
+                    crate::app::ui_emit(&app2.handle, "serica:assistant-ready", true);
+                }
+            }
+        });
     }
 
     pub fn assistant_bounds(app: &Shared, b: Bounds) {
         let mut host = app.host.lock();
-        if let Some((wv, bounds)) = host.assistant.as_mut() {
-            *bounds = b;
-            Self::apply_bounds(wv, b);
+        if let Some(a) = host.assistant.as_mut() {
+            a.bounds = b;
+            Self::place_page(&a.webview, b);
         }
+        drop(host);
+        Self::apply_clips(app);
     }
 
     pub fn assistant_close(app: &Shared) {
-        let Some((wv, _)) = app.host.lock().assistant.take() else { return };
+        let wv = {
+            let mut host = app.host.lock();
+            let Some(a) = host.assistant.as_mut() else { return };
+            a.want_shown = false;
+            a.shown = false;
+            a.seq += 1;
+            let _ = a.webview.hide();
+            a.webview.clone()
+        };
         if let Ok(u) = wv.url() {
             let profile = app.store.lock().active_profile_id();
             app.host.lock().assistant_remember(&profile, &u);
         }
-        Self::close_view(&wv);
     }
 
     /// Notes the page an assistant is on, for `assistant_resume`.
@@ -1039,13 +1456,25 @@ impl TabHost {
     }
 
     pub fn assistant_webview(app: &Shared) -> Option<Webview> {
-        app.host.lock().assistant.as_ref().map(|(w, _)| w.clone())
+        app.host.lock().assistant.as_ref().filter(|a| a.want_shown).map(|a| a.webview.clone())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn media_controls_prefer_the_pages_session_handlers() {
+        let next = media_control_js("next", None).unwrap();
+        assert!(next.contains("nexttrack") && next.contains("return false"), "no fallback for next: other frames try");
+        let prev = media_control_js("previous", None).unwrap();
+        assert!(prev.contains("previoustrack") && prev.contains("m.currentTime = 0"));
+        let toggle = media_control_js("toggle", None).unwrap();
+        assert!(toggle.contains("'play'") && toggle.contains("m.pause();"));
+        assert!(media_control_js("seek", Some(f64::NAN)).is_none());
+        assert!(media_control_js("seek", Some(-3.0)).unwrap().contains("m.currentTime = 0;"));
+        assert!(media_control_js("bogus", None).is_none());
+    }
 
     #[test]
     fn bezier_ends_and_middle() {

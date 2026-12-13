@@ -9,21 +9,23 @@ use serde_json::{json, Value};
 fn tools() -> Value {
     let obj = |props: Value, req: &[&str]| json!({ "type": "object", "properties": props, "required": req });
     json!([
-        { "name": "browser_get_status", "description": "Summary of the browser: active space, active tab, tab count, shields state.", "inputSchema": obj(json!({}), &[]) },
-        { "name": "browser_navigate", "description": "Navigate the active tab to a URL or search query.", "inputSchema": obj(json!({ "url": { "type": "string" } }), &["url"]) },
-        { "name": "browser_list_tabs", "description": "List open tabs in the active space.", "inputSchema": obj(json!({ "allSpaces": { "type": "boolean" } }), &[]) },
-        { "name": "browser_create_tab", "description": "Open a new tab in the active space.", "inputSchema": obj(json!({ "url": { "type": "string" } }), &[]) },
-        { "name": "browser_close_tab", "description": "Close a tab by id.", "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &["tabId"]) },
-        { "name": "browser_get_adblock_stats", "description": "Shields (Brave adblock engine) statistics.", "inputSchema": obj(json!({}), &[]) },
-        { "name": "browser_zen_optimize", "description": "Put inactive tabs to sleep to free memory.", "inputSchema": obj(json!({}), &[]) },
-        { "name": "browser_media_control", "description": "Control media in a tab: play, pause, toggle, mute, unmute, seek, volume.",
+        { "name": "get_status", "description": "Summary of the browser: active space, active tab, tab count, shields state.", "inputSchema": obj(json!({}), &[]) },
+        { "name": "navigate", "description": "Navigate the active tab to a URL or search query.", "inputSchema": obj(json!({ "url": { "type": "string" } }), &["url"]) },
+        { "name": "list_tabs", "description": "List open tabs in the active space.", "inputSchema": obj(json!({ "allSpaces": { "type": "boolean" } }), &[]) },
+        { "name": "open_url", "description": "Open a URL (or search text) in a new tab in the active space; with no url, a new tab page.", "inputSchema": obj(json!({ "url": { "type": "string" } }), &[]) },
+        { "name": "close_tab", "description": "Close a tab by id.", "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &["tabId"]) },
+        { "name": "get_page_text", "description": "Read the text of a web page open in the browser: the active tab, or the tab given by id. Returns its title, URL and text (the user's selection if they selected some). Private tabs are never read.",
+          "inputSchema": obj(json!({ "tabId": { "type": "string" } }), &[]) },
+        { "name": "get_shields_stats", "description": "Serica Shields statistics.", "inputSchema": obj(json!({}), &[]) },
+        { "name": "sleep_inactive_tabs", "description": "Put inactive tabs to sleep to free memory.", "inputSchema": obj(json!({}), &[]) },
+        { "name": "media_control", "description": "Control media in a tab: play, pause, toggle, next, previous, mute, unmute, seek, volume.",
           "inputSchema": obj(json!({ "action": { "type": "string" }, "tabId": { "type": "string" }, "value": { "type": "number" } }), &["action"]) },
     ])
 }
 
 async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, String> {
     match name {
-        "browser_get_status" => {
+        "get_status" => {
             let s = app.store.lock();
             let active = s.active_tab().cloned();
             Ok(json!({
@@ -33,10 +35,10 @@ async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, Stri
                 "shieldsEnabled": s.settings.adblock_enabled,
             }))
         }
-        "browser_navigate" => {
+        "navigate" => {
             let url = args["url"].as_str().ok_or("missing url")?;
             let prefix = app.settings().search_prefix();
-            let target = normalize_input(url, prefix).ok_or("invalid url")?;
+            let target = normalize_input(url, prefix).filter(|u| is_web_url(u)).ok_or("only http(s) URLs or search text")?;
             let id = app.store.lock().active_tab_id.clone().ok_or("no active tab")?;
             app.mutate(|s| {
                 if let Some(t) = s.tab_mut(&id) {
@@ -48,7 +50,7 @@ async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, Stri
             TabHost::navigate(app, &id, &target);
             Ok(json!({ "ok": true, "tabId": id, "url": target }))
         }
-        "browser_list_tabs" => {
+        "list_tabs" => {
             let s = app.store.lock();
             let all = args["allSpaces"].as_bool().unwrap_or(false);
             let tabs: Vec<Value> = s
@@ -59,23 +61,27 @@ async fn call_tool(app: &Shared, name: &str, args: &Value) -> Result<Value, Stri
                 .collect();
             Ok(json!({ "tabs": tabs }))
         }
-        "browser_create_tab" => {
+        "open_url" => {
             let prefix = app.settings().search_prefix();
-            let url = args["url"].as_str().and_then(|u| normalize_input(u, prefix));
+            let url = match args["url"].as_str() {
+                Some(u) => Some(normalize_input(u, prefix).filter(|u| is_web_url(u)).ok_or("only http(s) URLs or search text")?),
+                None => None,
+            };
             let tab = app.mutate(|s| s.create_tab(url, None, true, None));
             Ok(json!({ "ok": true, "tab": { "id": tab.id, "url": tab.url } }))
         }
-        "browser_close_tab" => {
+        "close_tab" => {
             let id = args["tabId"].as_str().ok_or("missing tabId")?.to_string();
             let closed = app.mutate(|s| s.close_tab(&id));
             Ok(json!({ "ok": closed }))
         }
-        "browser_get_adblock_stats" => Ok(json!({ "stats": app.shields.stats(), "engine": app.shields.info.lock().clone() })),
-        "browser_zen_optimize" => {
+        "get_page_text" => crate::commands::page_text(app, args["tabId"].as_str().map(str::to_string), false).await,
+        "get_shields_stats" => Ok(json!({ "stats": app.shields.stats(), "engine": app.shields.info.lock().clone() })),
+        "sleep_inactive_tabs" => {
             let n = app.mutate(|s| s.sleep_inactive(0));
             Ok(json!({ "sleepingCount": n, "memorySavedMb": n as f64 * crate::store::MB_PER_SLEEPING_TAB }))
         }
-        "browser_media_control" => {
+        "media_control" => {
             let action = args["action"].as_str().ok_or("missing action")?.to_string();
             let tab_id = match args["tabId"].as_str() {
                 Some(t) => t.to_string(),
@@ -116,7 +122,7 @@ pub async fn dispatch(app: &Shared, msg: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "serverInfo": { "name": "serica-browser", "title": "Serica Browser", "version": env!("CARGO_PKG_VERSION") },
                 "capabilities": { "tools": { "listChanged": false } },
-                "instructions": "Controls the user's Serica browser: read status, list/open/close tabs, navigate, hibernate background tabs, control media and read ad-blocker stats. Tab ids come from browser_list_tabs."
+                "instructions": "Controls the user's Serica browser: read status, list/open/close tabs, read a page's text, navigate, hibernate background tabs, control media and read ad-blocker stats. Tab ids come from list_tabs."
             }))
         }
         "tools/list" => ok(json!({ "tools": tools() })),
@@ -146,4 +152,25 @@ pub async fn dispatch(app: &Shared, msg: &Value) -> Option<Value> {
 pub async fn handle(app: &Shared, method: &str, params: Value) -> Value {
     let msg = json!({ "jsonrpc": "2.0", "id": now_ms(), "method": method, "params": params });
     dispatch(app, &msg).await.unwrap_or(Value::Null)
+}
+
+/// The assistant may only send tabs to web pages, never file:, data: or internal pages.
+fn is_web_url(u: &str) -> bool {
+    let l = u.to_ascii_lowercase();
+    l.starts_with("http://") || l.starts_with("https://")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_names() {
+        let names: Vec<String> = tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        for n in ["list_tabs", "open_url", "get_page_text", "close_tab"] {
+            assert!(names.iter().any(|x| x == n), "{n} missing");
+        }
+        assert!(names.iter().all(|n| !n.starts_with("browser_")), "old names remain: {names:?}");
+        assert!(is_known_tool("open_url") && !is_known_tool("browser_create_tab"));
+    }
 }

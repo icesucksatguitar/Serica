@@ -94,13 +94,17 @@ pub struct Store {
     /// Tabs moved out into windows of their own: tab id to window label.
     /// Never saved: after a restart they are back in the main window.
     pub detached: std::collections::HashMap<String, String>,
+    /// Runtime per-tab navigation stack for internal <-> webpage Back/Forward history.
+    pub tab_nav: std::collections::HashMap<String, (Vec<String>, usize)>,
     pub settings: BrowserSettings,
     pub shield_stats: ShieldStats,
     pub data_dir: PathBuf,
 }
 
 pub fn default_spaces() -> Vec<Space> {
-    [("space-study", "Study", "BookOpen", "#E4E4E7"), ("space-work", "Work", "Briefcase", "#A1A1AA"), ("space-leisure", "Leisure", "Coffee", "#71717A")]
+    // One space to start with; people add their own. (The id is the first
+    // builds' and stays, so older data keeps pointing at it.)
+    [("space-study", "Personal", "Compass", "#E4E4E7")]
         .iter()
         .enumerate()
         .map(|(i, (id, name, icon, color))| Space {
@@ -178,6 +182,9 @@ fn section_of(name: &str) -> Option<Section> {
     }
 }
 
+/// Colours a new tab group takes in turn: the space colours (SpaceMenu's SPACE_COLORS).
+pub const GROUP_COLORS: [&str; 10] = ["#8B5CF6", "#3B82F6", "#06B6D4", "#10B981", "#84CC16", "#F59E0B", "#F97316", "#EF4444", "#EC4899", "#A1A1AA"];
+
 impl Store {
     pub fn load(data_dir: PathBuf) -> Self {
         let _ = std::fs::create_dir_all(&data_dir);
@@ -215,12 +222,42 @@ impl Store {
             closed: p.closed_tabs,
             splits: p.splits,
             detached: Default::default(),
+            tab_nav: Default::default(),
             settings: settings.unwrap_or_default(),
             shield_stats: p.shield_stats,
             data_dir,
         };
+        store.retire_filler_spaces();
         store.repair();
+        store.apply_startup_behavior();
+        for t in &store.tabs {
+            store.tab_nav.insert(t.id.clone(), (vec![t.url.clone()], 0));
+        }
         store
+    }
+
+    /// Once: the first builds started everyone with three placeholder spaces,
+    /// Study, Work and Leisure. Work and Leisure go if nothing was ever put in
+    /// them, and Study, still under that name, becomes Personal. A space with
+    /// anything in it is kept.
+    fn retire_filler_spaces(&mut self) {
+        if self.settings.extra.get("fillerSpacesRetired").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return;
+        }
+        let used: std::collections::HashSet<String> =
+            self.tabs.iter().map(|t| t.space_id.clone()).chain(self.folders.iter().map(|f| f.space_id.clone())).collect();
+        let filler = |s: &Space| (s.id == "space-work" && s.name == "Work") || (s.id == "space-leisure" && s.name == "Leisure");
+        let keep: Vec<Space> = self.spaces.iter().filter(|s| !(filler(s) && !used.contains(&s.id))).cloned().collect();
+        if !keep.is_empty() {
+            self.spaces = keep;
+        }
+        for s in &mut self.spaces {
+            if s.id == "space-study" && s.name == "Study" {
+                s.name = "Personal".into();
+                s.icon = "Compass".into();
+            }
+        }
+        self.settings.apply_patch(&serde_json::json!({ "fillerSpacesRetired": true }));
     }
 
     /// Restores every invariant the rest of the code relies on.
@@ -321,11 +358,81 @@ impl Store {
             favorites: self.favorites.clone(),
             folders: self.folders.clone(),
             splits: self.splits.clone(),
+            closed_tabs: self.closed.iter().rev().take(6).cloned().collect(),
             detached_tabs: self.detached.keys().cloned().collect(),
         }
     }
 
     // ------------------------------------------------------------------ lookups
+
+    /// Applies "On startup -> Open New Tab" once at boot by clearing non-pinned Today tabs,
+    /// or marks restored inactive web tabs unloaded (lazy session restore) while keeping active panes live.
+    fn apply_startup_behavior(&mut self) {
+        if self.settings.startup_behavior == "newtab" {
+            self.splits.clear();
+            self.tabs.retain(|t| t.section() == Section::Pinned);
+            for t in &mut self.tabs {
+                t.unloaded = true;
+                t.is_sleeping = false;
+            }
+            let active_space = self.active_space_id.clone();
+            let tab = self.create_tab(None, Some(active_space), true, None);
+            self.active_tab_id = Some(tab.id);
+            return;
+        }
+        let active = self.active_tab_id.clone();
+        let partner = active.as_deref().and_then(|id| self.split_partner(id));
+        for t in &mut self.tabs {
+            let keep_live = Some(&t.id) == active.as_ref()
+                || Some(&t.id) == partner.as_ref()
+                || is_internal_url(&t.url);
+            if !keep_live {
+                t.unloaded = true;
+                t.is_sleeping = false;
+            }
+        }
+    }
+
+    pub fn record_nav(&mut self, id: &str, url: &str) {
+        let entry = self.tab_nav.entry(id.to_string()).or_insert_with(|| (Vec::new(), 0));
+        let (stack, cur) = entry;
+        if stack.get(*cur).map(|s| s.as_str()) == Some(url) {
+            return;
+        }
+        if *cur + 1 < stack.len() {
+            stack.truncate(*cur + 1);
+        }
+        stack.push(url.to_string());
+        if stack.len() > 64 {
+            let drop_n = stack.len() - 64;
+            stack.drain(0..drop_n);
+        }
+        *cur = stack.len() - 1;
+    }
+
+    pub fn nav_bounds(&self, id: &str) -> (bool, bool) {
+        self.tab_nav
+            .get(id)
+            .map(|(stack, cur)| (*cur > 0, *cur + 1 < stack.len()))
+            .unwrap_or((false, false))
+    }
+
+    pub fn step_nav(&mut self, id: &str, forward: bool) -> Option<String> {
+        let (stack, cur) = self.tab_nav.get_mut(id)?;
+        let next = if forward {
+            if *cur + 1 >= stack.len() {
+                return None;
+            }
+            *cur + 1
+        } else {
+            if *cur == 0 {
+                return None;
+            }
+            *cur - 1
+        };
+        *cur = next;
+        stack.get(next).cloned()
+    }
 
     pub fn tab(&self, id: &str) -> Option<&TabState> {
         self.tabs.iter().find(|t| t.id == id)
@@ -433,6 +540,19 @@ impl Store {
 
     // ---------------------------------------------------------------- activation
 
+    fn active_partner(&self) -> Option<String> {
+        self.active_tab_id.as_deref().and_then(|id| self.split_partner(id))
+    }
+
+    /// Both panes have been in use until now, even if only one had focus.
+    fn mark_visible_used(&mut self, now: i64) {
+        for id in [self.active_tab_id.clone(), self.active_partner()].into_iter().flatten() {
+            if let Some(t) = self.tab_mut(&id) {
+                t.last_active_at = Some(now);
+            }
+        }
+    }
+
     /// Makes `id` the active tab (switching space if needed). Wakes it and
     /// reloads a closed pinned tab.
     pub fn activate_tab(&mut self, id: &str) -> bool {
@@ -444,15 +564,11 @@ impl Store {
         // as the active tab at startup and never re-activated): without this
         // it could look idle for hours and be archived right after the switch.
         let now = now_ms();
-        if let Some(prev) = self.active_tab_id.clone().filter(|p| p != id) {
-            if let Some(t) = self.tab_mut(&prev) {
-                t.last_active_at = Some(now);
-            }
-        }
+        self.mark_visible_used(now);
         let Some(tab) = self.tab_mut(id) else { return false };
         tab.is_sleeping = false;
         tab.unloaded = false;
-        tab.last_active_at = Some(now_ms());
+        tab.last_active_at = Some(now);
         let space = tab.space_id.clone();
         self.active_space_id = space;
         self.active_tab_id = Some(id.to_string());
@@ -569,7 +685,8 @@ impl Store {
         for s in splits {
             let valid = match (self.tab(&s.left), self.tab(&s.right)) {
                 (Some(a), Some(b)) => {
-                    a.id != b.id && a.space_id == b.space_id && !self.detached.contains_key(&a.id) && !self.detached.contains_key(&b.id) && !is_internal_url(&a.url) && !is_internal_url(&b.url) && !a.unloaded && !b.unloaded
+                    // Lazy session restore unloads both panes. An explicit close unpairs them in close_tab.
+                    a.id != b.id && a.space_id == b.space_id && !self.detached.contains_key(&a.id) && !self.detached.contains_key(&b.id) && !is_internal_url(&a.url) && !is_internal_url(&b.url)
                 }
                 _ => false,
             };
@@ -591,13 +708,6 @@ impl Store {
         // Like `activate_tab`: the tab being left was in use until now, or a
         // tab used only through space switches would look idle and be put to
         // sleep (then rebuilt, blank, on the way back) right after leaving it.
-        let now = now_ms();
-        if let Some(prev) = self.active_tab_id.clone() {
-            if let Some(t) = self.tab_mut(&prev) {
-                t.last_active_at = Some(now);
-            }
-        }
-        self.active_space_id = space_id.to_string();
         let order = self.visible_order(space_id);
         let best = order
             .iter()
@@ -607,13 +717,11 @@ impl Store {
             .map(|t| t.id.clone());
         match best {
             Some(id) => {
-                self.active_tab_id = Some(id.clone());
-                if let Some(t) = self.tab_mut(&id) {
-                    t.is_sleeping = false;
-                    t.last_active_at = Some(now);
-                }
+                self.activate_tab(&id);
             }
             None => {
+                self.mark_visible_used(now_ms());
+                self.active_space_id = space_id.to_string();
                 let tab = TabState::new(space_id, None);
                 let id = tab.id.clone();
                 self.place(tab, space_id, Section::Today, None);
@@ -629,6 +737,8 @@ impl Store {
     pub fn create_tab(&mut self, url: Option<String>, space_id: Option<String>, activate: bool, after: Option<&str>) -> TabState {
         let space_id = space_id.filter(|s| self.space(s).is_some()).unwrap_or_else(|| self.active_space_id.clone());
         let mut tab = TabState::new(&space_id, url);
+        // Links opened from a private page (including its context menu) stay private.
+        tab.private = after.and_then(|id| self.tab(id)).is_some_and(|t| t.private);
         // The site's remembered zoom, else the default (text size).
         tab.zoom_factor = Some(self.settings.zoom_for(&tab.url));
         let index = after.and_then(|a| {
@@ -665,14 +775,36 @@ impl Store {
         order.get(pos + 1).or_else(|| pos.checked_sub(1).and_then(|p| order.get(p))).cloned()
     }
 
+    fn recent_of(&self, closing: &str) -> Option<String> {
+        self.visible_order(&self.active_space_id)
+            .into_iter()
+            .filter(|id| id != closing && !self.detached.contains_key(id))
+            .filter_map(|id| self.tab(&id).filter(|t| !t.unloaded).map(|t| (t.last_active_at.unwrap_or(0), id)))
+            .max_by_key(|(ts, _)| *ts)
+            .map(|(_, id)| id)
+    }
+
     /// Closes a tab. A pinned tab stays in the sidebar as `unloaded`; a Today
     /// tab is removed and remembered for reopen (R12.9, R15.3).
     pub fn close_tab(&mut self, id: &str) -> bool {
         let Some(tab) = self.tab(id).cloned() else { return false };
         self.detached.remove(id);
+        self.tab_nav.remove(id);
         let was_active = self.active_tab_id.as_deref() == Some(id);
         // Closing one pane of a split leaves the other on screen.
-        let next = if was_active { self.split_partner(id).or_else(|| self.neighbor_of(id)) } else { None };
+        let next = if was_active {
+            self.split_partner(id).or_else(|| {
+                if self.settings.close_tab_focus == "recent" {
+                    self.recent_of(id).or_else(|| self.neighbor_of(id))
+                } else {
+                    self.neighbor_of(id)
+                }
+            })
+        } else {
+            None
+        };
+        // Activating the surviving pane would otherwise wake a just-closed pin.
+        self.unsplit(id);
         if tab.section() == Section::Pinned {
             if let Some(t) = self.tab_mut(id) {
                 t.unloaded = true;
@@ -704,8 +836,7 @@ impl Store {
         true
     }
 
-    pub fn reopen_closed_tab(&mut self) -> Option<TabState> {
-        let mut tab = self.closed.pop()?;
+    fn restore_closed_tab_item(&mut self, mut tab: TabState, activate: bool) -> Option<TabState> {
         if self.space(&tab.space_id).is_none() {
             tab.space_id = self.active_space_id.clone();
         }
@@ -717,9 +848,41 @@ impl Store {
         tab.unloaded = false;
         tab.folder_id = None;
         let space = tab.space_id.clone();
-        self.place(tab.clone(), &space, Section::Today, None);
-        self.activate_tab(&tab.id);
-        self.tab(&tab.id).cloned()
+        let id = tab.id.clone();
+        self.place(tab, &space, Section::Today, None);
+        if activate {
+            self.activate_tab(&id);
+        }
+        self.tab(&id).cloned()
+    }
+
+    pub fn reopen_closed_tab(&mut self) -> Option<TabState> {
+        let tab = self.closed.pop()?;
+        self.restore_closed_tab_item(tab, true)
+    }
+
+    pub fn reopen_closed_entry(&mut self, id: &str) -> Option<TabState> {
+        let idx = self.closed.iter().rposition(|t| t.id == id)?;
+        let tab = self.closed.remove(idx);
+        self.restore_closed_tab_item(tab, true)
+    }
+
+    pub fn dismiss_closed_entry(&mut self, id: &str) -> bool {
+        let len = self.closed.len();
+        self.closed.retain(|t| t.id != id);
+        self.closed.len() != len
+    }
+
+    pub fn reopen_all_closed(&mut self) -> Vec<TabState> {
+        let count = self.closed.len().min(6);
+        let mut restored = Vec::with_capacity(count);
+        for i in 0..count {
+            let Some(tab) = self.closed.pop() else { break };
+            if let Some(placed) = self.restore_closed_tab_item(tab, i + 1 == count) {
+                restored.push(placed);
+            }
+        }
+        restored
     }
 
     /// Next/previous live tab in the active space, wrapping around.
@@ -743,6 +906,7 @@ impl Store {
     pub fn duplicate_tab(&mut self, id: &str, space_id: Option<String>) -> Option<TabState> {
         if let Some(src) = self.tab(id).cloned() {
             let mut copy = TabState::new(&src.space_id, Some(src.url.clone()));
+            copy.private = src.private;
             copy.title = src.title.clone();
             copy.favicon = src.favicon.clone();
             let after = if src.section() == Section::Today { Some(src.id.as_str()) } else { None };
@@ -1012,6 +1176,45 @@ impl Store {
         true
     }
 
+    /// Tab groups: drops `dragged_id` onto `target_id`. A target already in a
+    /// group takes the tab into it; otherwise both go into a new group (a
+    /// pinned folder) with the first colour no other group of the space has.
+    pub fn group_tabs(&mut self, target_id: &str, dragged_id: &str) -> Option<FolderRecord> {
+        if target_id == dragged_id {
+            return None;
+        }
+        let target = self.tab(target_id)?.clone();
+        self.tab(dragged_id)?;
+        if let Some(fid) = target.folder_id.clone().filter(|f| self.folders.iter().any(|x| &x.id == f)) {
+            return self.move_tab_to_folder(dragged_id, Some(&fid)).then(|| self.folders.iter().find(|f| f.id == fid).cloned()).flatten();
+        }
+        let used: Vec<String> = self.folders.iter().filter(|f| f.space_id == target.space_id).filter_map(|f| f.color.clone()).collect();
+        let n = self.folders.iter().filter(|f| f.space_id == target.space_id).count();
+        let color = GROUP_COLORS.iter().find(|c| !used.iter().any(|u| u.eq_ignore_ascii_case(c))).unwrap_or(&GROUP_COLORS[n % GROUP_COLORS.len()]);
+        let id = self.create_folder(&target.space_id, "New group")?.id;
+        if let Some(f) = self.folders.iter_mut().find(|f| f.id == id) {
+            f.color = Some(color.to_string());
+        }
+        self.move_tab_to_folder(target_id, Some(&id));
+        self.move_tab_to_folder(dragged_id, Some(&id));
+        self.folders.iter().find(|f| f.id == id).cloned()
+    }
+
+    /// Moves a group (with its tabs) to `to_index` among its space's groups.
+    pub fn move_folder(&mut self, id: &str, to_index: usize) -> bool {
+        let Some(space) = self.folders.iter().find(|f| f.id == id).map(|f| f.space_id.clone()) else { return false };
+        let mut ids: Vec<(i32, String)> = self.folders.iter().filter(|f| f.space_id == space).map(|f| (f.order, f.id.clone())).collect();
+        ids.sort();
+        let mut ids: Vec<String> = ids.into_iter().map(|(_, i)| i).filter(|i| i != id).collect();
+        ids.insert(to_index.min(ids.len()), id.to_string());
+        for (i, fid) in ids.iter().enumerate() {
+            if let Some(f) = self.folders.iter_mut().find(|f| &f.id == fid) {
+                f.order = i as i32;
+            }
+        }
+        true
+    }
+
     // ---------------------------------------------------------------- spaces
 
     pub fn create_space(&mut self, name: &str, color: Option<String>, profile_id: Option<String>) -> Option<Space> {
@@ -1050,7 +1253,7 @@ impl Store {
         self.tabs.retain(|t| t.space_id != space_id);
         self.folders.retain(|f| f.space_id != space_id);
         self.closed.retain(|t| t.space_id != space_id);
-        self.settings.space_themes.remove(space_id);
+        self.settings.forget_space(space_id);
         self.renumber_spaces();
         if self.active_space_id == space_id {
             let next = self
@@ -1139,7 +1342,7 @@ impl Store {
         self.favorites.retain(|f| f.profile_id != id);
         self.archive.retain(|a| a.profile_id != id);
         for s in &spaces {
-            self.settings.space_themes.remove(s);
+            self.settings.forget_space(s);
         }
         if spaces.contains(&self.active_space_id) {
             let first = self.switcher_order().first().cloned().unwrap_or_default();
@@ -1167,12 +1370,14 @@ impl Store {
     fn sleep_lru(&mut self, min_idle_ms: i64, limit: usize, live: Option<&std::collections::HashSet<String>>) -> usize {
         let now = now_ms();
         let active = self.active_tab_id.clone();
+        let partner = self.active_partner();
         let mut eligible: Vec<(i64, usize)> = self
             .tabs
             .iter()
             .enumerate()
             .filter(|(_, t)| {
                 Some(&t.id) != active.as_ref()
+                    && Some(&t.id) != partner.as_ref()
                     && live.is_none_or(|l| l.contains(&t.id))
                     && !t.is_sleeping
                     && !t.unloaded
@@ -1182,6 +1387,7 @@ impl Store {
                     && !self.detached.contains_key(&t.id)
                     && t.section() != Section::Pinned
                     && !is_internal_url(&t.url)
+                    && !crate::settings::url_matches_sites(&t.url, &self.settings.never_sleep_sites)
             })
             .map(|(i, t)| (t.last_active_at.unwrap_or(0), i))
             .filter(|(last, _)| now - last >= min_idle_ms)
@@ -1201,10 +1407,12 @@ impl Store {
         let Some(hours) = self.settings.archive_after_hours() else { return 0 };
         let cutoff = now_ms() - hours * 3_600_000;
         let active = self.active_tab_id.clone();
+        let partner = self.active_partner();
         let mut archived = Vec::new();
         for t in &self.tabs {
             if t.section() == Section::Today
                 && Some(&t.id) != active.as_ref()
+                && Some(&t.id) != partner.as_ref()
                 && !self.detached.contains_key(&t.id)
                 && !t.has_active_media
                 && !t.private
@@ -1278,14 +1486,135 @@ pub fn same_url(a: &str, b: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// A fresh store with two more spaces, for the tests that move things
+    /// between spaces (a new profile starts with one).
     fn store() -> Store {
+        let mut s = fresh();
+        for (i, (id, name)) in [("space-work", "Work"), ("space-leisure", "Leisure")].iter().enumerate() {
+            s.spaces.push(Space {
+                id: id.to_string(),
+                name: name.to_string(),
+                icon: "Compass".into(),
+                color: "#A1A1AA".into(),
+                profile_id: Some(DEFAULT_PROFILE_ID.into()),
+                order: Some(i as i32 + 1),
+            });
+        }
+        s.repair();
+        s
+    }
+
+    fn fresh() -> Store {
         let dir = std::env::temp_dir().join(format!("serica-test-{}", uuid::Uuid::new_v4()));
         Store::load(dir)
+    }
+
+    #[test]
+    fn dropping_a_tab_on_another_groups_them_and_groups_survive_a_reload() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 4);
+        let g = s.group_tabs(&ids[0], &ids[1]).expect("a group");
+        assert_eq!(g.color.as_deref(), Some(GROUP_COLORS[0]));
+        for id in &ids[..2] {
+            let t = s.tab(id).unwrap();
+            assert_eq!(t.folder_id.as_deref(), Some(g.id.as_str()));
+            assert_eq!(t.section(), Section::Pinned, "groups live with the pinned tabs");
+        }
+        // Onto a grouped tab: joins that group.
+        assert_eq!(s.group_tabs(&ids[1], &ids[2]).unwrap().id, g.id);
+        // A second group takes the next free colour.
+        let g2 = s.group_tabs(&ids[3], &ids[0]).unwrap();
+        assert_ne!(g2.id, g.id);
+        assert_eq!(g2.color.as_deref(), Some(GROUP_COLORS[1]));
+        assert!(s.group_tabs(&ids[3], &ids[3]).is_none());
+        // Move as a unit, then ungroup (the tabs stay pinned).
+        assert!(s.move_folder(&g2.id, 0));
+        let mut order: Vec<_> = s.folders.iter().map(|f| (f.order, f.id.clone())).collect();
+        order.sort();
+        assert_eq!(order[0].1, g2.id);
+        s.update_folder(&g.id, &serde_json::json!({ "collapsed": true, "name": "Reading" }));
+        s.save();
+        let r = Store::load(s.data_dir.clone());
+        let back = r.folders.iter().find(|f| f.id == g.id).unwrap();
+        assert_eq!((back.name.as_str(), back.collapsed, back.color.as_deref()), ("Reading", Some(true), Some(GROUP_COLORS[0])));
+        assert_eq!(r.tab(&ids[2]).unwrap().folder_id.as_deref(), Some(g.id.as_str()));
+        assert!(s.delete_folder(&g.id));
+        assert_eq!(s.tab(&ids[1]).unwrap().folder_id, None);
+        assert_eq!(s.tab(&ids[1]).unwrap().section(), Section::Pinned);
     }
 
     fn web_tabs(s: &mut Store, n: usize) -> Vec<String> {
         let space = s.active_space_id.clone();
         (0..n).map(|i| s.create_tab(Some(format!("https://example.com/{i}")), Some(space.clone()), true, None).id).collect()
+    }
+
+    #[test]
+    fn closing_the_focused_pin_ends_its_split_without_reopening_it() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 2);
+        assert!(s.set_pinned(&ids[0], true));
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        assert!(s.close_tab(&ids[0]));
+        s.prune_splits();
+        assert_eq!(s.active_tab_id.as_ref(), Some(&ids[1]));
+        assert!(s.tab(&ids[0]).unwrap().unloaded);
+        assert!(s.splits.is_empty());
+    }
+
+    #[test]
+    fn both_visible_panes_survive_memory_pressure_and_zen() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 3);
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        let live = ids.iter().cloned().collect();
+        assert_eq!(s.sleep_least_recent(0, 3, &live), 1);
+        assert!(s.tab(&ids[2]).unwrap().is_sleeping);
+        assert_eq!(s.sleep_inactive(0), 0);
+        assert!(s.tab(&ids[1]).unwrap().wants_webview());
+    }
+
+    #[test]
+    fn both_visible_panes_survive_archiving_and_are_recent_when_left() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 2);
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        s.tab_mut(&ids[1]).unwrap().last_active_at = Some(now_ms() - 48 * 3_600_000);
+        assert_eq!(s.archive_sweep(), 0);
+        s.activate_space("space-work");
+        assert_eq!(s.archive_sweep(), 0);
+        s.sleep_inactive(0);
+        s.activate_space("space-study");
+        assert!(ids.iter().all(|id| s.tab(id).unwrap().wants_webview()));
+    }
+
+    #[test]
+    fn background_splits_restore_lazily_as_a_pair() {
+        let mut s = store();
+        let ids = web_tabs(&mut s, 3);
+        assert!(s.split_with(&ids[0], &ids[1], true));
+        s.set_split_ratio(&ids[0], 0.65);
+        s.activate_tab(&ids[2]);
+        s.save();
+        let mut r = Store::load(s.data_dir.clone());
+        r.prune_splits();
+        assert!(ids[..2].iter().all(|id| !r.tab(id).unwrap().wants_webview()));
+        r.activate_tab(&ids[1]);
+        assert_eq!(r.split_of(&ids[1]).map(|sp| sp.ratio), Some(0.65));
+        assert!(ids[..2].iter().all(|id| r.tab(id).unwrap().wants_webview()));
+    }
+
+    #[test]
+    fn duplicates_and_context_menu_links_stay_private() {
+        let mut s = store();
+        let tab = s.create_private_tab(Some("https://private.example/".into()));
+        let copy = s.duplicate_tab(&tab.id, None).unwrap();
+        let link = s.create_tab(Some("https://private.example/link".into()), None, false, Some(&tab.id));
+        assert!(link.private);
+        assert_eq!(s.active_tab_id.as_ref(), Some(&tab.id));
+        assert!(s.serialized().iter().all(|(_, bytes)| !String::from_utf8_lossy(bytes).contains(&tab.url)));
+        assert!(copy.private);
+        s.close_tab(&copy.id);
+        assert!(s.closed.is_empty());
     }
 
     #[test]
@@ -1375,9 +1704,26 @@ mod tests {
     }
 
     #[test]
+    fn filler_spaces_go_unless_used() {
+        let mut s = store();
+        s.spaces[0].name = "Study".into();
+        let work_tab = s.create_tab(Some("https://a.com".into()), Some("space-work".into()), false, None).id;
+        s.settings.apply_patch(&serde_json::json!({ "fillerSpacesRetired": false }));
+        s.retire_filler_spaces();
+        let names: Vec<&str> = s.spaces.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["Personal", "Work"]);
+        assert!(s.tab(&work_tab).is_some());
+        // Only once: a space named Study later stays.
+        s.spaces[0].name = "Study".into();
+        s.retire_filler_spaces();
+        assert_eq!(s.spaces[0].name, "Study");
+    }
+
+    #[test]
     fn fresh_store_has_one_active_tab() {
-        let s = store();
-        assert_eq!(s.spaces.len(), 3);
+        let s = fresh();
+        assert_eq!(s.spaces.len(), 1);
+        assert_eq!(s.spaces[0].name, "Personal");
         let active = s.active_tab().expect("active tab");
         assert_eq!(active.space_id, s.active_space_id);
     }
@@ -1621,11 +1967,66 @@ mod tests {
     }
 
     #[test]
+    fn restore_session_unloads_inactive_tabs() {
+        let mut s = store();
+        let t1 = s.create_tab(Some("https://one.example".into()), None, true, None).id;
+        let t2 = s.create_tab(Some("https://two.example".into()), None, true, None).id;
+        s.save();
+        let again = Store::load(s.data_dir.clone());
+        assert_eq!(again.active_tab_id.as_deref(), Some(t2.as_str()));
+        assert!(!again.tab(&t2).unwrap().unloaded, "active restored tab stays live");
+        assert!(again.tab(&t1).unwrap().unloaded, "background restored tab stays lazy until selected");
+    }
+
+    #[test]
     fn cycle_wraps() {
         let mut s = store();
         let first = s.active_tab_id.clone().unwrap();
         let b = s.create_tab(Some("https://b.com".into()), None, true, None).id;
         assert_eq!(s.cycle_tab(1).unwrap().id, first);
         assert_eq!(s.cycle_tab(-1).unwrap().id, b);
+    }
+
+    #[test]
+    fn closed_entries_reopen_dismiss_and_reopen_all() {
+        let mut s = store();
+        let a = s.create_tab(Some("https://a.com".into()), None, true, None).id;
+        let b = s.create_tab(Some("https://b.com".into()), None, true, None).id;
+        s.close_tab(&a);
+        s.close_tab(&b);
+        assert_eq!(s.snapshot().closed_tabs.len(), 2);
+        assert!(s.dismiss_closed_entry(&a));
+        assert_eq!(s.snapshot().closed_tabs.len(), 1);
+        let restored = s.reopen_closed_entry(&b).unwrap();
+        assert_eq!(restored.url, "https://b.com");
+        assert!(s.snapshot().closed_tabs.is_empty());
+
+        let c = s.create_tab(Some("https://c.com".into()), None, true, None).id;
+        let d = s.create_tab(Some("https://d.com".into()), None, true, None).id;
+        s.close_tab(&c);
+        s.close_tab(&d);
+        let batch = s.reopen_all_closed();
+        assert_eq!(batch.len(), 2);
+        assert!(s.snapshot().closed_tabs.is_empty());
+    }
+
+    #[test]
+    fn never_sleep_sites_and_close_tab_focus_work() {
+        let mut s = store();
+        s.settings.never_sleep_sites = vec!["meet.google.com".into()];
+        let protect = s.create_tab(Some("https://meet.google.com/room".into()), None, false, None).id;
+        let other = s.create_tab(Some("https://example.com".into()), None, false, None).id;
+        let active = s.create_tab(Some("https://active.com".into()), None, true, None).id;
+        s.tab_mut(&protect).unwrap().last_active_at = Some(now_ms() - 3_600_000);
+        s.tab_mut(&other).unwrap().last_active_at = Some(now_ms() - 3_600_000);
+        assert_eq!(s.sleep_inactive(600_000), 1);
+        assert!(!s.tab(&protect).unwrap().is_sleeping);
+        assert!(s.tab(&other).unwrap().is_sleeping);
+
+        // Close focus "recent" prefers the highest last_active_at sibling.
+        s.settings.close_tab_focus = "recent".into();
+        s.tab_mut(&protect).unwrap().last_active_at = Some(now_ms());
+        assert!(s.close_tab(&active));
+        assert_eq!(s.active_tab_id.as_deref(), Some(protect.as_str()));
     }
 }

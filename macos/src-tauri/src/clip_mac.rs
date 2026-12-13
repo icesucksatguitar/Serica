@@ -147,7 +147,7 @@ impl Clipper {
         self.changed(&mut st)
     }
 
-    /// Sets, animates (`from` + `ms`) or removes a hole. A change mid-animation
+    /// Sets, animates (`ms`, from `from` or where it is) or removes a hole. A change mid-animation
     /// continues from where the hole is now. Returns the change's sequence number.
     #[allow(clippy::too_many_arguments)]
     pub fn set_hole(self: &Arc<Self>, id: String, rect: Hole, from: Option<Hole>, ms: u32, ease: [f64; 4], remove: bool, lead: f64) -> u64 {
@@ -157,9 +157,9 @@ impl Clipper {
             Slot::Still(h) => *h,
             Slot::Moving(a) => a.at(now),
         });
-        match from.filter(|_| ms > 0) {
+        match current.or(from).filter(|_| ms > 0) {
             Some(f) => {
-                let anim = Anim { from: current.unwrap_or(f), to: rect, start: now, ms: ms as f64, ease, lead, remove };
+                let anim = Anim { from: f, to: rect, start: now, ms: ms as f64, ease, lead, remove };
                 st.holes.insert(id, Slot::Moving(anim));
             }
             None if remove => {

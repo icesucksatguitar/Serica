@@ -44,6 +44,8 @@ struct Known {
     keychain: (&'static str, &'static str),
 }
 
+/// Where well-known browsers keep their data. Anything not listed here is
+/// still found by `scan_data_folders`, `scan_packages` and the registry.
 const KNOWN: &[Known] = &[
     Known { id: "chrome", name: "Google Chrome", engine: Engine::Chromium, rel: &["Google/Chrome"], keychain: ("Chrome Safe Storage", "Chrome") },
     Known { id: "chromecanary", name: "Chrome Canary", engine: Engine::Chromium, rel: &["Google/Chrome Canary"], keychain: ("Chrome Safe Storage", "Chrome") },
@@ -86,7 +88,8 @@ pub struct SourceProfile {
 pub struct Source {
     pub id: String,
     pub name: String,
-    /// "chromium" | "gecko"
+    /// "chromium" | "gecko" | "none" (installed, but no data Serica can read
+    /// yet: never opened, or kept somewhere unusual). Nothing to copy.
     pub engine: &'static str,
     pub profiles: Vec<SourceProfile>,
 }
@@ -1104,6 +1107,15 @@ pub async fn import_passwords_file(app: tauri::State<'_, Shared>) -> Result<Opti
 
 #[cfg(test)]
 mod tests {
+    /// What this PC has: `cargo test lists_this_pc -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn lists_this_pc() {
+        for s in super::sources() {
+            println!("{:<28} {:<10} {:<36} {:?}", s.name, s.engine, s.id, s.profiles.iter().map(|p| &p.name).collect::<Vec<_>>());
+        }
+    }
+
     use super::*;
 
     #[test]

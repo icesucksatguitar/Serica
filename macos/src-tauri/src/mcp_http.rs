@@ -18,6 +18,9 @@ use tokio::net::{TcpListener, TcpStream};
 pub const DEFAULT_PORT: u16 = 7531;
 const MAX_HEADER_BYTES: usize = 32 * 1024;
 const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
+/// A client gets this long to send each request (a slow drip cannot hold a connection).
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const MAX_BATCH: usize = 25;
 
 struct Running {
     port: u16,
@@ -167,7 +170,18 @@ async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> std::io::Res
     let headers: Vec<(String, String)> = lines
         .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
         .collect();
-    let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
+    // No chunked bodies, and one length only: anything else could split or
+    // smuggle a request. InvalidData is answered with 400 (serve_connection).
+    let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_string());
+    if headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("transfer-encoding")) {
+        return Err(bad("transfer-encoding not supported"));
+    }
+    let mut lengths = headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("content-length"));
+    let len: usize = match (lengths.next(), lengths.next()) {
+        (None, _) => 0,
+        (Some((_, v)), None) => v.parse().map_err(|_| bad("bad content-length"))?,
+        (Some(_), Some(_)) => return Err(bad("duplicate content-length")),
+    };
     if len > MAX_BODY_BYTES {
         return Err(std::io::Error::other("body too large"));
     }
@@ -205,7 +219,16 @@ fn rpc_error(id: Value, code: i64, message: &str) -> Vec<u8> {
 
 async fn serve_connection(app: Shared, mut stream: TcpStream) -> std::io::Result<()> {
     let mut buf = Vec::new();
-    while let Some(req) = read_request(&mut stream, &mut buf).await? {
+    loop {
+        let req = match tokio::time::timeout(REQUEST_TIMEOUT, read_request(&mut stream, &mut buf)).await {
+            Err(_) => return Ok(()), // too slow: drop the connection
+            Ok(Ok(Some(req))) => req,
+            Ok(Ok(None)) => return Ok(()),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::InvalidData => {
+                return respond(&mut stream, "400 Bad Request", &[("Connection", "close")], &rpc_error(Value::Null, -32600, &e.to_string())).await;
+            }
+            Ok(Err(e)) => return Err(e),
+        };
         let close = req.header("connection").map(|v| v.eq_ignore_ascii_case("close")).unwrap_or(false);
         handle_http(&app, &mut stream, req).await?;
         if close {
@@ -216,6 +239,10 @@ async fn serve_connection(app: Shared, mut stream: TcpStream) -> std::io::Result
 }
 
 async fn handle_http(app: &Shared, stream: &mut TcpStream, req: Request) -> std::io::Result<()> {
+    // DNS rebinding: a page on evil.example resolved to 127.0.0.1 still sends its own Host.
+    if !req.header("host").is_some_and(|h| local_origin(&format!("http://{h}"))) {
+        return respond(stream, "400 Bad Request", &[], &rpc_error(Value::Null, -32000, "Host not allowed")).await;
+    }
     if let Some(origin) = req.header("origin") {
         if !local_origin(origin) {
             return respond(stream, "403 Forbidden", &[], &rpc_error(Value::Null, -32000, "Origin not allowed")).await;
@@ -244,6 +271,9 @@ async fn handle_http(app: &Shared, stream: &mut TcpStream, req: Request) -> std:
         return respond(stream, "400 Bad Request", &[], &rpc_error(Value::Null, -32700, "Parse error")).await;
     };
     let replies: Vec<Value> = match &msg {
+        Value::Array(batch) if batch.len() > MAX_BATCH => {
+            return respond(stream, "400 Bad Request", &[], &rpc_error(Value::Null, -32600, "Batch too large")).await;
+        }
         Value::Array(batch) => {
             let mut out = Vec::new();
             for m in batch {
@@ -273,6 +303,9 @@ mod tests {
         assert!(local_origin("http://127.0.0.1"));
         assert!(!local_origin("https://evil.example"));
         assert!(!local_origin("http://127.0.0.1.evil.example"));
+        // Host headers go through the same check.
+        assert!(local_origin("http://127.0.0.1:7071"));
+        assert!(!local_origin("http://evil.example:7071"));
         assert!(!local_origin("null"));
     }
 

@@ -353,10 +353,12 @@ pub const OBSERVED: &[(&str, &str)] = &[
 ];
 
 pub fn observe_all(ctx: &Ctx, wv: &WKWebView, observer: &SericaObserver) {
-    // macOS 26 AppKit/WKWebView KVO setup is crashing during display-cycle
-    // updates. Disable custom observations until they can use a safe, tied
-    // lifetime implementation.
-    let _ = (ctx, wv, observer);
+    for (key, getter) in OBSERVED {
+        if responds(wv, Sel::register(&std::ffi::CString::new(*getter).expect("a selector"))) {
+            unsafe { wv.addObserver_forKeyPath_options_context(observer, &ns(key), NSKeyValueObservingOptions::New, std::ptr::null_mut()) };
+            ctx.observed.borrow_mut().push(*key);
+        }
+    }
 }
 
 pub fn unobserve_all(ctx: &Ctx, wv: &WKWebView) {

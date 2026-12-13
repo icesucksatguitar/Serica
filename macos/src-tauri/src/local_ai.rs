@@ -42,7 +42,8 @@ pub fn ollama_base(env: Option<&str>) -> String {
 }
 
 fn client(timeout: Option<Duration>) -> reqwest::Client {
-    let mut b = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(3));
+    // Loopback only: a short connect timeout keeps "not running" quick.
+    let mut b = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_millis(700));
     if let Some(t) = timeout {
         b = b.timeout(t);
     }
@@ -84,7 +85,14 @@ struct Chunk<'a> {
 /// Which runtimes answer, and their models.
 #[tauri::command]
 pub async fn local_ai_scan() -> LocalScan {
-    let c = client(Some(Duration::from_secs(3)));
+    // Both are on this PC: a runtime that is up answers at once, and one
+    // that is not should not hold the panel up.
+    let c = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_millis(700))
+        .timeout(Duration::from_secs(3))
+        .build()
+        .unwrap_or_default();
     let ollama = ollama_base(std::env::var("OLLAMA_HOST").ok().as_deref());
     let (o, l) = tokio::join!(c.get(format!("{ollama}/api/tags")).send(), c.get(format!("{LMSTUDIO}/v1/models")).send());
     let mut models = Vec::new();
@@ -117,6 +125,146 @@ pub async fn local_ai_scan() -> LocalScan {
     LocalScan { ollama: ollama_on, lmstudio: lm_on, models }
 }
 
+/// One runtime after `local_ai_start`: `running` (it already answered),
+/// `started` (Serica started it), `missing` (not installed), `failed`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeStart {
+    pub state: &'static str,
+    /// For `failed`: what went wrong, in words for the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalStart {
+    pub ollama: RuntimeStart,
+    pub lmstudio: RuntimeStart,
+}
+
+/// One start at a time (the panel may be opened twice quickly).
+static STARTING: Lazy<tokio::sync::Mutex<()>> = Lazy::new(|| tokio::sync::Mutex::new(()));
+
+/// How long a runtime gets to answer after it was started.
+const START_WAIT: Duration = Duration::from_secs(15);
+
+async fn answers(url: &str) -> bool {
+    matches!(client(Some(Duration::from_secs(2))).get(url).send().await, Ok(r) if r.status().is_success())
+}
+
+async fn lists_models(tags: &str) -> bool {
+    let Ok(r) = client(Some(Duration::from_secs(2))).get(tags).send().await else { return false };
+    let Ok(v) = r.json::<serde_json::Value>().await else { return false };
+    v["models"].as_array().is_some_and(|m| !m.is_empty())
+}
+
+async fn wait_up(url: &str) -> bool {
+    let until = std::time::Instant::now() + START_WAIT;
+    while std::time::Instant::now() < until {
+        if answers(url).await {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+    false
+}
+
+/// `name` in the usual places for command-line tools (an app opened from the
+/// Dock has a PATH without Homebrew's), or at one of `rest` in the home folder.
+fn find_tool(name: &str, rest: &[&str]) -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain(["/opt/homebrew/bin".into(), "/usr/local/bin".into()])
+        .map(|d| d.join(name))
+        .chain(rest.iter().map(|r| home.join(r)))
+        .find(|p| p.is_file())
+}
+
+/// `<name>.app` in the computer's or the user's Applications folder.
+fn find_app(name: &str) -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    ["/Applications".into(), home.join("Applications")].into_iter().map(|d: std::path::PathBuf| d.join(format!("{name}.app"))).find(|p| p.is_dir())
+}
+
+/// Runs a program in the background.
+fn spawn_hidden(program: &std::path::Path, args: &[&str]) -> std::io::Result<()> {
+    std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+}
+
+async fn start_ollama() -> RuntimeStart {
+    let base = ollama_base(std::env::var("OLLAMA_HOST").ok().as_deref());
+    let tags = format!("{base}/api/tags");
+    if answers(&tags).await {
+        return RuntimeStart { state: "running", detail: None };
+    }
+    // The menu bar app starts the server as Ollama does at sign-in; without
+    // it, the server alone.
+    let app = find_app("Ollama");
+    let cli = find_tool("ollama", &[]);
+    let launched = match (app, cli) {
+        (Some(app), _) => spawn_hidden(std::path::Path::new("/usr/bin/open"), &["-g", "-j", &app.to_string_lossy()]),
+        (None, Some(cli)) => spawn_hidden(&cli, &["serve"]),
+        (None, None) => return RuntimeStart { state: "missing", detail: None },
+    };
+    if let Err(e) = launched {
+        return RuntimeStart { state: "failed", detail: Some(format!("macOS couldn't start it ({e}).")) };
+    }
+    if wait_up(&tags).await {
+        // A server that has just come up can list no models for a moment
+        // while it reads them from disk; wait a little for them.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while std::time::Instant::now() < until && !lists_models(&tags).await {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        RuntimeStart { state: "started", detail: None }
+    } else {
+        RuntimeStart { state: "failed", detail: Some("It was started but didn't answer within 15 seconds.".into()) }
+    }
+}
+
+async fn start_lmstudio() -> RuntimeStart {
+    let models = format!("{LMSTUDIO}/v1/models");
+    if answers(&models).await {
+        return RuntimeStart { state: "running", detail: None };
+    }
+    // `lms`, LM Studio's command line, starts its server without the window.
+    let lms = find_tool("lms", &[".lmstudio/bin/lms", ".cache/lm-studio/bin/lms"]);
+    let app = find_app("LM Studio");
+    let Some(lms) = lms else {
+        return match app {
+            None => RuntimeStart { state: "missing", detail: None },
+            Some(_) => RuntimeStart {
+                state: "failed",
+                detail: Some("LM Studio is installed, but its command line (lms) isn't set up, so Serica can't start its server. Open LM Studio and turn on its local server.".into()),
+            },
+        };
+    };
+    if let Err(e) = spawn_hidden(&lms, &["server", "start"]) {
+        return RuntimeStart { state: "failed", detail: Some(format!("macOS couldn't start it ({e}).")) };
+    }
+    if wait_up(&models).await {
+        RuntimeStart { state: "started", detail: None }
+    } else {
+        RuntimeStart { state: "failed", detail: Some("Its server was asked to start but didn't answer within 15 seconds.".into()) }
+    }
+}
+
+/// Starts Ollama and LM Studio when they are installed and not running.
+#[tauri::command]
+pub async fn local_ai_start() -> LocalStart {
+    let _one = STARTING.lock().await;
+    let (ollama, lmstudio) = tokio::join!(start_ollama(), start_lmstudio());
+    LocalStart { ollama, lmstudio }
+}
+
 /// What one streamed line adds, for each runtime's format. `Err` is an
 /// error the runtime reported; `Ok(None)` a line with nothing to show.
 fn parse_line(runtime: &str, line: &str) -> Result<(Option<String>, bool), String> {
@@ -147,13 +295,26 @@ fn parse_line(runtime: &str, line: &str) -> Result<(Option<String>, bool), Strin
     }
 }
 
+/// Ollama reads only its default window (2,048 tokens on many models) and
+/// drops the start of anything longer, which is where a shared page sits.
+/// A long chat asks for a window that fits it, up to 16k tokens.
+fn ollama_ctx(messages: &[ChatMessage]) -> Option<u32> {
+    let chars: usize = messages.iter().map(|m| m.content.chars().count()).sum();
+    let tokens = (chars / 3 + 1024) as u32;
+    (tokens > 2048).then(|| tokens.div_ceil(1024).saturating_mul(1024).min(16_384))
+}
+
 async fn stream_reply(id: &str, runtime: &str, model: &str, messages: &[ChatMessage], stop: &AtomicBool, emit: &impl Fn(Chunk)) -> Result<(), String> {
     let c = client(None);
     let req = if runtime == "lmstudio" {
         c.post(format!("{LMSTUDIO}/v1/chat/completions")).json(&serde_json::json!({ "model": model, "messages": messages, "stream": true }))
     } else {
         let base = ollama_base(std::env::var("OLLAMA_HOST").ok().as_deref());
-        c.post(format!("{base}/api/chat")).json(&serde_json::json!({ "model": model, "messages": messages, "stream": true }))
+        let mut body = serde_json::json!({ "model": model, "messages": messages, "stream": true });
+        if let Some(n) = ollama_ctx(messages) {
+            body["options"] = serde_json::json!({ "num_ctx": n });
+        }
+        c.post(format!("{base}/api/chat")).json(&body)
     };
     let name = if runtime == "lmstudio" { "LM Studio" } else { "Ollama" };
     let mut resp = req.send().await.map_err(|_| format!("{name} isn’t answering. Is it still running?"))?;
@@ -234,6 +395,10 @@ mod tests {
 
     #[test]
     fn parses_both_stream_formats() {
+        let m = |n: usize| vec![ChatMessage { role: "user".into(), content: "a".repeat(n) }];
+        assert_eq!(ollama_ctx(&m(100)), None);
+        assert_eq!(ollama_ctx(&m(24_000)), Some(9216));
+        assert_eq!(ollama_ctx(&m(200_000)), Some(16_384));
         assert_eq!(parse_line("ollama", r#"{"message":{"role":"assistant","content":"Hi"},"done":false}"#), Ok((Some("Hi".into()), false)));
         assert_eq!(parse_line("ollama", r#"{"message":{"role":"assistant","content":""},"done":true}"#), Ok((None, true)));
         assert_eq!(parse_line("ollama", r#"{"error":"model 'x' not found"}"#), Err("model 'x' not found".into()));

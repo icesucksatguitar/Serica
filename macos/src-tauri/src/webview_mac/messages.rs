@@ -32,6 +32,11 @@ pub fn handle(message: &WKScriptMessage) -> Option<serde_json::Value> {
             };
             if on_screen {
                 ui_emit(&ctx.app.handle, "serica:page-settled", ctx.tab_id.as_str());
+                let due = ctx.st.borrow().last_capture.is_none_or(|t| t.elapsed() >= Duration::from_millis(1200));
+                if due {
+                    ctx.st.borrow_mut().last_capture = Some(std::time::Instant::now());
+                    crate::tabhost::TabHost::capture_if_shown(&ctx.app, &ctx.tab_id);
+                }
             }
             None
         }

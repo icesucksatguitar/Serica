@@ -11,8 +11,8 @@ use crate::mac_util::post_main;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
-use objc2_foundation::{NSArray, NSString};
+use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSSavePanel};
+use objc2_foundation::{NSArray, NSString, NSURL};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
@@ -76,6 +76,79 @@ fn content_types(exts: &[&str]) -> Option<Retained<NSArray<objc2_uniform_type_id
     (!types.is_empty()).then(|| NSArray::from_retained_slice(&types))
 }
 
+/// Shows a panel as a sheet on the main window. Main thread.
+fn show_panel(handle: &tauri::AppHandle, panel: &NSSavePanel, done: &RcBlock<dyn Fn(isize)>) {
+    let window = tauri::Manager::get_webview_window(handle, "main").and_then(|w| w.ns_window().ok());
+    match window {
+        Some(ptr) if !ptr.is_null() => {
+            // SAFETY: Tauri's live NSWindow, on the main thread.
+            let w: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
+            panel.beginSheetModalForWindow_completionHandler(w, done);
+        }
+        _ => panel.beginWithCompletionHandler(done),
+    }
+}
+
+/// The "Save" panel; `done` gets the chosen path, or `None` when cancelled.
+/// Main thread (the panel asks itself before replacing a file).
+pub fn save_panel(handle: &tauri::AppHandle, dir: Option<&Path>, name: &str, title: &str, done: impl FnOnce(Option<PathBuf>) + 'static) {
+    let mtm = MainThreadMarker::new().expect("main thread");
+    let panel = NSSavePanel::savePanel(mtm);
+    panel.setCanCreateDirectories(true);
+    panel.setMessage(Some(&NSString::from_str(title)));
+    panel.setNameFieldStringValue(&NSString::from_str(name));
+    if let Some(dir) = dir {
+        panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(&dir.to_string_lossy()))));
+    }
+    let done = Cell::new(Some(done));
+    let p2 = panel.clone();
+    let block = RcBlock::new(move |response: isize| {
+        let path = (response == NSModalResponseOK).then(|| p2.URL().and_then(|u| u.path())).flatten().map(|p| PathBuf::from(p.to_string()));
+        if let Some(done) = done.take() {
+            done(path);
+        }
+    });
+    show_panel(handle, &panel, &block);
+}
+
+/// Asks where to save a file of the app's own; `None` when cancelled.
+pub async fn pick_save_path(handle: &tauri::AppHandle, name: String, title: &'static str) -> Option<PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let h = handle.clone();
+    post_main(handle, move || {
+        save_panel(&h, None, &name, title, move |p| {
+            let _ = tx.send(p);
+        })
+    });
+    rx.await.ok().flatten()
+}
+
+/// Asks for a folder, starting in `initial`; `None` when cancelled.
+pub async fn pick_folder(app: &Shared, initial: Option<String>) -> Option<PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let handle = app.handle.clone();
+    post_main(&app.handle, move || {
+        let mtm = MainThreadMarker::new().expect("main thread");
+        let panel = NSOpenPanel::openPanel(mtm);
+        panel.setCanChooseFiles(false);
+        panel.setCanChooseDirectories(true);
+        panel.setCanCreateDirectories(true);
+        if let Some(dir) = initial {
+            panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(&dir))));
+        }
+        let tx = Cell::new(Some(tx));
+        let p2 = panel.clone();
+        let done = RcBlock::new(move |response: isize| {
+            let path = (response == NSModalResponseOK).then(|| p2.URL().and_then(|u| u.path())).flatten().map(|p| PathBuf::from(p.to_string()));
+            if let Some(tx) = tx.take() {
+                let _ = tx.send(path);
+            }
+        });
+        show_panel(&handle, &panel, &done);
+    });
+    rx.await.ok().flatten()
+}
+
 /// The "Open" panel as a sheet on the main window; resolves with the chosen
 /// paths (empty when cancelled).
 async fn open_panel(app: &Shared, exts: Vec<&'static str>, multi: bool, title: &'static str) -> Vec<PathBuf> {
@@ -106,15 +179,7 @@ async fn open_panel(app: &Shared, exts: Vec<&'static str>, multi: bool, title: &
                 let _ = tx.send(out);
             }
         });
-        let window = tauri::Manager::get_webview_window(&handle, "main").and_then(|w| w.ns_window().ok());
-        match window {
-            Some(ptr) if !ptr.is_null() => {
-                // SAFETY: Tauri's live NSWindow, on the main thread.
-                let w: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const objc2_app_kit::NSWindow) };
-                panel.beginSheetModalForWindow_completionHandler(w, &done);
-            }
-            _ => panel.beginWithCompletionHandler(&done),
-        }
+        show_panel(&handle, &panel, &done);
     });
     rx.await.unwrap_or_default()
 }

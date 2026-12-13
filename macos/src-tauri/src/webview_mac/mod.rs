@@ -86,6 +86,8 @@ struct State {
     media_frames: Vec<Retained<WKFrameInfo>>,
     /// Frames that currently play, keyed by "origin|url".
     playing_frames: HashSet<String>,
+    /// When the page's preview was last taken.
+    last_capture: Option<std::time::Instant>,
     top_playing: bool,
     /// `_isPlayingAudio` could be observed: it reports audio for the page.
     native_audio: bool,
@@ -138,6 +140,11 @@ fn key(wv: &WKWebView) -> usize {
 
 fn ctx_of(wv: &WKWebView) -> Option<Rc<Ctx>> {
     CTXS.with(|c| c.borrow().get(&key(wv)).cloned())
+}
+
+/// Whether `view` is one of Serica's page views (not the interface's).
+pub fn is_page(view: &objc2_app_kit::NSView) -> bool {
+    view.downcast_ref::<WKWebView>().is_some_and(|wk| ctx_of(wk).is_some())
 }
 
 /// The context of a tab's WKWebView, by tab id.
@@ -376,10 +383,11 @@ fn user_script(s: &Script) -> Retained<WKUserScript> {
 /// there). `None` if the main thread did not answer (the app is quitting).
 pub fn configuration(app: &Shared, profile: &str, private: bool, net: Net, kind: Kind) -> Option<MainBox<Retained<WKWebViewConfiguration>>> {
     let (app2, profile) = (app.clone(), profile.to_string());
-    on_main(&app.handle, Duration::from_secs(5), move || MainBox(build_configuration(&app2, &profile, private, net, kind)))
+    let preload = format!("{}{}", crate::tabhost::PRELOAD_SCRIPT, crate::tabhost::preload_set_js(&app.settings().preload_mode));
+    on_main(&app.handle, Duration::from_secs(5), move || MainBox(build_configuration(&app2, &profile, private, net, kind, &preload)))
 }
 
-fn build_configuration(app: &Shared, profile: &str, private: bool, net: Net, kind: Kind) -> Retained<WKWebViewConfiguration> {
+fn build_configuration(app: &Shared, profile: &str, private: bool, net: Net, kind: Kind, preload: &str) -> Retained<WKWebViewConfiguration> {
     let mtm = MainThreadMarker::new().expect("main thread");
     unsafe {
         let config = WKWebViewConfiguration::new(mtm);
@@ -419,6 +427,8 @@ fn build_configuration(app: &Shared, profile: &str, private: bool, net: Net, kin
             scripts.push(Script { source: crate::mac_scripts::PDF_DARK_SCRIPT, all_frames: false, page_world: false });
             scripts.push(Script { source: crate::mac_scripts::FIND_SCRIPT, all_frames: false, page_world: false });
             scripts.push(Script { source: &cert, all_frames: false, page_world: false });
+            scripts.push(Script { source: preload, all_frames: false, page_world: false });
+            scripts.push(Script { source: crate::tabhost::MEDIA_SESSION_SCRIPT, all_frames: true, page_world: true });
         }
         if net.webrtc_guard {
             scripts.push(Script { source: crate::vpn::WEBRTC_GUARD_JS, all_frames: true, page_world: true });

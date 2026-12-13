@@ -14,6 +14,7 @@ mod files;
 mod history;
 mod importer;
 mod local_ai;
+mod accent_window;
 mod mcp;
 mod mcp_http;
 mod media_redirect;
@@ -115,6 +116,8 @@ pub fn run() {
         })
         .setup(|app| {
             perf::start(app.handle().clone());
+            // Detected once, at startup.
+            let _ = app::perf_tier();
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -124,12 +127,13 @@ pub fn run() {
                 // Tabs in windows of their own close with the main window
                 // (otherwise Serica would keep running for them).
                 let h = app.handle().clone();
-                window.on_window_event(move |e| {
-                    if matches!(e, tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed) {
+                window.on_window_event(move |e| match e {
+                    tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
                         if let Some(shared) = h.try_state::<app::Shared>() {
                             detached::close_all(&shared);
                         }
                     }
+                    _ => {}
                 });
             }
             let shared = app::App::new(app.handle().clone(), data_dir.clone());
@@ -208,6 +212,9 @@ pub fn run() {
             commands::close_tab,
             commands::select_tab,
             commands::reopen_closed_tab,
+            commands::reopen_closed_entry,
+            commands::dismiss_closed_entry,
+            commands::reopen_all_closed,
             commands::cycle_tab,
             commands::update_tab,
             commands::toggle_pin_tab,
@@ -224,6 +231,8 @@ pub fn run() {
             commands::update_folder,
             commands::delete_folder,
             commands::move_tab_to_folder,
+            commands::group_tabs,
+            commands::move_folder,
             commands::navigate,
             commands::site_action,
             commands::open_external_url,
@@ -232,10 +241,11 @@ pub fn run() {
             commands::open_dropped_paths,
             commands::set_viewport,
             commands::viewport_capture,
-            commands::set_viewport_hole,
             commands::ui_cursor,
             commands::viewport_freeze,
             commands::viewport_thaw,
+            commands::finish_tab_switch,
+            commands::ui_hole,
             commands::find_in_page,
             commands::set_zoom_factor,
             commands::capture_tab_preview,
@@ -270,6 +280,7 @@ pub fn run() {
             commands::get_history,
             commands::open_file,
             commands::read_clipboard_text,
+            commands::read_clipboard_offer,
             commands::cookie_sites,
             commands::delete_cookies,
             commands::history_suggest,
@@ -284,10 +295,12 @@ pub fn run() {
             commands::get_mcp_logs,
             commands::mcp_server_status,
             commands::mcp_regenerate_token,
+            commands::assistant_prewarm,
             commands::assistant_open,
             commands::assistant_bounds,
             commands::assistant_close,
             commands::assistant_insert_text,
+            commands::read_page_text,
             commands::list_downloads,
             commands::download_action,
             commands::start_download_drag,
@@ -300,6 +313,12 @@ pub fn run() {
             commands::set_split_ratio,
             commands::clear_downloads,
             commands::open_downloads_folder,
+            commands::get_default_downloads_folder,
+            commands::pick_downloads_folder,
+            commands::relaunch_app,
+            commands::get_browser_metrics,
+            commands::end_tab_process,
+            commands::get_system_accent,
             commands::list_extensions,
             commands::install_extension,
             commands::set_extension_enabled,
@@ -317,9 +336,15 @@ pub fn run() {
             passwords::respond_to_password_prompt,
             passwords::delete_password,
             local_ai::local_ai_scan,
+            local_ai::local_ai_start,
+            accent_window::open_accent_window,
+            accent_window::accent_window_ready,
+            accent_window::close_accent_window,
             local_ai::local_ai_chat,
             local_ai::local_ai_stop,
             backgrounds::pick_background_image,
+            backgrounds::save_theme_file,
+            backgrounds::open_theme_file,
             default_browser::default_browser_status,
             default_browser::make_default_browser,
             browser_import::import_sources,
@@ -327,10 +352,12 @@ pub fn run() {
             browser_import::import_passwords_file,
             onboarding::onboarding_open,
             onboarding::onboarding_ready,
+            onboarding::onboarding_browser_ready,
             onboarding::onboarding_active,
             onboarding::onboarding_finish,
             onboarding::onboarding_window,
             commands::site_icon,
+            onboarding::onboarding_mode,
         ])
         .build(context)
         .expect("error while building serica browser");

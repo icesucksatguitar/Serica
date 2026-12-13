@@ -335,12 +335,40 @@ pub mod native {
         let name = suggested.to_string();
         // A resumed download keeps the file it was saving to.
         let existing = app.downloads.get(&id).filter(|i| !i.path.is_empty()).map(|i| PathBuf::from(&i.path));
-        let path = existing.clone().unwrap_or_else(|| unique_path(&default_folder(), &name));
-        unsafe {
-            let url = url_string(download.originalRequest().and_then(|r| r.URL()).as_deref());
-            let mime = response.MIMEType().map(|m| m.to_string()).unwrap_or_default();
-            let total = response.expectedContentLength();
-            if existing.is_none() {
+        let settings = app.settings();
+        let dir = settings.downloads_path.map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(default_folder);
+        let (url, mime, total) = unsafe {
+            (
+                url_string(download.originalRequest().and_then(|r| r.URL()).as_deref()),
+                response.MIMEType().map(|m| m.to_string()).unwrap_or_default(),
+                response.expectedContentLength(),
+            )
+        };
+        let resumed = existing.is_some();
+        let path = existing.unwrap_or_else(|| unique_path(&dir, &name));
+        if resumed || !settings.ask_where_to_save {
+            return save_to(app, (id, tab_id), path, resumed, url, mime, total, handler);
+        }
+        let file = path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+        let (handler, op) = (handler.copy(), ptr(download));
+        crate::files::save_panel(&app.handle, Some(&dir), &file, "Save download", move |chosen| match chosen {
+            Some(path) => {
+                // The panel asked before replacing a file; WebKit won't write over one.
+                let _ = std::fs::remove_file(&path);
+                save_to(app, (id, tab_id), path, false, url, mime, total, &handler);
+            }
+            None => {
+                BY_PTR.with(|m| m.borrow_mut().remove(&op));
+                OPS.with(|o| o.borrow_mut().remove(&id));
+                handler.call((std::ptr::null_mut(),));
+            }
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn save_to(app: &Shared, (id, tab_id): (String, String), path: PathBuf, resumed: bool, url: String, mime: String, total: i64, handler: &block2::Block<dyn Fn(*mut NSURL)>) {
+        {
+            if !resumed {
                 let item = DownloadItem {
                     id: id.clone(),
                     url,

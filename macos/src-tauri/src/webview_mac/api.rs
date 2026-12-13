@@ -47,8 +47,6 @@ fn install(app: Shared, tab_id: String, profile: String, wk: &WKWebView, first_u
         wk.setUIDelegate(Some(ProtocolObject::from_ref(&*ui)));
         *ctx.nav.borrow_mut() = Some(nav);
         *ctx.ui.borrow_mut() = Some(ui);
-        // Serica's view subclass first: key-value observing subclasses the
-        // instance too, and must do so on top of it.
         crate::mac_tabview::adopt(wk);
         let obs = SericaObserver::new(mtm);
         *ctx.observer.borrow_mut() = Some(obs.clone());
@@ -250,7 +248,8 @@ type MediaDone = Rc<RefCell<Option<Box<dyn FnOnce(Option<serde_json::Value>)>>>>
 /// `media_action_js`) in the tab's page, then in each frame from another
 /// site that plays media, until one returns something other than
 /// null/false, and passes that on. WebKit runs these as if the user had just
-/// clicked, which picture-in-picture needs.
+/// clicked, which picture-in-picture needs. Page world: the page's own Media
+/// Session handlers are kept there (`tabhost::MEDIA_SESSION_SCRIPT`).
 pub fn media_eval(wv: &Webview, _tab_id: String, js: String, _follow: bool, done: impl FnOnce(Option<serde_json::Value>) + Send + 'static) {
     let done = Arc::new(Mutex::new(Some(done)));
     let d2 = done.clone();
@@ -295,7 +294,7 @@ fn eval_media_at(wk: Retained<WKWebView>, js: Rc<String>, frames: Rc<Vec<Retaine
     });
     let frame = if i == 0 { None } else { frames.get(i - 1).map(|f| &**f) };
     unsafe {
-        wk.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&ns(&body), None, frame, &world(), Some(&blk));
+        wk.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&ns(&body), None, frame, &page_world(), Some(&blk));
     }
 }
 
@@ -331,6 +330,79 @@ pub fn nav(wv: &Webview, action: &'static str) {
             "hard-reload" => wk.reloadFromOrigin(),
             _ => None,
         };
+    });
+}
+
+/// Goes back or forward in the page's own history; `false` if it has nothing there.
+pub fn step(wv: &Webview, forward: bool) -> bool {
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    with_wk(wv, move |wk| unsafe {
+        let can = if forward { wk.canGoForward() } else { wk.canGoBack() };
+        if can {
+            let _ = if forward { wk.goForward() } else { wk.goBack() };
+        }
+        let _ = tx.send(can);
+    });
+    rx.recv_timeout(Duration::from_millis(300)).unwrap_or(false)
+}
+
+/// The processes behind these page views (tab id, view; the interface's own
+/// has no id): what each is, and the tabs it serves. WebKit tells them only
+/// through private calls; without those the list is empty.
+pub fn processes(views: Vec<(String, Webview)>) -> HashMap<u32, (&'static str, Vec<String>)> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let n = views.len();
+    for (id, wv) in views {
+        let tx = tx.clone();
+        with_wk(&wv, move |wk| unsafe {
+            let (mut page, mut gpu, mut net) = (0i32, 0i32, 0i32);
+            if responds(wk, sel!(_webProcessIdentifier)) {
+                page = msg_send![wk, _webProcessIdentifier];
+            }
+            if responds(wk, sel!(_gpuProcessIdentifier)) {
+                gpu = msg_send![wk, _gpuProcessIdentifier];
+            }
+            let store = wk.configuration().websiteDataStore();
+            if responds(&*store, sel!(_networkProcessIdentifier)) {
+                net = msg_send![&*store, _networkProcessIdentifier];
+            }
+            let _ = tx.send((id, page, gpu, net));
+        });
+    }
+    let mut out: HashMap<u32, (&'static str, Vec<String>)> = HashMap::new();
+    for _ in 0..n {
+        let Ok((id, page, gpu, net)) = rx.recv_timeout(Duration::from_millis(500)) else { break };
+        for (pid, kind) in [(gpu, "gpu"), (net, "network")] {
+            if pid > 0 {
+                out.entry(pid as u32).or_insert((kind, Vec::new()));
+            }
+        }
+        if page > 0 {
+            let row = out.entry(page as u32).or_insert((if id.is_empty() { "interface" } else { "page" }, Vec::new()));
+            if !id.is_empty() {
+                row.1.push(id);
+            }
+        }
+    }
+    out
+}
+
+/// Corner radius of the page's area, in points (`set_viewport`).
+static PAGE_RADIUS: Mutex<f64> = Mutex::new(0.0);
+
+pub fn set_page_radius(px: f64) {
+    *PAGE_RADIUS.lock().unwrap() = px.clamp(0.0, 64.0);
+}
+
+/// Rounds a page's corners to its area's, or squares them (a tab's own window).
+pub fn round_page(wv: &Webview, rounded: bool) {
+    let r = if rounded { *PAGE_RADIUS.lock().unwrap() } else { 0.0 };
+    with_wk(wv, move |wk| {
+        wk.setWantsLayer(true);
+        if let Some(layer) = wk.layer() {
+            layer.setCornerRadius(r);
+            layer.setMasksToBounds(r > 0.0);
+        }
     });
 }
 

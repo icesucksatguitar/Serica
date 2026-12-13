@@ -21,12 +21,20 @@ fn err(code: &str) -> Value {
 
 /// Awaits a callback-style native operation.
 async fn await_cb<T: Send + 'static>(start: impl FnOnce(Box<dyn FnOnce(T) + Send>)) -> Option<T> {
+    await_cb_for(std::time::Duration::from_secs(5), start).await
+}
+
+async fn await_cb_for<T: Send + 'static>(limit: std::time::Duration, start: impl FnOnce(Box<dyn FnOnce(T) + Send>)) -> Option<T> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     start(Box::new(move |v| {
         let _ = tx.send(v);
     }));
-    tokio::time::timeout(std::time::Duration::from_secs(5), rx).await.ok()?.ok()
+    tokio::time::timeout(limit, rx).await.ok()?.ok()
 }
+
+/// A page capture the interface is waiting on to cover the page: short, so
+/// a page that never answers can't hold an overlay (and the page) hostage.
+const CAPTURE_WAIT: std::time::Duration = std::time::Duration::from_millis(900);
 
 // ------------------------------------------------------------------ state
 
@@ -137,6 +145,21 @@ pub async fn set_split_ratio(tab_id: String, ratio: f64, commit: Option<bool>, a
 #[tauri::command]
 pub async fn reopen_closed_tab(app: State<'_, Shared>) -> R<Option<TabState>> {
     Ok(app.mutate(|s| s.reopen_closed_tab()))
+}
+
+#[tauri::command]
+pub async fn reopen_closed_entry(tab_id: String, app: State<'_, Shared>) -> R<Option<TabState>> {
+    Ok(app.mutate(|s| s.reopen_closed_entry(&tab_id)))
+}
+
+#[tauri::command]
+pub async fn dismiss_closed_entry(tab_id: String, app: State<'_, Shared>) -> R<bool> {
+    Ok(app.mutate(|s| s.dismiss_closed_entry(&tab_id)))
+}
+
+#[tauri::command]
+pub async fn reopen_all_closed(app: State<'_, Shared>) -> R<Vec<TabState>> {
+    Ok(app.mutate(|s| s.reopen_all_closed()))
 }
 
 #[tauri::command]
@@ -292,6 +315,20 @@ pub async fn delete_folder(folder_id: String, app: State<'_, Shared>) -> R<Value
     Ok(if app.mutate(|s| s.delete_folder(&folder_id)) { ok() } else { err("not-found") })
 }
 
+/// Tab groups: `dragged_id` dropped and held on `target_id` (see Store::group_tabs).
+#[tauri::command]
+pub async fn group_tabs(target_id: String, dragged_id: String, app: State<'_, Shared>) -> R<Value> {
+    Ok(match app.mutate(|s| s.group_tabs(&target_id, &dragged_id)) {
+        Some(f) => json!({ "ok": true, "folder": f }),
+        None => err("not-found"),
+    })
+}
+
+#[tauri::command]
+pub async fn move_folder(folder_id: String, to_index: usize, app: State<'_, Shared>) -> R<Value> {
+    Ok(if app.mutate(|s| s.move_folder(&folder_id, to_index)) { ok() } else { err("not-found") })
+}
+
 #[tauri::command]
 pub async fn move_tab_to_folder(tab_id: String, folder_id: Option<String>, app: State<'_, Shared>) -> R<Value> {
     Ok(if app.mutate(|s| s.move_tab_to_folder(&tab_id, folder_id.as_deref())) { ok() } else { err("not-found") })
@@ -314,17 +351,20 @@ pub fn do_navigate(app: &Shared, url: &str, tab_id: Option<String>) {
         None => return,
     };
     let internal = is_internal_url(&target);
+    let target = if internal { normalize_internal_url(&target) } else { target };
     app.mutate(|s| {
+        s.record_nav(&tab_id, &target);
+        let (ib, ifwd) = s.nav_bounds(&tab_id);
         if let Some(t) = s.tab_mut(&tab_id) {
             t.url = target.clone();
             t.is_sleeping = false;
             t.unloaded = false;
             if internal {
-                t.title = "New Tab".into();
+                t.title = internal_tab_title(&target);
                 t.favicon = None;
                 t.is_loading = false;
-                t.can_go_back = false;
-                t.can_go_forward = false;
+                t.can_go_back = ib;
+                t.can_go_forward = ifwd;
             } else {
                 t.is_loading = true;
             }
@@ -342,6 +382,49 @@ pub async fn site_action(action: String, app: State<'_, Shared>) -> R<()> {
     if action == "home" {
         do_navigate(&app, NEW_TAB_URL, None);
         return Ok(());
+    }
+    if action == "back" || action == "forward" {
+        let forward = action == "forward";
+        let active_info = {
+            let s = app.store.lock();
+            s.active_tab().map(|t| (t.id.clone(), is_internal_url(&t.url)))
+        };
+        if let Some((tab_id, is_internal)) = active_info {
+            let wv_opt = TabHost::active_webview(&app);
+            if !is_internal {
+                if let Some(wv) = wv_opt {
+                    if crate::webview_mac::step(&wv, forward) {
+                        return Ok(());
+                    }
+                }
+            }
+            let target = app.mutate(|s| {
+                let next_url = s.step_nav(&tab_id, forward)?;
+                let (ib, ifwd) = s.nav_bounds(&tab_id);
+                let internal_target = is_internal_url(&next_url);
+                if let Some(t) = s.tab_mut(&tab_id) {
+                    t.url = next_url.clone();
+                    t.is_sleeping = false;
+                    t.unloaded = false;
+                    t.can_go_back = ib;
+                    t.can_go_forward = ifwd;
+                    if internal_target {
+                        t.title = internal_tab_title(&next_url);
+                        t.favicon = None;
+                        t.is_loading = false;
+                    } else {
+                        t.is_loading = true;
+                    }
+                }
+                Some((next_url, internal_target))
+            });
+            if let Some((url, internal_target)) = target {
+                if !internal_target {
+                    TabHost::navigate(&app, &tab_id, &url);
+                }
+            }
+            return Ok(());
+        }
     }
     let Some(wv) = TabHost::active_webview(&app) else {
         // Unloaded/sleeping/new tab: reload re-creates the page.
@@ -419,48 +502,13 @@ pub async fn open_dropped_paths(paths: Vec<String>, app: State<'_, Shared>) -> R
 // ------------------------------------------------------------------ viewport
 
 #[tauri::command]
-pub async fn set_viewport(x: f64, y: f64, width: f64, height: f64, app: State<'_, Shared>) -> R<()> {
+pub async fn set_viewport(x: f64, y: f64, width: f64, height: f64, radius: Option<f64>, app: State<'_, Shared>) -> R<()> {
     if [x, y, width, height].iter().all(|v| v.is_finite()) {
         // The UI reports CSS px; the interface is zoomed by the text size.
         let z = app.settings().text_scale;
+        crate::webview_mac::set_page_radius(radius.filter(|r| r.is_finite()).unwrap_or(0.0) * z);
         TabHost::set_bounds(app.inner(), Bounds { x: x * z, y: y * z, w: (width * z).max(0.0), h: (height * z).max(0.0) });
     }
-    Ok(())
-}
-
-/// Lets a piece of UI show through the page (see `TabHost::set_hole`).
-/// `rect`/`from` are `[x, y, w, h]` in CSS px; `ease` a CSS cubic-bezier.
-#[tauri::command]
-pub async fn set_viewport_hole(
-    id: String,
-    rect: [f64; 4],
-    from: Option<[f64; 4]>,
-    ms: Option<u32>,
-    ease: Option<[f64; 4]>,
-    remove: Option<bool>,
-    lead: Option<f64>,
-    radius: Option<f64>,
-    app: State<'_, Shared>,
-) -> R<()> {
-    let rad = radius.filter(|r| r.is_finite()).unwrap_or(0.0).clamp(0.0, 200.0);
-    let h = |r: [f64; 4]| crate::tabhost::Hole { x: r[0], y: r[1], w: r[2], h: r[3].max(0.0), r: rad };
-    if !rect.iter().all(|v| v.is_finite()) || id.len() > 64 {
-        return Err("bad hole".into());
-    }
-    let seq = TabHost::set_hole(
-        app.inner(),
-        id,
-        h(rect),
-        from.filter(|r| r.iter().all(|v| v.is_finite())).map(h),
-        ms.unwrap_or(0).min(2000),
-        ease.unwrap_or([0.25, 0.1, 0.25, 1.0]),
-        remove.unwrap_or(false),
-        lead.filter(|l| l.is_finite()).unwrap_or(0.0).clamp(-100.0, 100.0),
-    );
-    // Resolve once the page really is cut (the clip worker applied it), so
-    // "ready" means UI under the hole is visible.
-    let app = app.inner().clone();
-    let _ = tauri::async_runtime::spawn_blocking(move || TabHost::wait_clip(&app, seq, std::time::Duration::from_millis(500))).await;
     Ok(())
 }
 
@@ -499,7 +547,7 @@ pub async fn viewport_capture(tab_id: Option<String>, app: State<'_, Shared>) ->
             host.views.get(id).filter(|v| host.visible && v.shown).map(|v| v.webview.clone())
         };
         if let Some(wv) = wv {
-            image = await_cb(|done| crate::webview_mac::capture(&wv, done)).await.flatten();
+            image = await_cb_for(CAPTURE_WAIT, |done| crate::webview_mac::capture(&wv, done)).await.flatten();
         }
     }
     Ok(match (image, active_id) {
@@ -519,7 +567,7 @@ pub async fn viewport_freeze(capture: Option<bool>, app: State<'_, Shared>) -> R
     if capture.unwrap_or(true) {
         if let Some(wv) = TabHost::active_webview(&app) {
             if app.host.lock().visible {
-                image = await_cb(|done| crate::webview_mac::capture(&wv, done)).await.flatten();
+                image = await_cb_for(CAPTURE_WAIT, |done| crate::webview_mac::capture(&wv, done)).await.flatten();
             }
         }
     }
@@ -535,6 +583,39 @@ pub async fn viewport_freeze(capture: Option<bool>, app: State<'_, Shared>) -> R
 pub async fn viewport_thaw(app: State<'_, Shared>) -> R<()> {
     let app = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || TabHost::set_visible(&app, true)).await.map_err(|e| e.to_string())
+}
+
+/// Puts interface chrome over a live page (or takes it away): hole `id`,
+/// a rectangle in interface CSS px, optionally animated from `from` over
+/// `ms` along `ease` (CSS cubic-bezier). Resolves once it is on screen, or,
+/// for an animated removal, once the hole is gone. See `clip_mac`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn ui_hole(id: String, rect: [f64; 4], from: Option<[f64; 4]>, ms: Option<u32>, ease: Option<[f64; 4]>, remove: Option<bool>, app: State<'_, Shared>) -> R<()> {
+    let ok = |r: &[f64; 4]| r.iter().all(|v| v.is_finite());
+    if !ok(&rect) || from.as_ref().is_some_and(|f| !ok(f)) {
+        return Ok(());
+    }
+    // Widths may be negative: an edge panel slides past the window edge (its shadow).
+    let r = |a: [f64; 4]| crate::tabhost::Hole { x: a[0], y: a[1], w: a[2], h: a[3], r: 0.0 };
+    let ms = ms.unwrap_or(0).min(2000);
+    let remove = remove.unwrap_or(false);
+    let app = app.inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let seq = TabHost::set_hole(&app, id, r(rect), from.map(r), ms, ease.unwrap_or([0.4, 0.0, 0.2, 1.0]), remove, 0.0);
+        TabHost::wait_clip(&app, seq, std::time::Duration::from_millis(250));
+    })
+    .await;
+    if remove && ms > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(u64::from(ms))).await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn finish_tab_switch(app: State<'_, Shared>) -> R<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || TabHost::finish_tab_switch(&app)).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -619,13 +700,8 @@ pub async fn get_media_state(tab_id: String, app: State<'_, Shared>) -> R<Option
 pub async fn media_control(tab_id: String, action: String, value: Option<f64>, app: State<'_, Shared>) -> R<()> {
     let Some(wv) = TabHost::webview(app.inner(), &tab_id) else { return Ok(()) };
     let js = match (action.as_str(), value) {
-        ("play", _) => crate::tabhost::media_action_js("m.play();"),
-        ("pause", _) => crate::tabhost::media_action_js("m.pause();"),
-        ("toggle", _) => crate::tabhost::media_action_js("if (m.paused) m.play(); else m.pause();"),
         ("pip", _) => crate::tabhost::pip_enter_js(),
         ("exit-pip", _) => crate::tabhost::PIP_EXIT_JS.to_string(),
-        ("seek", Some(v)) if v.is_finite() => crate::tabhost::media_action_js(&format!("m.currentTime = {};", v.max(0.0))),
-        ("volume", Some(v)) if v.is_finite() => crate::tabhost::media_action_js(&format!("m.muted = false; m.volume = {};", v.clamp(0.0, 1.0))),
         ("mute", _) => {
             crate::webview_mac::set_muted(&wv, true);
             return Ok(());
@@ -634,7 +710,7 @@ pub async fn media_control(tab_id: String, action: String, value: Option<f64>, a
             crate::webview_mac::set_muted(&wv, false);
             return Ok(());
         }
-        _ => return Err("unknown media action".into()),
+        (a, v) => crate::tabhost::media_control_js(a, v).ok_or("unknown media action")?,
     };
     crate::webview_mac::media_eval(&wv, tab_id, js, true, |_| {});
     Ok(())
@@ -874,6 +950,7 @@ pub async fn get_performance_status(app: State<'_, Shared>) -> R<PerformanceStat
     // WebKit always composites on the GPU (Metal) on supported Macs; there is
     // no software path to detect.
     let software = false;
+    let tier = crate::app::perf_tier();
     let mut gpu = HashMap::new();
     let status = if software { "disabled_software" } else { "enabled" };
     for k in ["gpu_compositing", "rasterization", "webgl"] {
@@ -883,8 +960,9 @@ pub async fn get_performance_status(app: State<'_, Shared>) -> R<PerformanceStat
         hardware_acceleration: !software,
         gpu_disabled_flag: software,
         software_rasterized: software,
-        reduced_effects_active: mode == "on" || (mode == "auto" && software),
+        reduced_effects_active: mode == "on" || (mode == "auto" && tier == "low"),
         reduced_effects_mode: mode,
+        perf_tier: tier.to_string(),
         gpu_feature_status: gpu,
     })
 }
@@ -1241,6 +1319,14 @@ pub async fn get_mcp_logs(app: State<'_, Shared>) -> R<Vec<Value>> {
 }
 
 #[tauri::command]
+pub async fn assistant_prewarm(app: State<'_, Shared>) -> R<()> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || TabHost::assistant_prewarm(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn assistant_open(url: String, x: f64, y: f64, width: f64, height: f64, app: State<'_, Shared>) -> R<()> {
     let app = app.inner().clone();
     let z = app.settings().text_scale;
@@ -1267,12 +1353,94 @@ pub async fn assistant_close(app: State<'_, Shared>) -> R<()> {
 #[tauri::command]
 pub async fn assistant_insert_text(text: String, app: State<'_, Shared>) -> R<bool> {
     let Some(wv) = TabHost::assistant_webview(app.inner()) else { return Ok(false) };
+    // True only when a message box took the text: signed out, there is none.
     let js = format!(
-        "(() => {{ const el = document.querySelector('textarea, div[contenteditable=\"true\"]'); if (!el) return; el.focus(); document.execCommand('insertText', false, {}); }})()",
+        "(() => {{ const el = document.querySelector('textarea, div[contenteditable=\"true\"]'); if (!el) return false; el.focus(); document.execCommand('insertText', false, {}); return true; }})()",
         serde_json::to_string(&text).unwrap_or_default()
     );
-    let _ = wv.eval(js);
-    Ok(true)
+    Ok(await_cb(|done| crate::webview_mac::media_eval(&wv, "assistant".into(), js, false, done)).await.flatten() == Some(Value::Bool(true)))
+}
+
+// ------------------------------------------------------------------ page text
+
+/// Most of a page an assistant is given, in characters (about 6,000 words):
+/// enough for an article, small enough for a local model's context.
+const PAGE_TEXT_MAX: usize = 24_000;
+
+/// The readable text of the page: the selection if there is one, else the
+/// element holding most of its paragraphs (falling back to article / main /
+/// the body), without the menus inside it.
+const PAGE_TEXT_JS: &str = r#"(() => { try {
+  const sel = String(getSelection() || '').trim();
+  const password = !!document.querySelector('input[type=password]');
+  const clean = (t) => t.replace(/[ \t ]+/g, ' ').replace(/\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (sel.length > 40) return { title: document.title, url: location.href, selection: true, password, text: clean(sel) };
+  // The article: the element holding most of the page's paragraph text.
+  const score = new Map();
+  let all = 0;
+  for (const p of document.querySelectorAll('p')) {
+    const n = p.innerText.trim().length;
+    if (n < 25 || !p.parentElement) continue;
+    all += n;
+    score.set(p.parentElement, (score.get(p.parentElement) || 0) + n);
+  }
+  let best = null, top = 0;
+  for (const [el, n] of score) if (n > top) { best = el; top = n; }
+  let root = best && top > 400 && top > all * 0.5 ? best : document.querySelector('article, [role=main], main') || document.body;
+  if (root.innerText.trim().length < 200) root = document.body;
+  let text = root.innerText;
+  // Menus and asides inside it are not the page's content.
+  for (const el of root.querySelectorAll('nav, aside, header, footer, menu, [role=navigation], [role=complementary], [role=banner], [role=contentinfo]')) {
+    const t = el.innerText.trim();
+    if (t) text = text.replace(t, '');
+  }
+  const h1 = document.querySelector('h1');
+  const heading = h1 && !root.contains(h1) ? h1.innerText.trim() + '\n\n' : '';
+  return { title: document.title, url: location.href, selection: false, password, text: clean(heading + text) };
+} catch (e) { return null; } })()"#;
+
+/// Reads the text of a tab (the active one by default). Pages that are not
+/// web pages, and tabs that are asleep, give a plain error to show.
+pub async fn page_text(app: &Shared, tab_id: Option<String>, allow_private: bool) -> Result<Value, String> {
+    let tab = {
+        let s = app.store.lock();
+        match tab_id.as_deref() {
+            Some(id) => s.tab(id).cloned(),
+            None => s.active_tab().cloned(),
+        }
+    }
+    .ok_or("There is no tab to read.")?;
+    if tab.private && !allow_private {
+        return Err("That is a private tab; its pages are not shared.".into());
+    }
+    if !(tab.url.starts_with("http://") || tab.url.starts_with("https://")) {
+        return Err("This tab isn't showing a web page.".into());
+    }
+    let wv = TabHost::webview(app, &tab.id).ok_or("This tab is asleep. Open it, then try again.")?;
+    let v = await_cb(|done| crate::webview_mac::media_eval(&wv, tab.id.clone(), PAGE_TEXT_JS.to_string(), false, done)).await.flatten();
+    let v = v.filter(|v| v.is_object()).ok_or("The page didn't answer. Wait for it to finish loading, then try again.")?;
+    let text = v["text"].as_str().unwrap_or("");
+    if text.trim().is_empty() {
+        return Err("This page has no text to read.".into());
+    }
+    let total = text.chars().count();
+    let kept: String = text.chars().take(PAGE_TEXT_MAX).collect();
+    Ok(json!({
+        "tabId": tab.id,
+        "title": v["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(&tab.title),
+        "url": v["url"].as_str().unwrap_or(&tab.url),
+        "selection": v["selection"].as_bool().unwrap_or(false),
+        // A sign-in or payment form: automatic summaries leave it alone.
+        "password": v["password"].as_bool().unwrap_or(false),
+        "text": kept,
+        "chars": total,
+        "truncated": total > PAGE_TEXT_MAX,
+    }))
+}
+
+#[tauri::command]
+pub async fn read_page_text(tab_id: Option<String>, app: State<'_, Shared>) -> R<Value> {
+    page_text(app.inner(), tab_id, true).await.map_err(Into::into)
 }
 
 // ------------------------------------------------------------------ extensions
@@ -1497,9 +1665,297 @@ pub fn read_clipboard_text() -> Option<String> {
     unsafe { pb.stringForType(NSPasteboardTypeString) }.map(|s| s.to_string())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardOffer {
+    pub text: String,
+    pub age_ms: Option<u64>,
+}
+
+/// The new tab's offer to open a copied link. Not on the Mac: macOS asks the
+/// user each time an app reads the clipboard without a Paste, so the offer
+/// would put that question in front of every new tab.
 #[tauri::command]
-pub async fn open_downloads_folder() -> R<()> {
-    open::that_detached(crate::downloads::default_folder()).map_err(|e| e.to_string())
+pub fn read_clipboard_offer() -> Option<ClipboardOffer> {
+    None
+}
+
+#[tauri::command]
+pub async fn open_downloads_folder(app: State<'_, Shared>) -> R<()> {
+    let dir = app
+        .settings()
+        .downloads_path
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(crate::downloads::default_folder);
+    open::that_detached(dir).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_default_downloads_folder() -> String {
+    crate::downloads::default_folder().to_string_lossy().to_string()
+}
+
+#[tauri::command]
+pub async fn pick_downloads_folder(app: State<'_, Shared>) -> R<Option<String>> {
+    let initial = app
+        .settings()
+        .downloads_path
+        .or_else(|| Some(get_default_downloads_folder()));
+    Ok(crate::files::pick_folder(app.inner(), initial).await.map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn relaunch_app(app: State<'_, Shared>) -> R<()> {
+    app.save_now();
+    app.handle.restart();
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessMetric {
+    pub id: String,
+    pub pid: u32,
+    pub name: String,
+    pub kind: String,
+    pub memory_mb: f64,
+    pub cpu_pct: f64,
+    pub tab_id: Option<String>,
+    pub tab_title: Option<String>,
+    pub tab_url: Option<String>,
+    pub is_sleeping: bool,
+    pub can_sleep: bool,
+    pub can_end: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserMetrics {
+    pub total_memory_mb: f64,
+    pub total_cpu_pct: f64,
+    pub logical_cores: usize,
+    /// Processes sampled (rows fold page renderers into their tabs).
+    pub process_count: usize,
+    pub processes: Vec<ProcessMetric>,
+}
+
+static PROC_CPU_SAMPLES: once_cell::sync::Lazy<parking_lot::Mutex<HashMap<u32, (u64, std::time::Instant)>>> =
+    once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+/// Memory (MB, what Activity Monitor shows) and CPU (% of all cores, since
+/// the last call) of one process.
+fn process_usage(pid: u32, cores: usize) -> (f64, f64) {
+    let mut ri: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V4, &mut ri as *mut libc::rusage_info_v4 as *mut libc::rusage_info_t) };
+    if rc != 0 {
+        return (0.0, 0.0);
+    }
+    // CPU time comes in mach ticks (41.67 ns on Apple silicon, 1 ns on Intel).
+    let mut tb = MachTimebase { numer: 1, denom: 1 };
+    unsafe { mach_timebase_info(&mut tb) };
+    let cpu_ns = (ri.ri_user_time + ri.ri_system_time) as f64 * tb.numer as f64 / tb.denom.max(1) as f64;
+    let now = std::time::Instant::now();
+    let mut pct = 0.0;
+    if let Some((prev, at)) = PROC_CPU_SAMPLES.lock().insert(pid, (cpu_ns as u64, now)) {
+        let wall = (now.duration_since(at).as_secs_f64() * 1e9).max(1.0);
+        pct = ((cpu_ns - prev as f64).max(0.0) / (wall * cores as f64) * 100.0).clamp(0.0, 100.0);
+    }
+    let round = |v: f64| (v * 10.0).round() / 10.0;
+    (round(ri.ri_phys_footprint as f64 / (1024.0 * 1024.0)), round(pct))
+}
+
+#[repr(C)]
+struct MachTimebase {
+    numer: u32,
+    denom: u32,
+}
+
+extern "C" {
+    fn mach_timebase_info(info: *mut MachTimebase) -> i32;
+}
+
+#[tauri::command]
+pub async fn get_browser_metrics(app: State<'_, Shared>) -> R<BrowserMetrics> {
+    let tabs_snapshot = app.store.lock().tabs.clone();
+    // WebKit runs pages, graphics and networking in services of the system,
+    // not in child processes: the page views say which ones are theirs.
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).max(1);
+    let root_pid = std::process::id();
+    let mut views: Vec<(String, tauri::Webview)> = app.host.lock().views.iter().map(|(id, v)| (id.clone(), v.webview.clone())).collect();
+    if let Some(ui) = app.handle.get_webview("main") {
+        views.push((String::new(), ui));
+    }
+    let mut kind_of = tauri::async_runtime::spawn_blocking(move || crate::webview_mac::processes(views)).await.unwrap_or_default();
+    kind_of.entry(root_pid).or_insert(("browser", Vec::new()));
+    PROC_CPU_SAMPLES.lock().retain(|pid, _| kind_of.contains_key(pid));
+    let procs: Vec<(u32, f64, f64)> = kind_of
+        .keys()
+        .map(|pid| {
+            let (mem, cpu) = process_usage(*pid, cores);
+            (*pid, mem, cpu)
+        })
+        .collect();
+    // Each page view has one page process (shared when WebKit reuses it).
+    let serves: HashMap<u32, Vec<String>> = kind_of.iter().filter(|(_, (_, tabs))| !tabs.is_empty()).map(|(pid, (_, tabs))| (*pid, tabs.clone())).collect();
+
+    // Per tab: memory and CPU summed over the processes that serve it (a
+    // process serving several tabs is split evenly between them), and the
+    // process running its own main frame (for End process).
+    let mut tab_mem: HashMap<String, f64> = HashMap::new();
+    let mut tab_cpu: HashMap<String, f64> = HashMap::new();
+
+    let mut rows: Vec<ProcessMetric> = Vec::new();
+    let mut total_mem = 0.0;
+    let mut total_cpu = 0.0;
+    let process_count = procs.len();
+    for (pid, mem_mb, cpu_pct) in procs {
+        total_mem += mem_mb;
+        total_cpu += cpu_pct;
+        if let Some(tabs) = serves.get(&pid) {
+            let n = tabs.len() as f64;
+            for t in tabs {
+                *tab_mem.entry(t.clone()).or_default() += mem_mb / n;
+                *tab_cpu.entry(t.clone()).or_default() += cpu_pct / n;
+            }
+            continue;
+        }
+        let is_main = pid == root_pid;
+        rows.push(ProcessMetric {
+            id: format!("proc-{pid}"),
+            pid,
+            name: if is_main {
+                "Browser core".to_string()
+            } else {
+                match kind_of.get(&pid).map(|(kind, _)| *kind) {
+                    Some("gpu") => "Graphics (GPU)".to_string(),
+                    Some("network") => "Network".to_string(),
+                    Some("interface") => "Interface".to_string(),
+                    _ => "Page renderer".to_string(),
+                }
+            },
+            kind: if is_main { "browser".into() } else { "helper".into() },
+            memory_mb: mem_mb,
+            cpu_pct,
+            tab_id: None,
+            tab_title: None,
+            tab_url: None,
+            is_sleeping: false,
+            can_sleep: false,
+            can_end: false,
+        });
+    }
+
+    // One row per web tab: awake tabs carry their processes' memory and CPU.
+    for t in &tabs_snapshot {
+        if is_internal_url(&t.url) || t.unloaded {
+            continue;
+        }
+        let pid = serves.iter().find(|(_, tabs)| tabs.contains(&t.id)).map(|(pid, _)| *pid).unwrap_or(0);
+        let round = |v: f64| (v * 10.0).round() / 10.0;
+        rows.push(ProcessMetric {
+            id: format!("tab-{}", t.id),
+            pid,
+            name: t.title.clone(),
+            kind: "tab".into(),
+            memory_mb: round(tab_mem.get(&t.id).copied().unwrap_or(0.0)),
+            cpu_pct: round(tab_cpu.get(&t.id).copied().unwrap_or(0.0)),
+            tab_id: Some(t.id.clone()),
+            tab_title: Some(t.title.clone()),
+            tab_url: Some(t.url.clone()),
+            is_sleeping: t.is_sleeping,
+            can_sleep: !t.is_sleeping,
+            can_end: !t.is_sleeping && pid > 0 && pid != root_pid,
+        });
+    }
+
+    Ok(BrowserMetrics {
+        total_memory_mb: (total_mem * 10.0).round() / 10.0,
+        total_cpu_pct: (total_cpu * 10.0).round() / 10.0,
+        logical_cores: cores,
+        process_count,
+        processes: rows,
+    })
+}
+
+#[tauri::command]
+pub async fn end_tab_process(tab_id: Option<String>, pid: Option<u32>, app: State<'_, Shared>) -> R<bool> {
+    if let Some(tid) = tab_id {
+        let changed = app.mutate(|s| {
+            if let Some(t) = s.tab_mut(&tid) {
+                if !is_internal_url(&t.url) && !t.unloaded {
+                    t.is_sleeping = true;
+                    t.is_loading = false;
+                    t.has_active_media = false;
+                    return true;
+                }
+            }
+            false
+        });
+        if changed {
+            return Ok(true);
+        }
+    }
+    let _ = pid;
+    Ok(false)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemAccentPalette {
+    pub light: String,
+    pub light_hover: String,
+    pub light_text: String,
+    pub dark: String,
+    pub dark_hover: String,
+    pub dark_text: String,
+    pub focus_ring_light: String,
+    pub focus_ring_dark: String,
+}
+
+/// The accent colour chosen in System Settings › Appearance.
+fn read_system_accent_rgb() -> Option<(u8, u8, u8)> {
+    use objc2_app_kit::{NSColor, NSColorSpace};
+    let c = NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
+    let b = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    Some((b(c.redComponent()), b(c.greenComponent()), b(c.blueComponent())))
+}
+
+fn srgb_luminance(r: u8, g: u8, b: u8) -> f64 {
+    let chan = |c: u8| {
+        let s = c as f64 / 255.0;
+        if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b)
+}
+
+fn mix_rgb(rgb: (u8, u8, u8), target: (u8, u8, u8), t: f64) -> (u8, u8, u8) {
+    let lerp = |a: u8, b: u8| -> u8 { (a as f64 + (b as f64 - a as f64) * t).round().clamp(0.0, 255.0) as u8 };
+    (lerp(rgb.0, target.0), lerp(rgb.1, target.1), lerp(rgb.2, target.2))
+}
+
+#[tauri::command]
+pub fn get_system_accent() -> Option<SystemAccentPalette> {
+    {
+        let base = read_system_accent_rgb()?;
+        let hex = |(r, g, b): (u8, u8, u8)| format!("#{r:02x}{g:02x}{b:02x}");
+        let pick_text = |(r, g, b): (u8, u8, u8)| -> String {
+            if srgb_luminance(r, g, b) > 0.36 { "#10141a".into() } else { "#ffffff".into() }
+        };
+        let light = if srgb_luminance(base.0, base.1, base.2) > 0.42 { mix_rgb(base, (15, 23, 42), 0.28) } else { base };
+        let light_hover = mix_rgb(light, (0, 0, 0), 0.16);
+        let dark = if srgb_luminance(base.0, base.1, base.2) < 0.22 { mix_rgb(base, (255, 255, 255), 0.26) } else { base };
+        let dark_hover = mix_rgb(dark, (255, 255, 255), 0.16);
+        Some(SystemAccentPalette {
+            light: hex(light),
+            light_hover: hex(light_hover),
+            light_text: pick_text(light),
+            dark: hex(dark),
+            dark_hover: hex(dark_hover),
+            dark_text: pick_text(dark),
+            focus_ring_light: format!("rgb({} {} {} / 0.4)", light.0, light.1, light.2),
+            focus_ring_dark: format!("rgb({} {} {} / 0.45)", dark.0, dark.1, dark.2),
+        })
+    }
 }
 
 // ── Updates ─────────────────────────────────────────────────────────────────

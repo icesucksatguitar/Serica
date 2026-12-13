@@ -85,6 +85,11 @@ fn identifier() -> &'static OnceLock<String> {
 }
 
 fn root() -> Option<PathBuf> {
+    // A test window also calls confirm() on mount. It must never clear
+    // the installed browser's rollback marker or apply its staged patch.
+    if cfg!(debug_assertions) {
+        return None;
+    }
     let home = std::env::var_os("HOME")?;
     let id = identifier().get().map(String::as_str).unwrap_or("com.serica.browser");
     Some(PathBuf::from(home).join("Library").join("Application Support").join(id).join("ui-patch"))
@@ -356,6 +361,12 @@ fn extract(zip: &[u8], dest: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn test_builds_cannot_access_the_installed_patch_directory() {
+        assert!(root().is_none());
+    }
 
     /// Checks a patch made by `build.py --ui-patch` against the real key:
     /// UI_PATCH_TEST=release/ui-patch cargo test --lib ui_patch

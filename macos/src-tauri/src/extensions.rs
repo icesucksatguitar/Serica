@@ -149,8 +149,9 @@ pub fn parse_crx(bytes: &[u8]) -> Result<(&[u8], Vec<Vec<u8>>), String> {
     match u32_at(4) {
         Some(3) => {
             let hl = u32_at(8).ok_or("truncated CRX header")?;
-            let header = bytes.get(12..12 + hl).ok_or("truncated CRX header")?;
-            let zip = &bytes[12 + hl..];
+            let end = 12usize.checked_add(hl).ok_or("bad CRX header")?;
+            let header = bytes.get(12..end).ok_or("truncated CRX header")?;
+            let zip = bytes.get(end..).ok_or("truncated CRX header")?;
             // CrxFileHeader: sha256_with_rsa = 2, sha256_with_ecdsa = 3; AsymmetricKeyProof.public_key = 1.
             let keys = proto_fields(header)
                 .into_iter()
@@ -162,8 +163,10 @@ pub fn parse_crx(bytes: &[u8]) -> Result<(&[u8], Vec<Vec<u8>>), String> {
         Some(2) => {
             let kl = u32_at(8).ok_or("truncated CRX header")?;
             let sl = u32_at(12).ok_or("truncated CRX header")?;
-            let key = bytes.get(16..16 + kl).ok_or("truncated CRX header")?.to_vec();
-            let zip = bytes.get(16 + kl + sl..).ok_or("truncated CRX header")?;
+            let key_end = 16usize.checked_add(kl).ok_or("bad CRX header")?;
+            let zip_start = key_end.checked_add(sl).ok_or("bad CRX header")?;
+            let key = bytes.get(16..key_end).ok_or("truncated CRX header")?.to_vec();
+            let zip = bytes.get(zip_start..).ok_or("truncated CRX header")?;
             Ok((zip, vec![key]))
         }
         _ => Err("unsupported CRX version".into()),
@@ -371,6 +374,15 @@ impl Extensions {
         }
         self.save();
         Ok(record)
+    }
+
+    /// Came along with a browser import: the top bar's Extensions button waits
+    /// for one the user adds (ExtensionsButton.tsx).
+    pub fn mark_imported(&self, id: &str) {
+        if let Some(r) = self.registry.lock().iter_mut().find(|r| r.id == id) {
+            r.source = "import".into();
+        }
+        self.save();
     }
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> bool {

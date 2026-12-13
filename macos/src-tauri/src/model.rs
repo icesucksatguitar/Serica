@@ -20,8 +20,46 @@ pub fn new_id(prefix: &str) -> String {
 
 /// True for URLs rendered by the app itself instead of a web page.
 pub fn is_internal_url(url: &str) -> bool {
-    let u = url.trim();
-    u.is_empty() || u.starts_with("serica://") || u.starts_with("neutrino://") || u == "about:blank"
+    let u = url.trim().to_ascii_lowercase();
+    u.is_empty()
+        || u.starts_with("serica://")
+        || u.starts_with("browser://")
+        || u.starts_with("neutrino://")
+        || u == "about:blank"
+}
+
+pub fn normalize_internal_url(url: &str) -> String {
+    let u = url.trim().to_ascii_lowercase();
+    if let Some(rest) = u.strip_prefix("browser://") {
+        return format!("serica://{rest}");
+    }
+    u
+}
+
+pub fn internal_tab_title(url: &str) -> String {
+    let norm = normalize_internal_url(url);
+    if let Some(rest) = norm.strip_prefix("serica://settings").or_else(|| norm.strip_prefix("neutrino://settings")) {
+        // serica://settings/<section>#<row>: the row is a deep link, not part of the title.
+        let slug = rest.split('#').next().unwrap_or_default().trim_matches('/');
+        if slug.is_empty() {
+            return "Settings".to_string();
+        }
+        let label = match slug {
+            "general" => "General",
+            "appearance" => "Appearance",
+            "tabs" => "Sidebar & Tabs",
+            "privacy" => "Privacy & Shields",
+            "ai" => "AI",
+            "media" => "Media",
+            "extensions" => "Extensions",
+            "performance" => "Performance",
+            "shortcuts" => "Keyboard",
+            "about" => "About",
+            _ => return "Settings".to_string(),
+        };
+        return format!("Settings — {label}");
+    }
+    "New Tab".to_string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -118,7 +156,7 @@ impl TabState {
             .map(|u| u.trim().to_string())
             .filter(|u| !u.is_empty())
             .unwrap_or_else(default_new_tab_url);
-        let title = if is_internal_url(&url) { "New Tab".to_string() } else { url.clone() };
+        let title = if is_internal_url(&url) { internal_tab_title(&url) } else { url.clone() };
         Self {
             id: new_id("tab"),
             space_id: space_id.to_string(),
@@ -169,7 +207,7 @@ impl TabState {
         let s = self.section();
         self.set_section(s);
         if self.title.is_empty() {
-            self.title = if is_internal_url(&self.url) { "New Tab".into() } else { self.url.clone() };
+            self.title = if is_internal_url(&self.url) { internal_tab_title(&self.url) } else { self.url.clone() };
         }
     }
 }
@@ -233,6 +271,18 @@ pub struct ShieldStats {
     pub fingerprinters_blocked: i64,
     #[serde(default)]
     pub data_saved_kb: i64,
+    /// Blocks per local day (`YYYY-MM-DD`), the last 8 days, for "this week".
+    #[serde(default)]
+    pub blocked_by_day: std::collections::BTreeMap<String, i64>,
+}
+
+impl ShieldStats {
+    pub fn count_day(&mut self, day: String) {
+        *self.blocked_by_day.entry(day).or_insert(0) += 1;
+        while self.blocked_by_day.len() > 8 {
+            self.blocked_by_day.pop_first();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -300,6 +350,26 @@ pub struct BrowserAppState {
     pub favorites: Vec<FavoriteEntry>,
     pub folders: Vec<FolderRecord>,
     pub splits: Vec<Split>,
+    /// Up to 6 most recently closed tabs (newest first), for quick reopen on the new tab bar.
+    pub closed_tabs: Vec<TabState>,
     /// Tabs shown in windows of their own (see `Store::detached`).
     pub detached_tabs: Vec<String>,
+}
+
+#[cfg(test)]
+mod shield_day_tests {
+    use super::ShieldStats;
+
+    #[test]
+    fn keeps_last_eight_days() {
+        let mut s: ShieldStats = serde_json::from_str(r#"{"totalBlocked":5}"#).unwrap();
+        assert!(s.blocked_by_day.is_empty(), "old saved stats load with no days");
+        for d in 1..=10 {
+            s.count_day(format!("2026-12-{d:02}"));
+        }
+        s.count_day("2026-12-10".into());
+        assert_eq!(s.blocked_by_day.len(), 8);
+        assert!(!s.blocked_by_day.contains_key("2026-12-02"));
+        assert_eq!(s.blocked_by_day["2026-12-10"], 2);
+    }
 }

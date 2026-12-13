@@ -27,6 +27,8 @@ pub type Shared = Arc<App>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
+    /// A user action such as selecting a tab. Flush the current batch now.
+    Interaction,
     /// Tab/space state changed: broadcast and reconcile webviews.
     State,
     /// Settings changed: broadcast and reconfigure services.
@@ -59,6 +61,7 @@ pub enum Shortcut {
     ReopenTab,
     CycleTab(i32),
     ToggleSidebar,
+    CycleTopBar,
     Find,
     History,
     Downloads,
@@ -70,6 +73,8 @@ pub enum Shortcut {
     OpenFile,
     /// Ask about the page (the AI panel).
     Ask,
+    /// Send the page to the preferred AI for a summary (Settings › AI).
+    Summarize,
     // WebView2 handled these by itself; WebKit leaves them to the browser.
     Reload,
     HardReload,
@@ -125,6 +130,8 @@ pub struct App {
     pdf_dark: std::sync::atomic::AtomicBool,
     /// The UI shows a dark theme (dark PDFs follow it; light mode never gets them).
     ui_dark: std::sync::atomic::AtomicBool,
+    /// In-app Reduce motion setting (mirrors Settings > Appearance / Performance).
+    reduce_motion: std::sync::atomic::AtomicBool,
     /// Tabs whose PDF was switched back to its own colors from the top bar.
     pdf_light_tabs: Mutex<std::collections::HashSet<String>>,
     /// Profiles whose cookies were already swept this session ("clear cookies
@@ -151,6 +158,68 @@ pub fn ui_emit<S: serde::Serialize + Clone>(handle: &AppHandle, event: &str, pay
         let _ = handle.emit_to(crate::onboarding::LABEL, event, payload.clone());
     }
     let _ = handle.emit_to("main", event, payload);
+}
+
+/// The last state the main window was sent (`serica:state-update` or a
+/// patch), to send only what changed next time.
+static LAST_STATE: Mutex<Option<serde_json::Value>> = Mutex::new(None);
+
+/// What changed between two snapshots, when the tabs are the same tabs in
+/// the same order: the changed tabs, whole, and the other changed fields.
+/// `None` when the tab list itself changed (a full update is sent then).
+fn state_patch(prev: &serde_json::Value, next: &serde_json::Value) -> Option<serde_json::Value> {
+    let (pm, nm) = (prev.as_object()?, next.as_object()?);
+    let (pt, nt) = (pm.get("tabs")?.as_array()?, nm.get("tabs")?.as_array()?);
+    if pt.len() != nt.len() || pt.iter().zip(nt).any(|(a, b)| a.get("id") != b.get("id")) {
+        return None;
+    }
+    let tabs: Vec<&serde_json::Value> = pt.iter().zip(nt).filter(|(a, b)| a != b).map(|(_, b)| b).collect();
+    let mut set = serde_json::Map::new();
+    for (k, v) in nm {
+        if k != "tabs" && pm.get(k) != Some(v) {
+            set.insert(k.clone(), v.clone());
+        }
+    }
+    for k in pm.keys() {
+        if !nm.contains_key(k) {
+            set.insert(k.clone(), serde_json::Value::Null);
+        }
+    }
+    let ids: Vec<&serde_json::Value> = nt.iter().filter_map(|t| t.get("id")).collect();
+    Some(serde_json::json!({ "tabs": tabs, "set": set, "ids": ids, "empty": tabs.is_empty() && set.is_empty() }))
+}
+
+/// Sends the browser state to the UI: in full to windows of their own and
+/// the first-run window, and to the main window only what changed since
+/// the last send (`serica:state-patch`), or nothing when nothing did. A tab
+/// title, favicon or loading flag no longer sends every tab, space and
+/// favorite across IPC, and the UI keeps the unchanged tab objects.
+pub fn emit_state(handle: &AppHandle, snap: &BrowserAppState) {
+    let Ok(next) = serde_json::to_value(snap) else {
+        return ui_emit(handle, "serica:state-update", snap.clone());
+    };
+    let patch = {
+        let mut last = LAST_STATE.lock();
+        let patch = last.as_ref().and_then(|prev| state_patch(prev, &next));
+        *last = Some(next.clone());
+        patch
+    };
+    let Some(patch) = patch else {
+        return ui_emit(handle, "serica:state-update", next);
+    };
+    if patch.get("empty").and_then(|e| e.as_bool()) == Some(true) {
+        return;
+    }
+    for label in crate::detached::ui_labels() {
+        let _ = handle.emit_to(label.as_str(), "serica:state-update", next.clone());
+    }
+    if handle.get_webview_window(crate::onboarding::LABEL).is_some() {
+        let _ = handle.emit_to(crate::onboarding::LABEL, "serica:state-update", next.clone());
+    }
+    if let Some(n) = crate::perf::span("emit").map(|_| serde_json::to_string(&patch).map(|j| j.len()).unwrap_or(0)) {
+        crate::perf::count("emit.state.bytes", n as u64);
+    }
+    let _ = handle.emit_to("main", "serica:state-patch", patch);
 }
 
 /// Tells the UI whether the window is in macOS full screen (the traffic
@@ -195,6 +264,40 @@ pub fn memory_load_percent() -> Option<u32> {
     None
 }
 
+/// WebKit on a Mac always draws with the GPU.
+pub fn software_gpu() -> bool {
+    false
+}
+
+/// The machine's performance tier, worked out once (first call: at startup):
+/// "low" with 4 or fewer logical cores, 8 GB of memory or less, or software
+/// rendering; otherwise "high". The interface gives the low tier fewer
+/// effects (no blur, a shorter glow, 30 fps canvases).
+pub fn perf_tier() -> &'static str {
+    static TIER: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    TIER.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let small_memory = memory_total_bytes().is_some_and(|b| b <= 8 << 30);
+        tier_for(cores, small_memory, software_gpu())
+    })
+}
+
+fn tier_for(cores: usize, small_memory: bool, software: bool) -> &'static str {
+    if cores <= 4 || small_memory || software {
+        "low"
+    } else {
+        "high"
+    }
+}
+
+/// Physical memory installed, in bytes, if known.
+pub fn memory_total_bytes() -> Option<u64> {
+    let mut bytes = 0u64;
+    let mut len = std::mem::size_of::<u64>();
+    let rc = unsafe { libc::sysctlbyname(c"hw.memsize".as_ptr(), &mut bytes as *mut u64 as *mut libc::c_void, &mut len, std::ptr::null_mut(), 0) };
+    (rc == 0 && bytes > 0).then_some(bytes)
+}
+
 /// With system memory `load`% in use: sleep up to `.1` background tabs idle
 /// at least `.0` ms right now, or `None` while memory is plentiful. Every
 /// awake background tab holds its renderer plus GPU memory, and the GPU
@@ -223,8 +326,14 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
         return None;
     }
     let lower = t.to_lowercase();
-    if lower.starts_with("javascript:") || lower.starts_with("vbscript:") {
+    // URL parsers drop tabs and newlines, so "java\tscript:" is still javascript:.
+    let probe: String = lower.chars().filter(|c| !c.is_ascii_control()).collect();
+    let probe = probe.trim_start().trim_start_matches("view-source:");
+    if probe.starts_with("javascript:") || probe.starts_with("vbscript:") {
         return None;
+    }
+    if lower.starts_with("browser://") {
+        return Some(format!("serica://{}", &lower["browser://".len()..]));
     }
     if lower.starts_with("serica://") || lower.starts_with("neutrino://") || lower == "about:blank" {
         return Some(lower);
@@ -252,7 +361,8 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
     }
     let host_part = t.split(['/', '?', '#']).next().unwrap_or("");
     let looks_like_host = !t.contains(char::is_whitespace)
-        && (host_part.starts_with("localhost")
+        && (host_part == "localhost"
+            || host_part.starts_with("localhost:")
             || host_part.parse::<std::net::IpAddr>().is_ok()
             || host_part.split(':').next().unwrap_or("").parse::<std::net::Ipv4Addr>().is_ok()
             || (host_part.contains('.')
@@ -271,7 +381,7 @@ pub fn normalize_input(input: &str, search_prefix: &str) -> Option<String> {
 impl App {
     /// Whether PDFs are shown dark: the setting is on and the UI is dark.
     pub fn pdf_dark_global(&self) -> bool {
-        self.settings().pdf_dark_mode && self.ui_dark.load(std::sync::atomic::Ordering::Relaxed)
+        self.store.lock().settings.pdf_dark_mode && self.ui_dark.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Whether this tab's PDF is shown dark (the global state, unless the
@@ -291,6 +401,36 @@ impl App {
     pub fn set_ui_dark(self: &Arc<Self>, dark: bool) {
         self.ui_dark.store(dark, std::sync::atomic::Ordering::Relaxed);
         self.refresh_pdf_dark();
+        // Pages, and the window behind them, show the theme's background
+        // (not white) before they paint and while they load.
+        let color = Self::background_for(dark);
+        if let Some(w) = self.handle.get_window("main") {
+            let _ = w.set_background_color(Some(color));
+        }
+        let host = self.host.lock();
+        for view in host.views.values() {
+            let _ = view.webview.set_background_color(Some(color));
+        }
+        if let Some(a) = &host.assistant {
+            let _ = a.webview.set_background_color(Some(color));
+        }
+    }
+
+    pub fn reduce_motion(&self) -> bool {
+        self.reduce_motion.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The opaque app background (`--bg-app` in src/ui/tokens.css).
+    pub fn background_for(dark: bool) -> tauri::window::Color {
+        if dark {
+            tauri::window::Color(0x11, 0x12, 0x14, 255)
+        } else {
+            tauri::window::Color(0xf8, 0xf9, 0xfa, 255)
+        }
+    }
+
+    pub fn page_background(&self) -> tauri::window::Color {
+        Self::background_for(self.ui_dark.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Top-bar toggle on a PDF tab: `false` shows the PDF's own colors.
@@ -318,6 +458,7 @@ impl App {
         let port = vpn.start_proxy();
         let (tx, rx) = mpsc::channel();
         let pdf_dark = std::sync::atomic::AtomicBool::new(store.settings.pdf_dark_mode);
+        let reduce_motion = std::sync::atomic::AtomicBool::new(store.settings.reduce_motion);
         let block_3pc = store.settings.block_third_party_cookies;
         let app = Arc::new(App {
             handle,
@@ -337,6 +478,7 @@ impl App {
             tx: Mutex::new(tx),
             pdf_dark,
             ui_dark: std::sync::atomic::AtomicBool::new(true),
+            reduce_motion,
             pdf_light_tabs: Mutex::new(Default::default()),
             cookie_swept: Mutex::new(Default::default()),
             focused_page: Mutex::new(None),
@@ -361,6 +503,7 @@ impl App {
     /// saves with a short debounce.
     fn sync_loop(self: Arc<Self>, rx: mpsc::Receiver<Notice>) {
         let mut dirty_since: Option<Instant> = None;
+        let mut preload_mode = self.store.lock().settings.preload_mode.clone();
         // Blocked-request counters reach the UI at most this often. Ad-heavy
         // pages block hundreds of requests while loading; each used to cost a
         // full state broadcast, a webview reconcile and a save to disk.
@@ -375,15 +518,23 @@ impl App {
             };
             let (mut state, mut settings, mut history, mut quit) = (false, false, false, false);
             let mut take = |n: Notice| match n {
-                Notice::State => state = true,
+                Notice::State | Notice::Interaction => state = true,
                 Notice::Settings => settings = true,
                 Notice::History => history = true,
                 Notice::Blocked => blocked_pending = true,
                 Notice::Quit => quit = true,
             };
-            if let Some(n) = first {
+            if let Some(mut n) = first {
+                // Batch bursts of page events, but never make an interaction
+                // wait for the next frame (even if a batch is in progress).
+                let deadline = Instant::now() + Duration::from_millis(16);
                 take(n);
-                std::thread::sleep(Duration::from_millis(16));
+                while !matches!(n, Notice::Interaction | Notice::Quit) {
+                    let Some(left) = deadline.checked_duration_since(Instant::now()) else { break };
+                    let Ok(next) = rx.recv_timeout(left) else { break };
+                    n = next;
+                    take(n);
+                }
                 while let Ok(n) = rx.try_recv() {
                     take(n);
                 }
@@ -393,7 +544,12 @@ impl App {
                 self.shields.configure(s.adblock_enabled, &s.shield_whitelist);
                 crate::content_rules::set_enabled(&self.handle, s.adblock_enabled);
                 self.refresh_pdf_dark();
+                self.reduce_motion.store(s.reduce_motion, std::sync::atomic::Ordering::Relaxed);
                 TabHost::sync_cookie_policy(&self, s.block_third_party_cookies);
+                if preload_mode != s.preload_mode {
+                    TabHost::sync_preload_mode(&self, &s.preload_mode);
+                    preload_mode.clone_from(&s.preload_mode);
+                }
                 ui_emit(&self.handle, "serica:settings-updated", s);
                 crate::mcp_http::sync(&self);
             }
@@ -401,14 +557,14 @@ impl App {
                 // A tab closed or left for one of Serica's pages ends its split.
                 self.store.lock().prune_splits();
                 let snap = self.snapshot();
-                ui_emit(&self.handle, "serica:state-update", snap);
+                emit_state(&self.handle, &snap);
                 crate::detached::sync_titles(&self);
                 last_state_emit = Instant::now();
                 blocked_pending = false;
                 TabHost::reconcile(&self);
             } else if blocked_pending && last_state_emit.elapsed() >= BLOCKED_REFRESH {
                 // Per-tab blocked counts and totals live in the snapshot.
-                ui_emit(&self.handle, "serica:state-update", self.snapshot());
+                emit_state(&self.handle, &self.snapshot());
                 last_state_emit = Instant::now();
                 blocked_pending = false;
             }
@@ -483,7 +639,7 @@ impl App {
             partner_of_active.as_deref() == Some(tab_id) && s.activate_tab(tab_id)
         };
         if changed {
-            self.notify(Notice::State);
+            self.notify(Notice::Interaction);
         }
     }
 
@@ -498,7 +654,7 @@ impl App {
     /// Mutates the store and schedules a broadcast. Keep `f` free of webview calls.
     pub fn mutate<T>(&self, f: impl FnOnce(&mut Store) -> T) -> T {
         let out = f(&mut self.store.lock());
-        self.notify(Notice::State);
+        self.notify(Notice::Interaction);
         out
     }
 
@@ -606,21 +762,36 @@ impl App {
                     }
                 }
                 TabEvent::History { back, forward } => {
-                    tab.can_go_back = back;
-                    tab.can_go_forward = forward;
+                    drop(s);
+                    let mut st = self.store.lock();
+                    let (ib, ifwd) = st.nav_bounds(tab_id);
+                    if let Some(tab) = st.tab_mut(tab_id) {
+                        tab.can_go_back = back || ib;
+                        tab.can_go_forward = forward || ifwd;
+                    }
+                    s = st;
                 }
                 TabEvent::Loaded { url, success } => {
                     tab.is_loading = false;
                     if success && !url.is_empty() && !url.starts_with("about:") {
                         tab.url = url.clone();
+                        let private = tab.private;
+                        let title = tab.title.clone();
+                        drop(s);
+                        let mut st = self.store.lock();
+                        st.record_nav(tab_id, &url);
+                        let (ib, ifwd) = st.nav_bounds(tab_id);
+                        if let Some(t) = st.tab_mut(tab_id) {
+                            t.can_go_back = t.can_go_back || ib;
+                            t.can_go_forward = t.can_go_forward || ifwd;
+                        }
+                        drop(st);
                         // Private tabs leave no history.
-                        if !tab.private {
-                            let title = tab.title.clone();
-                            drop(s);
+                        if !private {
                             self.history.lock().record_visit(&url, if title == url { "" } else { &title }, space.as_deref());
                             history_changed = true;
-                            s = self.store.lock();
                         }
+                        s = self.store.lock();
                     }
                 }
                 TabEvent::Title(title) => {
@@ -691,10 +862,12 @@ impl App {
             Shortcut::OpenFile => crate::files::pick_and_open(self),
             Shortcut::OpenCommandBar => ui_emit(h, "serica:open-command-bar", serde_json::json!({})),
             Shortcut::ToggleSidebar => ui_emit(h, "serica:toggle-tabs", ()),
+            Shortcut::CycleTopBar => ui_emit(h, "serica:cycle-topbar", ()),
             Shortcut::Find => ui_emit(h, "serica:site-action", serde_json::json!({ "action": "open-find", "source": "shortcut" })),
             Shortcut::Home => ui_emit(h, "serica:site-action", serde_json::json!({ "action": "home", "source": "shortcut" })),
             Shortcut::History => ui_emit(h, "serica:open-history", ()),
             Shortcut::Ask => ui_emit(h, "serica:open-ask", ()),
+            Shortcut::Summarize => ui_emit(h, "serica:summarize-page", ()),
             Shortcut::Downloads => ui_emit(h, "serica:open-downloads", ()),
             Shortcut::Settings => ui_emit(h, "serica:open-settings", serde_json::Value::Null),
             Shortcut::Escape => ui_emit(h, "serica:escape-pressed", ()),
@@ -782,8 +955,16 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{memory_load_percent, normalize_input, pressure_sleep_plan};
+    use super::{memory_load_percent, normalize_input, pressure_sleep_plan, tier_for};
     const G: &str = "https://www.google.com/search?q=";
+
+    #[test]
+    fn perf_tier_rules() {
+        assert_eq!(tier_for(8, false, false), "high");
+        assert_eq!(tier_for(4, false, false), "low");
+        assert_eq!(tier_for(16, true, false), "low");
+        assert_eq!(tier_for(16, false, true), "low");
+    }
 
     #[test]
     fn memory_pressure_plan() {
@@ -793,6 +974,27 @@ mod tests {
         assert_eq!(pressure_sleep_plan(87), Some((2 * 60_000, 1)));
         assert_eq!(pressure_sleep_plan(92), Some((30_000, 2)));
         assert_eq!(pressure_sleep_plan(99), Some((10_000, 3)));
+    }
+
+    #[test]
+    fn state_patch_sends_only_changes() {
+        use serde_json::json;
+        let a = json!({ "tabs": [{ "id": "1", "title": "A" }, { "id": "2", "title": "B" }], "activeTabId": "1", "spaces": [1] });
+        let b = json!({ "tabs": [{ "id": "1", "title": "A" }, { "id": "2", "title": "B2" }], "activeTabId": "2", "spaces": [1] });
+        let p = super::state_patch(&a, &b).unwrap();
+        assert_eq!(p["tabs"], json!([{ "id": "2", "title": "B2" }]));
+        assert_eq!(p["set"], json!({ "activeTabId": "2" }));
+        assert_eq!(p["ids"], json!(["1", "2"]));
+        assert_eq!(p["empty"], json!(false));
+        assert_eq!(super::state_patch(&a, &a).unwrap()["empty"], json!(true));
+    }
+
+    #[test]
+    fn state_patch_falls_back_when_tabs_change() {
+        use serde_json::json;
+        let a = json!({ "tabs": [{ "id": "1" }, { "id": "2" }] });
+        assert!(super::state_patch(&a, &json!({ "tabs": [{ "id": "2" }, { "id": "1" }] })).is_none());
+        assert!(super::state_patch(&a, &json!({ "tabs": [{ "id": "1" }] })).is_none());
     }
 
     #[cfg(target_os = "macos")]
@@ -814,6 +1016,10 @@ mod tests {
         assert_eq!(normalize_input("node.js", G).unwrap(), "https://node.js");
         assert_eq!(normalize_input("v1.2", G).unwrap(), format!("{G}v1.2"));
         assert!(normalize_input("javascript:alert(1)", G).is_none());
+        assert!(normalize_input("java\tscript:alert(1)", G).is_none());
+        assert!(normalize_input("view-source:java\nscript:alert(1)", G).is_none());
+        assert_eq!(normalize_input("localhost", G).unwrap(), "http://localhost");
+        assert_eq!(normalize_input("localhosting", G).unwrap(), format!("{G}localhosting"));
         assert_eq!(normalize_input("192.168.1.1", G).unwrap(), "http://192.168.1.1");
         assert_eq!(normalize_input("SERICA://settings", G).unwrap(), "serica://settings");
     }
