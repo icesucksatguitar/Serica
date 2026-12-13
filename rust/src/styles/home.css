@@ -22,9 +22,14 @@
   inset: 0 var(--home-right) 0 var(--home-left);
 }
 
-.home-title {
+.home-title,
+.home-search,
+.home-suggestions {
   position: absolute;
-  left: 96px;
+  left: 32px;
+}
+
+.home-title {
   top: 350px;
   margin: 0;
   color: inherit;
@@ -66,8 +71,6 @@
 }
 
 .home-search {
-  position: absolute;
-  left: 96px;
   top: 456px;
   width: 600px;
 }
@@ -88,8 +91,6 @@
   opacity: 1;
 }
 .home-suggestions {
-  position: absolute;
-  left: 96px;
   top: 530px;
   width: 600px;
   margin: 0;
